@@ -71,6 +71,8 @@ export class GeoEngine {
   private dem: LocalDem | undefined;
   private active: DataSources;
   private tiltShift: TiltShift | undefined;
+  /** Whether the drawn map's tiles include the roads (undefined when the drawn map isn't the base). */
+  private drawnRoads: boolean | undefined;
   private destroyed = false;
   private initialised = false;
   private loaderTimer = 0;
@@ -104,6 +106,10 @@ export class GeoEngine {
     scene.globe.depthTestAgainstTerrain = true;
     scene.globe.maximumScreenSpaceError = this.lowPower ? 3 : 1.5;
     scene.postProcessStages.fxaa.enabled = this.lowPower;
+    // Depth picking makes Cesium read the depth buffer back from the GPU on every frame of a zoom (to zoom
+    // towards the point under the cursor), which stalls until the GPU finishes: 70-130 ms a frame here.
+    // Without it, zoom aims at the terrain under the cursor (a ray pick on the CPU).
+    scene.useDepthPicking = false;
     scene.renderError.addEventListener((_s, error) => {
       this.notice('render', 'error', `Rendering stopped: ${describeIonError(error)}`);
     });
@@ -212,7 +218,7 @@ export class GeoEngine {
       this.notice('overlays', 'warning', `Map outlines could not be loaded (${e instanceof Error ? e.message : String(e)}).`);
     }
     if (this.destroyed) return;
-    void this.roads.setVisible(useCityStore.getState().roads).catch((e) => this.notice('roads', 'warning', `Roads could not be loaded (${String(e)}).`));
+    this.syncRoads();
     void this.trees.setVisible(useCityStore.getState().trees).catch((e) => this.notice('trees', 'warning', `Trees could not be loaded (${String(e)}).`));
 
     step(0.58, 'Preparing the camera');
@@ -244,18 +250,20 @@ export class GeoEngine {
   }
 
   private async setImagery(id: ImagerySourceId) {
+    let drawnRoads = false;
     const order: ImagerySourceId[] = [id, ...(['open-relief', 'natural-earth'] as const).filter((x) => x !== id)];
     for (const candidate of order) {
       try {
         const layers =
           candidate === 'open-relief'
-            ? [await createImagery('natural-earth'), await createDrawnMap((this.dem ??= await loadLocalDem()))]
+            ? [await createImagery('natural-earth'), await createDrawnMap((this.dem ??= await loadLocalDem()), { roads: (drawnRoads = useCityStore.getState().roads) })]
             : [await createImagery(candidate)];
         if (this.destroyed) return;
         for (const old of this.baseLayers) this.widget.imageryLayers.remove(old, true);
         layers.forEach((layer, i) => this.widget.imageryLayers.add(layer, i));
         this.baseLayers = layers;
         this.active.imagery = candidate;
+        this.drawnRoads = candidate === 'open-relief' ? drawnRoads : undefined;
         if (candidate !== id) this.notice('imagery', 'error', 'The selected imagery could not be loaded, so a fallback map is shown instead.');
         break;
       } catch (e) {
@@ -263,7 +271,21 @@ export class GeoEngine {
       }
     }
     this.lighting.refreshImagery(this.active.imagery === 'bing-aerial' || this.active.imagery === 'arcgis-imagery');
+    if (this.initialised) this.syncRoads();
     this.widget.scene.requestRender();
+  }
+
+  /**
+   * Roads: on the drawn map they are painted into its tiles (free per frame), so the map is rebuilt when the
+   * toggle changes. Over other imagery they are draped as ground polylines, which costs frame rate.
+   */
+  private syncRoads() {
+    const want = useCityStore.getState().roads;
+    const drawn = this.active.imagery === 'open-relief';
+    void this.roads
+      .setVisible(want && !drawn)
+      .catch((e) => this.notice('roads', 'warning', `Roads could not be loaded (${String(e)}).`));
+    if (drawn && this.drawnRoads !== want) void this.setImagery('open-relief');
   }
 
   private async setBuildings(id: BuildingSourceId) {
@@ -459,7 +481,7 @@ export class GeoEngine {
       this.widget.scene.requestRender();
     }
     if (s.outlines !== prev.outlines) this.overlays.setVisible(s.outlines);
-    if (s.roads !== prev.roads) void this.roads.setVisible(s.roads);
+    if (s.roads !== prev.roads) this.syncRoads();
     if (s.trees !== prev.trees) void this.trees.setVisible(s.trees);
     if (s.buildingData !== prev.buildingData && this.buildings) {
       this.buildings.style = buildingStyle(this.buildingsId, s.buildingData);

@@ -1,6 +1,7 @@
 import { Credit, Event, GeographicTilingScheme, ImageryLayer, Rectangle, type ImageryProvider } from 'cesium';
 import type { LocalDem } from '../../services/elevation/localDem';
 import { loadLanduse, type LanduseIndex, type Poly } from './landuse';
+import { loadRoads, type RoadsIndex } from './roadsData';
 
 /**
  * "Drawn map": the miniature-model ground. Each imagery tile is painted in the
@@ -11,11 +12,28 @@ import { loadLanduse, type LanduseIndex, type Poly } from './landuse';
  * 2. sea from the OpenStreetMap coastline (inside the study area) or from the
  *    DEM's 0 m line (outside it);
  * 3. land-use fills from OpenStreetMap (./landuse.ts), with soft edges at close range;
- * 4. stylised shallows: lighter bands along the shore, and a lighter rim inside lakes.
+ * 4. stylised shallows: lighter bands along the shore, and a lighter rim inside lakes;
+ * 5. the OpenStreetMap roads (optional). Painting them into the tiles costs nothing per frame; draping
+ *    26,000 roads as ground polylines cut the frame rate from about 53 to 16 fps.
  * Nothing is fetched at runtime beyond the site's own files.
  */
 
 const TILE = 256;
+
+/**
+ * Road style per class (major, secondary, local, service, path): colour, a nominal width in metres (drawn at
+ * least `minPx` wide), and the coarsest tile (metres per pixel) at which the class is drawn, so minor roads
+ * appear only as the camera comes closer. Warm gold arterials and white streets, like painted roads on a model.
+ */
+const ROAD_STYLE: { colour: string; metres: number; minPx: number; maxMpp: number }[] = [
+  { colour: 'rgba(232,178,79,0.92)', metres: 14, minPx: 1.6, maxMpp: Infinity },
+  { colour: 'rgba(255,250,240,0.95)', metres: 10, minPx: 1.3, maxMpp: Infinity },
+  { colour: 'rgba(255,255,255,0.85)', metres: 6, minPx: 0.9, maxMpp: 7 },
+  { colour: 'rgba(255,255,255,0.65)', metres: 4, minPx: 0.8, maxMpp: 3.5 },
+  { colour: 'rgba(122,154,106,0.75)', metres: 2, minPx: 0.8, maxMpp: 3 },
+];
+/** A soft darker edge under major and secondary roads at close range, so they read against pale ground. */
+const ROAD_CASING = 'rgba(120,96,60,0.22)';
 
 type RGB = [number, number, number];
 const SEA: RGB = [150, 199, 204];
@@ -110,6 +128,7 @@ class DrawnMapProvider {
     private readonly dem: LocalDem,
     private readonly landuse: LanduseIndex | undefined,
     osmTimestamp: string | undefined,
+    private readonly roads: RoadsIndex | undefined,
   ) {
     const b = dem.bounds;
     this.rectangle = Rectangle.fromDegrees(b.west, b.south, b.east, b.north);
@@ -139,6 +158,7 @@ class DrawnMapProvider {
     const ctx = canvas.getContext('2d')!;
     this.paintRelief(ctx, west, south, east, north);
     if (this.landuse) this.paintLanduse(ctx, west, south, east, north);
+    if (this.roads) this.paintRoads(ctx, west, south, east, north);
     return canvas;
   }
 
@@ -205,6 +225,58 @@ class DrawnMapProvider {
       }
     }
     ctx.putImageData(img, 0, 0);
+  }
+
+  private paintRoads(ctx: CanvasRenderingContext2D, west: number, south: number, east: number, north: number) {
+    const sx = TILE / (east - west);
+    const sy = TILE / (north - south);
+    const metresPerPx = ((east - west) * 111_320 * Math.cos((((south + north) / 2) * Math.PI) / 180)) / TILE;
+    const widthPx = (c: number) => Math.max(ROAD_STYLE[c].minPx, ROAD_STYLE[c].metres / metresPerPx);
+    // Look a little beyond the tile so a road just outside it still paints its edge.
+    const pad = (Math.max(widthPx(0), widthPx(1)) + 2) / sx;
+    const found = this.roads!.query(west - pad, south - pad, east + pad, north + pad);
+    if (!found.length) return;
+    const byClass: (typeof found)[] = ROAD_STYLE.map(() => []);
+    for (const r of found) if (metresPerPx < ROAD_STYLE[r.cls].maxMpp) byClass[r.cls].push(r);
+    const trace = (list: typeof found) => {
+      ctx.beginPath();
+      for (const r of list) {
+        const c = r.coords;
+        let px = (c[0] - west) * sx;
+        let py = (north - c[1]) * sy;
+        ctx.moveTo(px, py);
+        for (let k = 2; k < c.length; k += 2) {
+          const x = (c[k] - west) * sx;
+          const y = (north - c[k + 1]) * sy;
+          // Skip vertices under half a pixel apart (keep the last one so the line ends where it should).
+          if (Math.abs(x - px) + Math.abs(y - py) < 0.5 && k < c.length - 2) continue;
+          ctx.lineTo(x, y);
+          px = x;
+          py = y;
+        }
+      }
+    };
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    // Minor classes first so major roads sit on top.
+    for (let c = ROAD_STYLE.length - 1; c >= 0; c--) {
+      const list = byClass[c];
+      if (!list.length) continue;
+      const w = widthPx(c);
+      if (c <= 1 && metresPerPx < 6) {
+        trace(list);
+        ctx.strokeStyle = ROAD_CASING;
+        ctx.lineWidth = w + 1.6;
+        ctx.stroke();
+      }
+      trace(list);
+      ctx.strokeStyle = ROAD_STYLE[c].colour;
+      ctx.lineWidth = w;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   private paintLanduse(ctx: CanvasRenderingContext2D, west: number, south: number, east: number, north: number) {
@@ -297,9 +369,20 @@ class DrawnMapProvider {
   }
 }
 
-/** Loads the land-use file (optional: without it the map is relief and DEM coastline only). */
-export async function createDrawnMap(dem: LocalDem): Promise<ImageryLayer> {
-  const landuse = await loadLanduse();
-  const provider = new DrawnMapProvider(dem, landuse, landuse?.osmTimestamp) as unknown as ImageryProvider;
+/**
+ * Loads the land-use file (optional: without it the map is relief and DEM coastline only) and, with
+ * `roads`, the road network to paint into the tiles (if it fails to load, the map is drawn without it).
+ */
+export async function createDrawnMap(dem: LocalDem, opts: { roads: boolean }): Promise<ImageryLayer> {
+  const [landuse, roads] = await Promise.all([
+    loadLanduse(),
+    opts.roads
+      ? loadRoads().catch((e) => {
+          console.warn('[vizag] roads unavailable', e);
+          return undefined;
+        })
+      : undefined,
+  ]);
+  const provider = new DrawnMapProvider(dem, landuse, landuse?.osmTimestamp, roads) as unknown as ImageryProvider;
   return new ImageryLayer(provider);
 }

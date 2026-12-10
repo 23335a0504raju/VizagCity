@@ -8,19 +8,14 @@ import {
   PolylineColorAppearance,
   type CesiumWidget,
 } from 'cesium';
+import { loadRoads } from './sources/roadsData';
 
 /**
- * The OpenStreetMap road network (scripts/data/build_roads.py), draped on the
- * terrain. Major roads are always drawn; local streets, service roads and paths
- * appear as the camera comes closer.
+ * The OpenStreetMap road network (scripts/data/build_roads.py), draped on the terrain as ground polylines.
+ * Used only over aerial or other non-drawn imagery: on the drawn map the roads are painted into its tiles
+ * (sources/drawnMap.ts), because draping 26,000 roads costs a lot of frame rate. Major roads are always
+ * drawn; local streets, service roads and paths appear as the camera comes closer.
  */
-
-interface RoadsDoc {
-  attribution: string;
-  osmTimestamp?: string;
-  classes: string[];
-  roads: [number, string, number[]][];
-}
 
 /**
  * Model-map road style: warm gold arterials, white streets (like painted roads on a model), thin lines so
@@ -43,24 +38,13 @@ export class RoadsLayer {
   constructor(private readonly widget: CesiumWidget) {}
 
   private async load() {
-    const res = await fetch(`${import.meta.env.BASE_URL}data/roads/vizag-roads.json`);
-    if (!res.ok) throw new Error(`roads: HTTP ${res.status}`);
-    const doc = (await res.json()) as RoadsDoc;
+    const index = await loadRoads();
     const byClass: GeometryInstance[][] = STYLE.map(() => []);
-    for (const [cls, , flat] of doc.roads) {
-      const pos: number[] = [];
-      let x = flat[0];
-      let y = flat[1];
-      pos.push(x / 1e5, y / 1e5);
-      for (let i = 2; i < flat.length; i += 2) {
-        x += flat[i];
-        y += flat[i + 1];
-        pos.push(x / 1e5, y / 1e5);
-      }
-      byClass[cls].push(
+    for (const road of index.roads) {
+      byClass[road.cls].push(
         new GeometryInstance({
-          geometry: new GroundPolylineGeometry({ positions: Cartesian3.fromDegreesArray(pos), width: STYLE[cls].width }),
-          attributes: { color: ColorGeometryInstanceAttribute.fromColor(STYLE[cls].color) },
+          geometry: new GroundPolylineGeometry({ positions: Cartesian3.fromDegreesArray(Array.from(road.coords)), width: STYLE[road.cls].width }),
+          attributes: { color: ColorGeometryInstanceAttribute.fromColor(STYLE[road.cls].color) },
         }),
       );
     }

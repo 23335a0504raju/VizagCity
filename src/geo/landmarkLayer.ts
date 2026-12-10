@@ -3,7 +3,6 @@ import {
   Cartesian2,
   Cartesian3,
   Color,
-  defined,
   DistanceDisplayCondition,
   HeightReference,
   HorizontalOrigin,
@@ -200,15 +199,48 @@ export class LandmarkLayer {
     return key;
   }
 
+  /**
+   * The landmark pin or label under a screen position. Hit-tested in screen space against the 13 pins:
+   * `scene.pick` re-renders the whole scene (buildings, trees) into a pick buffer and reads it back from
+   * the GPU, which stalled every mouse move.
+   */
   private pickId(position: Cartesian2): string | null {
     if (!this.state.isExploring) return null;
-    const picked = this.widget.scene.pick(position, 6, 6);
-    const id = defined(picked) && typeof picked.id === 'string' ? picked.id : null;
-    const entry = id ? this.entries.get(id) : undefined;
-    if (!entry) return null;
-    const filteredOut = this.state.filter !== 'all' && this.state.filter !== entry.landmark.category;
-    return filteredOut ? null : id;
+    const { scene } = this.widget;
+    const camera = scene.camera;
+    let best: string | null = null;
+    let bestDist = Infinity;
+    for (const [id, entry] of this.entries) {
+      const { landmark, pin } = entry;
+      if (this.state.filter !== 'all' && this.state.filter !== landmark.category) continue;
+      const world = Cartesian3.fromDegrees(landmark.location.lon, landmark.location.lat, this.heightOf(id), undefined, this.scratchWorld);
+      const toPoint = Cartesian3.subtract(world, camera.positionWC, this.scratchDir);
+      const range = Cartesian3.magnitude(toPoint);
+      if (Cartesian3.dot(toPoint, camera.directionWC) <= 0) continue; // behind the camera
+      const screen = SceneTransforms.worldToWindowCoordinates(scene, world, this.scratch);
+      if (!screen) continue;
+      // Same size as drawn: scaleByDistance (800 m → 1.15, 60 km → 0.75) times the active scale.
+      const t = Math.min(1, Math.max(0, (range - 800) / (60000 - 800)));
+      const s = (1.15 + (0.75 - 1.15) * t) * pin.scale;
+      const halfW = (PIN_W / 2) * s + 4;
+      const top = screen.y - PIN_H * s - 4;
+      const dx = position.x - screen.x;
+      // The pin (anchored at its bottom centre), or the label just above it.
+      const onPin = Math.abs(dx) <= halfW && position.y >= top && position.y <= screen.y + 4;
+      const labelHalfW = landmark.shortName.length * 4 + 10;
+      const onLabel = Math.abs(dx) <= labelHalfW && position.y >= top - 30 && position.y < top;
+      if (!onPin && !onLabel) continue;
+      const d = Math.hypot(dx, position.y - (screen.y - (PIN_H * s) / 2));
+      if (d < bestDist) {
+        bestDist = d;
+        best = id;
+      }
+    }
+    return best;
   }
+
+  private readonly scratchWorld = new Cartesian3();
+  private readonly scratchDir = new Cartesian3();
 
   private flushHover() {
     this.moveRaf = 0;

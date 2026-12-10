@@ -26,6 +26,11 @@ const CELL = 0.01;
 export class LanduseIndex {
   readonly polys: Poly[] = [];
   private readonly grid = new Map<number, number[]>();
+  /** Grid cells that hold data: queries are clamped to them (a low-zoom tile spans millions of empty cells). */
+  private cellW = Infinity;
+  private cellS = Infinity;
+  private cellE = -Infinity;
+  private cellN = -Infinity;
   /** Area where the sea comes from the OSM coastline (elsewhere: DEM 0 m line). */
   seaWest = Infinity;
   seaSouth = Infinity;
@@ -65,6 +70,10 @@ export class LanduseIndex {
         this.seaSouth = Math.min(this.seaSouth, south);
         this.seaNorth = Math.max(this.seaNorth, north);
       }
+      this.cellW = Math.min(this.cellW, Math.floor(west / CELL));
+      this.cellE = Math.max(this.cellE, Math.floor(east / CELL));
+      this.cellS = Math.min(this.cellS, Math.floor(south / CELL));
+      this.cellN = Math.max(this.cellN, Math.floor(north / CELL));
       for (let i = Math.floor(west / CELL); i <= Math.floor(east / CELL); i++) {
         for (let j = Math.floor(south / CELL); j <= Math.floor(north / CELL); j++) {
           const key = i * 100000 + j;
@@ -78,13 +87,18 @@ export class LanduseIndex {
 
   /** Polygons overlapping the rectangle, in drawing order. */
   query(west: number, south: number, east: number, north: number): Poly[] {
+    const i0 = Math.max(this.cellW, Math.floor(west / CELL));
+    const i1 = Math.min(this.cellE, Math.floor(east / CELL));
+    const j0 = Math.max(this.cellS, Math.floor(south / CELL));
+    const j1 = Math.min(this.cellN, Math.floor(north / CELL));
+    if (i0 > i1 || j0 > j1) return [];
+    const hit = (p: Poly) => p.east >= west && p.west <= east && p.north >= south && p.south <= north;
+    // A box covering many cells: scanning every polygon once is cheaper than visiting the cells.
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > this.polys.length) return this.polys.filter(hit);
     const seen = new Set<number>();
-    for (let i = Math.floor(west / CELL); i <= Math.floor(east / CELL); i++) {
-      for (let j = Math.floor(south / CELL); j <= Math.floor(north / CELL); j++) {
-        for (const idx of this.grid.get(i * 100000 + j) ?? []) {
-          const p = this.polys[idx];
-          if (p.east >= west && p.west <= east && p.north >= south && p.south <= north) seen.add(idx);
-        }
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        for (const idx of this.grid.get(i * 100000 + j) ?? []) if (hit(this.polys[idx])) seen.add(idx);
       }
     }
     return [...seen].sort((a, b) => a - b).map((k) => this.polys[k]);
