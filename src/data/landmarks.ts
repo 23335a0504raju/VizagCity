@@ -43,10 +43,13 @@ const commons = (
 const BY_SA_4 = 'https://creativecommons.org/licenses/by-sa/4.0';
 const BY_SA_3 = 'https://creativecommons.org/licenses/by-sa/3.0';
 
-/** City-wide framing: from over the Bay of Bengal, looking west-north-west at the coast and the Eastern Ghats. */
+/**
+ * Opening framing: from over the Bay of Bengal, looking north-west at the curve of Beach Road, with
+ * Kailasagiri and the Eastern Ghats behind the city (close enough that the buildings read as a model).
+ */
 export const OVERVIEW = {
-  target: { lon: 83.305, lat: 17.735 } satisfies LonLat,
-  view: { heading: 292, pitch: -28, range: 21000 } satisfies CameraView,
+  target: { lon: 83.322, lat: 17.728 } satisfies LonLat,
+  view: { heading: 300, pitch: -30, range: 9000 } satisfies CameraView,
 };
 
 type LandmarkInput = Omit<Landmark, 'near'>;

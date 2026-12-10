@@ -22,12 +22,16 @@ interface RoadsDoc {
   roads: [number, string, number[]][];
 }
 
+/**
+ * Model-map road style: warm gold arterials, white streets (like painted roads on a model), thin lines so
+ * the network gives the city structure without covering it. Minor classes appear only as the camera comes closer.
+ */
 const STYLE: { color: Color; width: number; maxHeight: number }[] = [
-  { color: Color.fromCssColorString('#d49a2a').withAlpha(0.95), width: 3.5, maxHeight: Infinity }, // major
-  { color: Color.fromCssColorString('#c7834a').withAlpha(0.9), width: 2.4, maxHeight: Infinity }, // secondary
-  { color: Color.fromCssColorString('#6f665b').withAlpha(0.7), width: 1.5, maxHeight: 9000 }, // local
-  { color: Color.fromCssColorString('#8d8478').withAlpha(0.55), width: 1.1, maxHeight: 4000 }, // service
-  { color: Color.fromCssColorString('#13706e').withAlpha(0.6), width: 1.0, maxHeight: 3000 }, // path
+  { color: Color.fromCssColorString('#e8b24f').withAlpha(0.9), width: 2.6, maxHeight: Infinity }, // major
+  { color: Color.fromCssColorString('#fffaf0').withAlpha(0.95), width: 2.0, maxHeight: Infinity }, // secondary
+  { color: Color.fromCssColorString('#ffffff').withAlpha(0.8), width: 1.3, maxHeight: 6000 }, // local
+  { color: Color.fromCssColorString('#ffffff').withAlpha(0.6), width: 1.0, maxHeight: 3000 }, // service
+  { color: Color.fromCssColorString('#7a9a6a').withAlpha(0.7), width: 1.0, maxHeight: 2500 }, // path
 ];
 
 export class RoadsLayer {
