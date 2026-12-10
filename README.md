@@ -137,7 +137,9 @@ The function forwards only the app's two calls (routes and place search), only f
   - the category filter dims pins that don't match.
 - **Morning / Sunset / Night:**
   - real sun positions over Vizag on 15 January 2026, at 09:00, 16:45 and 21:00 IST;
-  - Night adds NASA city lights when ion is available.
+  - Night adds NASA city lights when ion is available;
+  - at Sunset the buildings and trees get a warm ambient light, so walls in shade read warm rather than blue-grey.
+- **Tilt-shift lens:** below about 3.5 km the top and bottom of the view blur gradually, for a miniature-model look; at 1.2 km and below it is at full strength. It's a two-pass screen blur (no measurable frame cost in tests) and is off by default on low-power devices. Toggle it with the lens button on the control rail.
 - **Deep links:** `?landmark=<id>`, `?time=morning|sunset|night`, `?explore`.
 - **Honest loading:** progress reflects real pending terrain, imagery and building tiles.
 - **Lifecycle:** one viewer per mount, destroyed on unmount. The render loop pauses when the tab is hidden.

@@ -9,7 +9,7 @@ interface RailButton {
   active?: boolean;
 }
 
-/** Vertical camera controls: zoom, reset, auto-rotate, map data panel, height-data view and the depth-of-field lens. */
+/** Vertical camera controls: zoom, reset, auto-rotate, map data panel, height-data view and the tilt-shift lens. */
 export function ControlRail() {
   const isExploring = useCityStore((s) => s.isExploring);
   const isDrawerOpen = useCityStore((s) => s.isDrawerOpen);
@@ -36,7 +36,7 @@ export function ControlRail() {
     [
       { title: 'Map data: terrain, buildings, imagery, roads', Icon: LayersIcon, onClick: () => setDataPanelOpen(!dataPanelOpen), active: dataPanelOpen },
       { title: 'Building height data', Icon: BuildingIcon, onClick: toggleBuildingData, active: buildingData },
-      { title: 'Depth-of-field lens', Icon: LensIcon, onClick: toggleLens, active: lens },
+      { title: 'Tilt-shift lens (close views)', Icon: LensIcon, onClick: toggleLens, active: lens },
     ],
   ];
 

@@ -1,24 +1,22 @@
 import './cesiumSetup';
 import {
   Cartesian2,
-  Cartesian3,
   Cartographic,
   Cesium3DTileFeature,
   CesiumWidget,
   EllipsoidTerrainProvider,
   Ion,
-  PostProcessStageLibrary,
   sampleTerrainMostDetailed,
   ScreenSpaceEventHandler,
   ScreenSpaceEventType,
   type Cesium3DTileset,
   type ImageryLayer,
-  type PostProcessStageComposite,
 } from 'cesium';
 import { LANDMARKS, OVERVIEW, getLandmark } from '../data/landmarks';
 import type { LocalDem } from '../services/elevation/localDem';
 import { useCityStore, type CameraRequest, type DataSources } from '../store/useCityStore';
 import { CameraController } from './camera';
+import { TiltShift } from './tiltShift';
 import { FX_ENABLED, GEO_MODE, ION_AVAILABLE, ION_TOKEN, type BuildingSourceId, type ImagerySourceId, type TerrainSourceId } from './config';
 import { LandmarkLayer } from './landmarkLayer';
 import { LandmarkModels, MODELS_CREDIT } from './landmarkModels';
@@ -72,7 +70,7 @@ export class GeoEngine {
   private baseLayers: ImageryLayer[] = [];
   private dem: LocalDem | undefined;
   private active: DataSources;
-  private dof: PostProcessStageComposite | undefined;
+  private tiltShift: TiltShift | undefined;
   private destroyed = false;
   private initialised = false;
   private loaderTimer = 0;
@@ -127,15 +125,13 @@ export class GeoEngine {
     this.clickHandler = new ScreenSpaceEventHandler(this.widget.canvas);
     this.clickHandler.setInputAction((e: { position: Cartesian2 }) => this.pickBuilding(e.position), ScreenSpaceEventType.LEFT_CLICK);
 
-    if (FX_ENABLED && PostProcessStageLibrary.isDepthOfFieldSupported(scene)) {
-      const dof = PostProcessStageLibrary.createDepthOfFieldStage();
-      dof.enabled = false;
-      dof.uniforms.delta = 1.2;
-      dof.uniforms.sigma = 3.2;
-      dof.uniforms.stepSize = 2.0;
-      scene.postProcessStages.add(dof);
-      this.dof = dof;
-      this.disposers.push(scene.preRender.addEventListener(() => this.updateFocus()));
+    if (FX_ENABLED) {
+      const tilt = new TiltShift(scene);
+      this.tiltShift = tilt;
+      tilt.enabled = useCityStore.getState().lens && !this.lowPower;
+      if (this.lowPower) useCityStore.setState({ lens: false });
+      this.disposers.push(scene.preRender.addEventListener(() => tilt.enabled && tilt.update()));
+      this.disposers.push(() => tilt.destroy());
     }
 
     const st = useCityStore.getState();
@@ -458,8 +454,8 @@ export class GeoEngine {
     if (s.autoRotate !== prev.autoRotate || s.isExploring !== prev.isExploring) {
       this.camera.setAutoRotate(s.autoRotate || !s.isExploring);
     }
-    if (s.lens !== prev.lens && this.dof) {
-      this.dof.enabled = s.lens;
+    if (s.lens !== prev.lens && this.tiltShift) {
+      this.tiltShift.enabled = s.lens;
       this.widget.scene.requestRender();
     }
     if (s.outlines !== prev.outlines) this.overlays.setVisible(s.outlines);
@@ -478,16 +474,6 @@ export class GeoEngine {
       if (s.sources.buildings !== prev.sources.buildings) void this.setBuildings(s.sources.buildings);
     }
     if (s.isWorldVisible !== prev.isWorldVisible) this.widget.useDefaultRenderLoop = s.isWorldVisible;
-  }
-
-  /** Keeps the depth-of-field lens focused on whatever is in the centre of the view. */
-  private updateFocus() {
-    if (!this.dof?.enabled) return;
-    const { scene } = this.widget;
-    const centre = new Cartesian2(scene.canvas.clientWidth / 2, scene.canvas.clientHeight / 2);
-    const ray = scene.camera.getPickRay(centre);
-    const hit = ray ? scene.globe.pick(ray, scene) : undefined;
-    this.dof.uniforms.focalDistance = hit ? Cartesian3.distance(scene.camera.positionWC, hit) : 5000;
   }
 
   destroy() {

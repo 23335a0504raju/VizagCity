@@ -86,7 +86,7 @@ interface CityState {
   notices: Notice[];
   categoryFilter: CategoryFilter;
   autoRotate: boolean;
-  /** Depth-of-field "lens" post effect (visual only). */
+  /** Tilt-shift "miniature" lens for close views (visual only). */
   lens: boolean;
   /** Show the OpenStreetMap outlines (sanctuary boundary, beaches, parks). */
   outlines: boolean;
@@ -161,7 +161,7 @@ export const useCityStore = create<CityState>((set, get) => ({
   pickedBuilding: null,
   categoryFilter: 'all',
   autoRotate: false,
-  lens: false,
+  lens: true,
   outlines: true,
   buildingData: false,
   zoomRequest: { factor: 1, key: 0 },

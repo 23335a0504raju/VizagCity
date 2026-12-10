@@ -1,4 +1,4 @@
-import { Cartesian3, Color, DirectionalLight, JulianDate, SunLight, type Cesium3DTileset, type CesiumWidget, type ImageryLayer } from 'cesium';
+import { Cartesian3, Color, DirectionalLight, ImageBasedLighting, JulianDate, SunLight, type Cesium3DTileset, type CesiumWidget, type ImageryLayer } from 'cesium';
 import type { TimeOfDay } from '../types';
 
 /**
@@ -28,6 +28,11 @@ interface Preset {
    * colours don't read as grey, and tinted to match the preset.
    */
   buildingLight: [number, number, number];
+  /**
+   * Warm ambient light on buildings and trees (RGB irradiance), replacing the sky's ambient. A low sun
+   * leaves most walls in shade, lit only by a blue sky, so they read cool grey against a golden ground.
+   */
+  ambient?: [number, number, number];
   /** Use a soft "moonlight" directional light so buildings stay readable. */
   moonlight?: boolean;
 }
@@ -47,6 +52,7 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     // Over the relief map the full lift turned the land and sea the same yellow and hid the coastline.
     map: { brightness: 1.15, saturation: 0.85 },
     buildingLight: [2.25, 1.75, 1.3],
+    ambient: [0.11, 0.07, 0.045],
   },
   // 21:00 IST
   night: {
@@ -141,9 +147,16 @@ export class LightingController {
 
   private refreshBuildings() {
     if (!this.current) return;
-    const [r, g, b] = PRESETS[this.current].buildingLight;
-    if (this.buildings) this.buildings.lightColor = new Cartesian3(r, g, b);
-    if (this.trees) this.trees.lightColor = new Cartesian3(r * TREE_LIGHT, g * TREE_LIGHT, b * TREE_LIGHT);
+    const preset = PRESETS[this.current];
+    const [r, g, b] = preset.buildingLight;
+    if (this.buildings) {
+      this.buildings.lightColor = new Cartesian3(r, g, b);
+      setAmbient(this.buildings, preset.ambient, 1);
+    }
+    if (this.trees) {
+      this.trees.lightColor = new Cartesian3(r * TREE_LIGHT, g * TREE_LIGHT, b * TREE_LIGHT);
+      setAmbient(this.trees, preset.ambient, TREE_LIGHT);
+    }
     this.widget.scene.requestRender();
   }
 
@@ -174,4 +187,28 @@ export class LightingController {
   destroy() {
     cancelAnimationFrame(this.raf);
   }
+}
+
+/** Spherical-harmonic band-0 factor: a constant irradiance E needs L00 = E / 0.282095. */
+const SH_L00 = 1 / 0.282095;
+/** How much brighter the ambient is from above than from the side (roofs vs walls), as an L1 term. */
+const SKY_BIAS = 0.25;
+
+/** Replaces a tileset's sky ambient with a uniform warm one, or restores the default (undefined). */
+function setAmbient(tileset: Cesium3DTileset, ambient: [number, number, number] | undefined, scale: number) {
+  if (!ambient) {
+    if (tileset.imageBasedLighting.sphericalHarmonicCoefficients) tileset.imageBasedLighting = new ImageBasedLighting();
+    return;
+  }
+  const [r, g, b] = ambient.map((v) => v * scale);
+  const zero = () => new Cartesian3(0, 0, 0);
+  // Order: L00, L1-1, L10, L11, L2-2, L2-1, L20, L21, L22. In Cesium's convention L10 follows the model's z (up).
+  tileset.imageBasedLighting = new ImageBasedLighting({
+    sphericalHarmonicCoefficients: [
+      new Cartesian3(r * SH_L00, g * SH_L00, b * SH_L00),
+      zero(),
+      new Cartesian3(r * SH_L00 * SKY_BIAS, g * SH_L00 * SKY_BIAS, b * SH_L00 * SKY_BIAS),
+      zero(), zero(), zero(), zero(), zero(), zero(),
+    ],
+  });
 }
