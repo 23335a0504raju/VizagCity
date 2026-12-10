@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { HEIGHT_DATA_COLORS } from '../../geo/config';
 import { useCityStore } from '../../store/useCityStore';
 import { CloseIcon } from './icons';
@@ -9,6 +9,21 @@ const TONE = {
   error: 'border-laterite/60 text-ink',
 } as const;
 
+/**
+ * True once `on` has held for `showAfter` ms, and false again once it has been off for `hideAfter` ms.
+ * The tile queue empties and refills many times a second while the camera moves (auto-rotate), so the
+ * raw flag would make the indicator blink.
+ */
+function useSteady(on: boolean, showAfter: number, hideAfter: number) {
+  const [steady, setSteady] = useState(false);
+  useEffect(() => {
+    if (on === steady) return;
+    const t = window.setTimeout(() => setSteady(on), on ? showAfter : hideAfter);
+    return () => window.clearTimeout(t);
+  }, [on, steady, showAfter, hideAfter]);
+  return steady;
+}
+
 /** Data-source status: missing token, failed layers and so on. Never hidden silently. */
 export function GeoNotices() {
   const notices = useCityStore((s) => s.notices);
@@ -18,6 +33,10 @@ export function GeoNotices() {
   const buildingData = useCityStore((s) => s.buildingData);
   const buildingSource = useCityStore((s) => s.sources.buildings);
   const drawerOpen = useCityStore((s) => s.isDrawerOpen);
+  const exploring = useCityStore((s) => s.isExploring);
+  const autoRotate = useCityStore((s) => s.autoRotate);
+  // While the camera turns on its own (hero, auto-rotate), tiles stream without end; the indicator would only be noise.
+  const streaming = useSteady(ready && tilesLoading && exploring && !autoRotate, 1500, 1200);
 
   // Info notices are background status: they fade after a few seconds. Warnings and errors stay until dismissed.
   const infoIds = notices.filter((n) => n.level === 'info').map((n) => n.id).join('|');
@@ -68,8 +87,14 @@ export function GeoNotices() {
           </span>
         </div>
       )}
-      {ready && tilesLoading && (
-        <div role="status" className="glass inline-flex h-7 items-center gap-2 rounded-full px-3 text-[12px] font-medium text-ink/70">
+      {ready && (
+        <div
+          role="status"
+          aria-hidden={!streaming}
+          className={`glass inline-flex h-7 items-center gap-2 rounded-full px-3 text-[12px] font-medium text-ink/70 transition-opacity duration-500 ${
+            streaming ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-teal" />
           Streaming map tiles…
         </div>

@@ -13,15 +13,16 @@ import {
 import type { CameraView, LonLat } from '../types';
 
 /** The camera never comes closer than this to the point it zooms towards (metres). */
-const MIN_ZOOM_DISTANCE = 60;
+const MIN_ZOOM_DISTANCE = 35;
 /** Minimum height of the camera above the terrain under it (metres). */
-const GROUND_CLEARANCE = 20;
+const GROUND_CLEARANCE = 15;
 /**
- * Minimum ellipsoidal height of the camera (metres). Below the WGS84 ellipsoid CesiumJS treats the camera
- * as underground and stops drawing the globe (black ground, floating buildings). In Vizag the ellipsoid
- * lies about 72 m above sea level, so near the coast this floor, not the terrain, sets the lowest view.
+ * Below this ellipsoidal height (metres) the globe's ground atmosphere is switched off. CesiumJS's
+ * ground-atmosphere shader assumes the camera is above the WGS84 ellipsoid and paints the whole globe
+ * black below it. In Vizag the ellipsoid lies about 72 m above sea level, so close views of the coast
+ * are often below it. The atmosphere adds nothing visible at that range.
  */
-const MIN_ELLIPSOID_HEIGHT = 5;
+const ATMOSPHERE_MIN_HEIGHT = 20;
 
 /** Pixels the right-hand landmark panel covers on desktop (panel width + margins). */
 const PANEL_PX = 444;
@@ -177,16 +178,22 @@ export class CameraController {
   }
 
   /**
-   * Lifts the camera back above the terrain (and the ellipsoid, see MIN_ELLIPSOID_HEIGHT) if it ends up
-   * below it: the zoom buttons move it directly, mouse zoom only checks the terrain, and finer terrain
-   * tiles can load in higher than the coarse ones it was placed on.
+   * Lifts the camera back above the terrain if it ends up below it (the zoom buttons move it directly, and
+   * finer terrain tiles can load in higher than the coarse ones it was placed on), and switches the ground
+   * atmosphere off while the camera is below the ellipsoid (see ATMOSPHERE_MIN_HEIGHT).
    */
   private keepAboveGround() {
     const { scene } = this.widget;
     const camera = scene.camera;
     const carto = camera.positionCartographic;
+    const atmosphere = carto.height > ATMOSPHERE_MIN_HEIGHT;
+    if (scene.globe.showGroundAtmosphere !== atmosphere) {
+      scene.globe.showGroundAtmosphere = atmosphere;
+      scene.requestRender();
+    }
     const ground = scene.globe.getHeight(carto);
-    const floor = Math.max(MIN_ELLIPSOID_HEIGHT, ground === undefined ? -Infinity : ground + GROUND_CLEARANCE);
+    if (ground === undefined) return;
+    const floor = ground + GROUND_CLEARANCE;
     if (carto.height >= floor) return;
     cancelAnimationFrame(this.zoomRaf);
     camera.setView({
