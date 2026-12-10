@@ -1,0 +1,79 @@
+import { useEffect } from 'react';
+import { HEIGHT_DATA_COLORS } from '../../geo/config';
+import { useCityStore } from '../../store/useCityStore';
+import { CloseIcon } from './icons';
+
+const TONE = {
+  info: 'border-teal/40 text-ink',
+  warning: 'border-turmeric/60 text-ink',
+  error: 'border-laterite/60 text-ink',
+} as const;
+
+/** Data-source status: missing token, failed layers and so on. Never hidden silently. */
+export function GeoNotices() {
+  const notices = useCityStore((s) => s.notices);
+  const dismiss = useCityStore((s) => s.dismissNotice);
+  const tilesLoading = useCityStore((s) => s.tilesLoading);
+  const ready = useCityStore((s) => s.isSceneReady);
+  const buildingData = useCityStore((s) => s.buildingData);
+  const buildingSource = useCityStore((s) => s.sources.buildings);
+  const drawerOpen = useCityStore((s) => s.isDrawerOpen);
+
+  // Info notices are background status: they fade after a few seconds. Warnings and errors stay until dismissed.
+  const infoIds = notices.filter((n) => n.level === 'info').map((n) => n.id).join('|');
+  useEffect(() => {
+    if (!infoIds) return;
+    const t = window.setTimeout(() => infoIds.split('|').forEach(dismiss), 8000);
+    return () => window.clearTimeout(t);
+  }, [infoIds, dismiss]);
+
+  return (
+    <div className={`pointer-events-none absolute top-[72px] left-1/2 z-[8] flex w-[min(640px,calc(100%-20px))] -translate-x-1/2 flex-col items-center gap-2 sm:top-[84px] ${
+        drawerOpen ? 'lg:left-[calc((100%-460px)/2)] lg:w-[min(600px,calc(100%-500px))]' : ''
+      }`}>
+      {notices.map((n) => (
+        <div
+          key={n.id}
+          role={n.level === 'error' ? 'alert' : 'status'}
+          className={`glass pointer-events-auto flex max-w-[520px] items-center gap-2 rounded-full border-l-[3px] py-1 pr-1 pl-3.5 text-[12px] leading-snug ${TONE[n.level]}`}
+        >
+          <p className="flex-1 py-0.5">{n.text}</p>
+          <button
+            type="button"
+            onClick={() => dismiss(n.id)}
+            aria-label="Dismiss message"
+            className="grid h-5 w-5 flex-none place-items-center rounded-full text-ink/60 hover:bg-ink/[0.06] hover:text-ink"
+          >
+            <CloseIcon className="h-3 w-3" />
+          </button>
+        </div>
+      ))}
+      {buildingData && buildingSource !== 'none' && (
+        <div role="status" className="glass pointer-events-auto rounded-2xl px-4 py-2.5 text-[12px] leading-snug text-ink/80">
+          <b className="block text-[12.5px] text-ink">Where building heights come from</b>
+          <span className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+            {(
+              [
+                ['height', 'Recorded height (OSM height tag)'],
+                ['levels', 'Estimated from recorded floors (OSM)'],
+                ...(buildingSource === 'vizag-open' ? ([['google', 'Satellite estimate (Google Open Buildings 2.5D, 2023)']] as const) : []),
+                ['estimated', 'No height data: drawn at ≈3 m'],
+              ] as const
+            ).map(([key, text]) => (
+              <span key={key} className="inline-flex items-center gap-1.5">
+                <i className="h-2.5 w-2.5 rounded-sm" style={{ background: HEIGHT_DATA_COLORS[key] }} />
+                {text}
+              </span>
+            ))}
+          </span>
+        </div>
+      )}
+      {ready && tilesLoading && (
+        <div role="status" className="glass inline-flex h-7 items-center gap-2 rounded-full px-3 text-[12px] font-medium text-ink/70">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-teal" />
+          Streaming map tiles…
+        </div>
+      )}
+    </div>
+  );
+}

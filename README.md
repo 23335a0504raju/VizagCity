@@ -1,0 +1,393 @@
+# Vizag 3D: a geographically accurate 3D map of Visakhapatnam
+
+An interactive 3D map of real Visakhapatnam (Vizag). It shows:
+- **155,615 building footprints** from OpenStreetMap and Microsoft, with heights from OpenStreetMap and Google Open Buildings 2.5D;
+- **30 m Copernicus terrain**;
+- the **OpenStreetMap road network**;
+- optional aerial imagery;
+- walking, cycling and driving routes;
+- place search.
+
+Click any of the 13 landmarks to fly to it and read its history, facts and sources. Click any building to see its height and where that height came from.
+
+Built with **Vite, React 19, TypeScript, CesiumJS, Zustand and Tailwind CSS v4**.
+
+> The earlier hand-built miniature (React Three Fiber) is archived in [`_legacy-miniature/`](_legacy-miniature/README.md). It is not compiled or bundled.
+
+---
+
+## 1. Quick start
+
+Requirements: **Node.js 20 or newer** and npm.
+
+```bash
+npm install
+npm run dev                    # http://localhost:5173
+```
+
+That is enough. With no keys at all, the map runs on open data that ships with the site:
+- Copernicus terrain;
+- the open 3D buildings;
+- OSM roads;
+- a relief map drawn from the terrain.
+
+The blue notice at the top says so. Keys only add extras:
+
+```bash
+cp .env.example .env.local     # then fill in the keys you want, and restart npm run dev
+```
+
+| Key in `.env.local` | Adds | Free plan | Card needed |
+|---|---|---|---|
+| `VITE_CESIUM_ION_TOKEN` | Bing aerial and road imagery, Cesium World Terrain, Cesium OSM Buildings (for comparison), Earth at Night | Cesium ion Community | No |
+| `VITE_ARCGIS_API_KEY` | Esri World Imagery (aerial) | ArcGIS Location Platform, 2M basemap tiles a month | Check at sign-up; see §6 |
+| `ORS_API_KEY` | Walking, cycling and driving routes; place search | openrouteservice Standard: 2,000 routes a day | No |
+
+Vite reads `.env.local` only at start-up, so **restart the dev server after editing it**.
+
+`.env`, `.env.local` and `.env.*.local` are git-ignored, so never commit a real key. Only `.env.example` is tracked.
+
+### Cesium ion token
+
+1. Create an account at <https://ion.cesium.com/signup>.
+2. Open <https://ion.cesium.com/tokens>. Use the *Default* token, or create one with the `assets:read` scope.
+3. Add `VITE_CESIUM_ION_TOKEN=eyJ...` to `.env.local`.
+4. Before publishing, restrict the token to your site's URL in the ion dashboard. It ships to the browser.
+
+For a quick look without an account, `VITE_CESIUM_ALLOW_EVAL_TOKEN=true` uses CesiumJS's bundled evaluation token. This works in the dev server only; production builds ignore it.
+
+### openrouteservice key (routing and place search)
+
+1. Sign up at <https://account.heigit.org> (Standard plan, free, no card) and copy the key.
+2. **Development:** add `ORS_API_KEY=...` to `.env.local` (no `VITE_` prefix).
+   - The Vite dev server proxies `/api/ors/*` and adds the key on the server side, so the key never reaches the browser.
+   - The proxy forwards only directions and place search inside the Vizag area.
+   - It enforces daily caps (`ORS_DAILY_LIMIT_DIRECTIONS`, `ORS_DAILY_LIMIT_GEOCODE`) and a per-minute limit.
+   - It logs each request with the day's count.
+3. **Production:** the proxy above exists only in `npm run dev`. Deploy [`deploy/ors-proxy.worker.js`](deploy/ors-proxy.worker.js), a Cloudflare Worker with the same allow-list, area check, CORS origin lock and daily caps (setup steps are in the file), and set `VITE_ORS_BASE_URL=https://<your-worker>/` before `npm run build`.
+   - `VITE_ORS_API_KEY` also works, but it puts the key in the browser, where anyone can copy it and spend the quota. Use it only for private demos.
+
+### Scripts
+
+| Script | What it does |
+|---|---|
+| `npm run dev` | Dev server. Cesium's static files are served from `node_modules` at `/cesium/`. |
+| `npm run build` | Type-checks, builds into `dist/`, and copies Cesium's Workers, Assets, ThirdParty and Widgets to `dist/cesium/`. |
+| `npm run preview` | Serves `dist/`. |
+
+**Bundle:** the main chunk is about 303 kB (95 kB gzipped). CesiumJS is a separate lazy chunk of about 4 MB (1.06 MB gzipped), loaded only when the map mounts.
+
+### Hosting
+
+`dist/` is a static site, but it is large because the open data ships with it:
+
+| Folder | Raw | Gzipped |
+|---|---|---|
+| `dist/data/buildings` | ≈105 MB | ≈25 MB |
+| `dist/data/terrain` | 3.2 MB | 1.4 MB |
+| `dist/data/roads` | 1.2 MB | 0.38 MB |
+
+- Enable gzip or Brotli for `.b3dm`, `.json` and `.bin`. Most hosts (Netlify, Cloudflare Pages, Vercel, nginx with `gzip_types`) can do this.
+- Only the tiles in view are downloaded. A typical city-centre view fetches a few MB.
+- Keep `dist/cesium/` next to `index.html`. If the app is served from a sub-path, set Vite's `base`.
+
+### Deploying on Vercel
+
+`vercel.json` sets the build (`npm run build` → `dist/`), cache headers for `/data` and `/cesium`, and a rewrite of `/api/ors/*` to the routing proxy function `api/ors.js`. Import the GitHub repository in Vercel, then set these under **Project Settings → Environment Variables** and redeploy:
+
+| Variable | Value | Notes |
+|---|---|---|
+| `VITE_CESIUM_ION_TOKEN` | your ion token | Built into the page, so visible to visitors. In the ion dashboard, restrict the token to your Vercel URL. |
+| `ORS_API_KEY` | your openrouteservice key | Server-side only (no `VITE_` prefix); used by `api/ors.js`. |
+| `VITE_ORS_BASE_URL` | `/api/ors` | Tells the app to route through the function. |
+| `ALLOWED_ORIGIN` | optional, e.g. `https://your-app.vercel.app` | Default: only the deployment's own host may call the proxy. |
+
+The function forwards only the app's two calls (routes and place search), only for the Vizag area, and keeps a per-instance daily cap. The openrouteservice free plan stops at its own quota and never bills. Vercel's Hobby plan is for non-commercial use, as is openrouteservice's free plan.
+
+---
+
+## 2. Features
+
+- **3D city:**
+  - every building is extruded to its best known height and placed on the terrain;
+  - click a building for its height, the height's source and its OSM way or Microsoft footprint;
+  - the **Building height data** button colours buildings by height source.
+- **Map data panel** (layers button). Switch, live:
+  - terrain: Copernicus, Cesium World Terrain or flat;
+  - buildings: open buildings, Cesium OSM Buildings or none;
+  - imagery: Bing aerial, Esri World Imagery, Bing road, open relief map or Natural Earth.
+  - Sources that need a key are shown disabled with the reason.
+  - It also holds the roads, landmark-outline and height-colour toggles, service status, today's usage counters and the full attribution list.
+- **Roads:** the OSM road network, draped on the terrain and thinned by zoom level. Major roads show from far away; footpaths only close up.
+- **Routes** (openrouteservice):
+  - walk, cycle or drive between any two landmarks, or from a searched place;
+  - the route is drawn on the terrain and framed beside the drawer;
+  - shows distance, time, and climb and descent from the route's elevation profile.
+- **Search:**
+  - landmarks match as you type;
+  - press Enter, or choose "Search places", to geocode any place in Vizag (openrouteservice / Pelias);
+  - the place gets a pin, a card with its elevation, and directions.
+- **Elevation:** each landmark and place shows its height above sea level from the bundled Copernicus DEM, without an API call. Kailasagiri reads ≈173 m, which matches its published height.
+- **Landmarks:**
+  - 13 pins clamped to the terrain;
+  - hover shows a tooltip; click flies there and opens the drawer (Previous/Next, ←/→/Esc);
+  - the category filter dims pins that don't match.
+- **Morning / Sunset / Night:**
+  - real sun positions over Vizag on 15 January 2026, at 09:00, 16:45 and 21:00 IST;
+  - Night adds NASA city lights when ion is available.
+- **Deep links:** `?landmark=<id>`, `?time=morning|sunset|night`, `?explore`.
+- **Honest loading:** progress reflects real pending terrain, imagery and building tiles.
+- **Lifecycle:** one viewer per mount, destroyed on unmount. The render loop pauses when the tab is hidden.
+
+---
+
+## 3. Architecture
+
+```
+src/
+  services/                      provider-independent services (no Cesium)
+    types.ts                     RoutingProvider, GeocodingProvider, ElevationProvider, ServiceError
+    registry.ts                  picks the provider for each service from env config
+    providers/openrouteservice.ts  ORS directions + Pelias search
+    elevation/localDem.ts        bundled Copernicus DEM: sea-level and ellipsoidal heights
+    quota.ts                     per-browser daily and per-minute caps, usage counters
+    cache.ts                     localStorage response cache with TTL
+    routeRunner.ts               runs a route request and writes the result to the store
+  geo/                           the 3D engine (Cesium)
+    config.ts                    keys, mode, catalogue of terrain/building/imagery sources (no Cesium import)
+    sources/terrain.ts           Copernicus heightmap provider, Cesium World Terrain, relief map
+    sources/buildings.ts         open-buildings tileset, Cesium OSM Buildings, styles
+    sources/imagery.ts           Bing, Esri, Natural Earth, night lights
+    engine.ts                    GeoEngine: staged loading, fallbacks, store sync, picking, teardown
+    roadsLayer.ts, routeLayer.ts, placeMarker.ts, landmarkLayer.ts, overlays.ts
+    camera.ts, lighting.ts
+  components/ui/                 search, drawer, Directions, DataPanel, MapCards, rail, notices
+  store/useCityStore.ts          Zustand: selection, sources, routing, place, picks, camera requests
+public/data/                     open data built by scripts/data (see §4)
+deploy/ors-proxy.worker.js       production proxy for openrouteservice
+scripts/data/                    the data pipeline (Python)
+```
+
+**Swapping a provider:**
+- The UI and the 3D engine only talk to the interfaces in `services/types.ts`.
+- A new routing or geocoding service, such as a self-hosted openrouteservice, Valhalla or GraphHopper, is one file in `services/providers/` plus one line in `registry.ts`. Routes come back as plain `[lon, lat, height]` arrays, so the engine draws them the same way whatever the provider.
+- Terrain, building and imagery sources are entries in the catalogue in `geo/config.ts`, each with a factory in `geo/sources/`.
+- `engine.ts` asks for a source by id and falls back down a chain if it fails:
+  - terrain: Cesium World Terrain → Copernicus → flat;
+  - buildings: Cesium OSM Buildings → open buildings.
+
+React state lives in Zustand. `GeoEngine` subscribes to the store and drives Cesium directly. `geo/config.ts` and `services/` import no Cesium, so the UI can read them without pulling Cesium into the main bundle.
+
+---
+
+## 4. The open data
+
+Built once by the Python pipeline in [`scripts/data/`](scripts/data/README.md), which gives the order, commands and download links. Study area: 83.15–83.45 °E, 17.60–17.86 °N.
+
+### Buildings: OpenStreetMap + Microsoft footprints, OSM + Google heights
+
+| Footprints | Count |
+|---|---:|
+| OpenStreetMap buildings (extract 2026-12-10T09:43Z) | 26,924 |
+| Microsoft footprints in the area | 145,860 |
+| of which overlap an OSM building by ≥ 20 % (dropped as duplicates) | 17,095 |
+| Microsoft footprints added | 128,691 |
+| Slivers under 12 m² dropped | 88 |
+| **Total in the map** | **155,615** (5.8 × OSM alone) |
+
+OSM is preserved untouched and is the primary source. Microsoft fills the large areas where OSM has no buildings mapped yet.
+
+| Height source (first match wins) | Buildings | Share |
+|---|---:|---:|
+| OSM `height` tag | 39 | 0.03 % |
+| OSM `building:levels` × 3.2 m | 825 | 0.5 % |
+| Google Open Buildings 2.5D Temporal, 2023 (median of 4 m pixels in the footprint) | 109,037 | 70.1 % |
+| Default 3 m (no data) | 45,714 | 29.4 % |
+
+**How good are the Google heights?** I compared them with OSM where OSM has a value:
+
+| Compared with | n | Median error | Mean absolute error | Correlation | Within 3 m |
+|---|---:|---:|---:|---:|---:|
+| OSM `building:levels` × 3.2 m | 796 | −1.2 m | 3.6 m | 0.85 | 58 % |
+| OSM `height` | 40 | −0.3 m | 2.7 m | 0.68 | 68 % |
+
+Google reads slightly low and is good to about a storey. That is far better than the flat default height that Cesium OSM Buildings shows for most of Vizag (66–89 % of buildings in the views measured). Resulting heights: median 4.5 m, 90th percentile 9.5 m, 99th percentile 18.5 m, with 206 buildings over 30 m.
+
+The buildings are served as a 3D Tiles tileset in two levels: big buildings from far away, everything close up. Each building carries its height, height source, footprint source and OSM id.
+
+### Terrain: Copernicus DEM GLO-30
+
+- 30 m, converted from EGM2008 to WGS84 ellipsoidal heights (the geoid is about −72 m here).
+- Packed as two grids: the city at 1″ and the surrounding hills at 6″.
+- Served as a Cesium heightmap terrain from `public/data/terrain/`, about 1.4 MB gzipped.
+- The same grid gives every elevation in the app and draws the open relief map.
+
+Compared with Cesium World Terrain at 440 points across the city: median difference 0.3 m, mean absolute 2.2 m; on land, median −1.6 m and mean absolute 3.1 m. Landmark checks:
+
+| Landmark | Cesium World Terrain minus Copernicus |
+|---|---:|
+| RK Beach | −0.3 m |
+| Kailasagiri summit (Copernicus: ≈174 m above sea level; published height 173 m) | +3.9 m |
+| Dolphin's Nose | −3.9 m |
+| Simhachalam | +5.1 m |
+| Kambalakonda | +3.1 m |
+
+The open buildings sit correctly on either terrain. Walls extend 4 m below the estimated ground to absorb the difference.
+
+### Roads: OpenStreetMap
+
+All `highway` ways from motorways to footpaths: 26,058 ways, about 5,230 km (extract 2026-12-10T10:54Z). They are simplified at 1.5 m and grouped into five classes: major 376 km, secondary 806 km, local 2,718 km, service 1,125 km, paths 206 km. They are stored as compact delta-encoded JSON in `public/data/roads/vizag-roads.json` (1.2 MB, 0.38 MB gzipped) and draped on the terrain.
+
+---
+
+## 5. Data sources, licences and attribution
+
+| Data | Source | Licence / terms |
+|---|---|---|
+| Building footprints, roads, landmark coordinates, park and beach outlines | OpenStreetMap, extracted once via Overpass | © OpenStreetMap contributors, ODbL |
+| Additional footprints | Microsoft Global ML Building Footprints | CDLA-Permissive-2.0 |
+| Building heights | Google Open Buildings 2.5D Temporal v1 (2023) | CC BY 4.0 / ODbL |
+| Terrain, elevations, relief map | Copernicus DEM GLO-30 | © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA |
+| Routes, place search | openrouteservice (HeiGIT) | © openrouteservice.org by HeiGIT, map data © OpenStreetMap contributors. Shown under every result. |
+| Optional imagery and terrain | Cesium ion (Bing Maps, Cesium World Terrain, Cesium OSM Buildings, NASA Black Marble) | Cesium ion terms, credited on screen |
+| Optional imagery | Esri World Imagery via ArcGIS Location Platform | Esri terms, credited on screen |
+| Offline imagery | Natural Earth II (bundled with CesiumJS) | Public domain |
+| Facts | Wikipedia, Wikidata, Indian Navy, Ministry of Commerce SEZ notifications, DGLL, Incredible India, APTDC, Visakhapatnam Port Authority (see each landmark's Sources) | Cited per fact |
+| Photos | Wikimedia Commons | CC BY / CC BY-SA. Author and licence are shown on every photo. |
+
+Attribution appears in three places:
+- Cesium's credit line at the bottom right, which is always visible;
+- the footer;
+- the Map data panel, which lists every source in use.
+
+---
+
+## 6. Third-party services: evaluation
+
+Every service below was checked on 2026-12-10 for:
+- free allowance;
+- whether billing details or a card are required;
+- key handling;
+- terms that limit integration;
+- coverage of Visakhapatnam.
+
+| Service | Free allowance | Card / billing | Vizag coverage | Decision |
+|---|---|---|---|---|
+| **Google Maps Platform** (Map Tiles, Photorealistic 3D, Places, Geocoding, Routes, Elevation) | Monthly free calls per SKU (e.g. 10k Essentials, 1k Photorealistic 3D, 5k Elevation) | Billing account required | **No photorealistic 3D for India** in Google's coverage table | **Not used.** The terms (§3.2.3(e), "No Use With Non-Google Maps") forbid showing Places, Geocoding or Routes results on a non-Google map such as this Cesium scene. The Elevation API terms forbid building terrain models from it. 2D tiles add nothing over Bing or Esri here. |
+| **Google Open Buildings 2.5D Temporal** (dataset, not an API) | Free download, no key | None | Yes, India | **Used** for building heights. |
+| **openrouteservice** (HeiGIT) | Standard plan: directions 2,000/day and 40/minute. Geocoding has a separate daily quota, shown on your dashboard. | No card | Global OSM, good in Vizag | **Used** for routing and place search, through a proxy. Commercial use needs HeiGIT's approval. The old `api.openrouteservice.org` host is deprecated, so this app uses `api.heigit.org`. |
+| **Microsoft Global ML Building Footprints** | Free download | None | Yes (no heights for India) | **Used** for footprints. |
+| **Copernicus DEM GLO-30** | Free download (AWS open data) | None | Yes | **Used** for terrain. |
+| **Cesium ion** | Community plan, free with usage limits (see cesium.com/pricing) | No card | Bing imagery and World Terrain cover Vizag. OSM Buildings covers it with default heights. | **Optional.** Kept for aerial imagery and comparison. |
+| **ArcGIS Location Platform** | 2M basemap tiles a month | Stops at the free tier unless pay-as-you-go is switched on. Card requirement could not be confirmed without signing up. | Esri World Imagery covers Vizag | **Optional** aerial imagery. |
+| Open-Meteo / OpenTopoData elevation APIs | Free, rate-limited | None | Yes (GLO-90 / SRTM) | **Not used.** Lower resolution than the bundled 30 m DEM. Open-Meteo's free tier is non-commercial only. |
+| EOX Sentinel-2 cloudless | Free | None | Yes | **Not used.** CC BY-NC-SA, non-commercial only. |
+| GlobalBuildingAtlas (heights) | Free download | None | Yes | **Not used.** CC BY-NC. |
+
+### Quotas, budgets and monitoring
+
+A free allowance does not by itself stop charges. Each service needs its own checks:
+
+- **openrouteservice:**
+  - the Standard plan has no billing, so it can't charge; over quota it returns HTTP 429, which the app reports as "daily limit reached";
+  - in front of that, three caps apply:
+    - the proxy's global daily caps (dev proxy or Worker; `ORS_DAILY_LIMIT_*`);
+    - a per-browser daily cap (`VITE_ORS_CLIENT_DAILY_LIMIT`, default 200);
+    - per-minute limits;
+  - routes are cached for 24 hours and searches for 7 days;
+  - geocoding runs only on Enter or click, never on each keystroke;
+  - remaining quota is shown in the HeiGIT dashboard.
+- **Cesium ion:**
+  - the Community plan has no card attached;
+  - watch usage on the ion dashboard;
+  - restrict the token to your domain.
+- **ArcGIS:**
+  - leave pay-as-you-go **off**, so the service stops at the free tier instead of billing;
+  - if you do switch it on, set a budget alert in the ArcGIS Location Platform dashboard;
+  - scope the key to basemaps and your referrer.
+- **Google Cloud:** not used, so there is no billing account to protect.
+- **In the app:** the Map data panel shows the active providers and today's request counts. In development it also shows the dev proxy's global counts.
+
+---
+
+## 7. Landmark coordinates
+
+Every landmark stores `[lon, lat]`, the OSM element it came from, and an access date (2026-12-10). Polygon features use the polygon's centroid.
+
+| id | Landmark | lon, lat | Source |
+|---|---|---|---|
+| rk-beach | Ramakrishna Beach | 83.31936, 17.71132 | OSM way 63133082 |
+| ins-kursura | INS Kursura Submarine Museum | 83.33013, 17.71728 | OSM way 170618228 |
+| tu-142 | TU-142 Aircraft Museum | 83.32993, 17.71817 | OSM way 635586146 |
+| victory-at-sea | Victory at Sea memorial | 83.33210, 17.71864 | OSM way 224491094 |
+| kailasagiri | Kailasagiri | 83.34177, 17.74926 | OSM way 63130714 |
+| tenneti-park | Tenneti Park | 83.34981, 17.74769 | OSM way 1058239064 |
+| rushikonda | Rushikonda Beach | 83.38548, 17.78100 | OSM way 562030077 |
+| it-sez | IT SEZ, Hill No. 3, Madhurawada | 83.38810, 17.81121 | OSM node 13586469143 |
+| dolphins-nose | Dolphin's Nose lighthouse | 83.29273, 17.67646 | OSM node 1054461946 (agrees with DGLL's 17°40.5′N 83°17.7′E) |
+| yarada | Yarada Beach | 83.26615, 17.65420 | OSM way 1528782011 |
+| vizag-port | Visakhapatnam Port | 83.28165, 17.70195 | OSM relation 14721813 (a point inside the port area) |
+| simhachalam | Simhachalam temple | 83.25052, 17.76633 | OSM way 397989468 |
+| kambalakonda | Kambalakonda Eco Park / Wildlife Sanctuary | 83.33793, 17.77537 | Eco Park, OSM way 1583758813; checked to lie inside sanctuary relation 9332867 |
+
+---
+
+## 8. Known limitations
+
+- **Heights are estimates for most buildings.**
+  - Google's 2.5D heights are model output from satellite imagery, good to about a storey (mean absolute error 2.7–3.6 m against OSM).
+  - 29 % of buildings have no height source and use 3 m.
+  - Roofs are flat.
+  - Adding `building:levels` or `height` in OpenStreetMap, then re-running the pipeline, improves them.
+- **Microsoft footprints are machine-detected.**
+  - Some are merged blocks of terraced houses, and a few are false positives.
+  - Where OSM and Microsoft disagree, OSM wins.
+- **Copernicus GLO-30 is a surface model** (it includes trees and some buildings), sampled at 30 m, so small features and cliffs are smoothed. Building bases are estimated from the terrain around each footprint.
+- **The model map is drawn, not photographed.** Since 2026-12-10 the default base is a drawn "model map": the OSM coastline and land use over Copernicus hill shading, drawn in the browser so it is sharp at every zoom. Its detail is only as good as OSM's land-use mapping in Vizag, which is patchy outside the centre. Buildings are coloured by use: from their own OSM tags (5 %) or the land use around them (41 %); the rest (54 %) are a neutral cream. Bing aerial imagery is still in the Map data panel.
+- **The data is a snapshot:** OSM from 2026-12-10, Google heights from June 2023, the Microsoft release in the index at download time. Re-run the pipeline to refresh it.
+- **Routing and place search depend on openrouteservice's OpenStreetMap data.** Routes and search results are only as complete as OSM is in Vizag; if a request fails, the error appears in the panel. Commercial use of openrouteservice needs HeiGIT's approval.
+- **No photorealistic 3D city mesh exists for Vizag** from any free source. Google Photorealistic 3D Tiles, which Cesium ion also offers, don't cover India.
+- **No custom 3D landmark models.** None licensed for redistribution were found, so landmarks are terrain-clamped markers. See §9.
+- **"Best time to visit" is "Not verified"** for every landmark. No authoritative source was found, and it is not invented.
+- **IT SEZ has no photo.** No freely licensed photograph exists on Commons.
+- **Sources disagree on two facts**, and the app shows both:
+  - Dolphin's Nose lighthouse range: DGLL gives 32 nmi (≈59 km); Wikipedia gives 64 km.
+  - Kambalakonda: the year the sanctuary was notified varies; the *Indian Forester* paper gives 2002.
+- **Eval mode** shows Cesium's long "default access token" credit line. It disappears with your own token.
+
+---
+
+## 9. Adding a licensed 3D model later
+
+1. Get a glTF/GLB with a licence that allows web redistribution (CC BY or CC0, or your own). Record the author, licence and URL.
+2. Put it in `public/models/<id>.glb`.
+3. Load it with `Model.fromGltfAsync({ url, modelMatrix: Transforms.headingPitchRollToFixedFrame(position, hpr) })` at the landmark's `location` and sampled terrain height (`LandmarkLayer.heightOf(id)`).
+4. Add its attribution to the landmark's `sources` and to the footer.
+
+---
+
+## 10. Verification
+
+Checked in headless Chrome against the dev server and the production build:
+
+- **Open-data mode (no keys):**
+  - terrain, open buildings and the relief map load in about 11 s;
+  - pins sit on the terrain;
+  - Kailasagiri reads ≈173 m above sea level;
+  - no console errors.
+- **Cesium ion mode:**
+  - the open buildings line up with Bing aerial imagery;
+  - the height-source colours and legend work;
+  - clicking a building shows its card.
+- **Map data panel:**
+  - live switching of terrain, buildings (open buildings and Cesium OSM Buildings) and imagery;
+  - unavailable sources are disabled with the reason.
+- **Routes and place search (live openrouteservice, 2026-12-10):**
+  - RK Beach → Kailasagiri: walk 7.4 km, 1 h 29 min, ↑274 m; cycle 9.6 km; drive 9.8 km, 14 min, by the ghat road. All end at 172 m, matching the hilltop;
+  - responses match the expected shapes: GeoJSON `[lon, lat, ele]` coordinates, `summary`, `ascent`/`descent`; Pelias `geometry` and `properties.label`;
+  - search: "Jagadamba" → 17.712 °N, 83.302 °E; "Siripuram" → 17.724 °N, 83.317 °E;
+  - the dev proxy counts calls against its daily cap (`/api/ors/_usage`).
+- **Layout and behaviour:**
+  - the 390 × 844 mobile layout;
+  - landmarks, drawer, filter, keyboard, time presets;
+  - the production build with Cesium in its own lazy chunk.

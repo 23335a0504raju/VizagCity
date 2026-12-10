@@ -1,0 +1,251 @@
+import {
+  BillboardCollection,
+  Cartesian2,
+  Cartesian3,
+  Color,
+  defined,
+  DistanceDisplayCondition,
+  HeightReference,
+  HorizontalOrigin,
+  LabelCollection,
+  LabelStyle,
+  NearFarScalar,
+  SceneTransforms,
+  ScreenSpaceEventHandler,
+  ScreenSpaceEventType,
+  VerticalOrigin,
+  type Billboard,
+  type CesiumWidget,
+  type Label,
+} from 'cesium';
+import { CATEGORIES } from '../data/categories';
+import { LANDMARKS } from '../data/landmarks';
+import { labelAnchor } from '../store/labelAnchor';
+import type { CategoryFilter } from '../store/useCityStore';
+import type { CategoryId, Landmark } from '../types';
+
+/** Pins drawn as canvases once per category and state. */
+export const PIN_W = 34;
+export const PIN_H = 46;
+
+export function drawPin(color: string, active: boolean): HTMLCanvasElement {
+  const ratio = 2;
+  const c = document.createElement('canvas');
+  c.width = PIN_W * ratio;
+  c.height = PIN_H * ratio;
+  const g = c.getContext('2d')!;
+  g.scale(ratio, ratio);
+  const cx = PIN_W / 2;
+  const r = 13;
+  const cy = r + 3;
+  g.shadowColor = 'rgba(30,26,21,0.35)';
+  g.shadowBlur = 4;
+  g.shadowOffsetY = 1.5;
+  g.beginPath();
+  g.moveTo(cx, PIN_H - 2);
+  g.bezierCurveTo(cx - 4, PIN_H - 13, cx - r, cy + 8, cx - r, cy);
+  g.arc(cx, cy, r, Math.PI, 0);
+  g.bezierCurveTo(cx + r, cy + 8, cx + 4, PIN_H - 13, cx, PIN_H - 2);
+  g.closePath();
+  g.fillStyle = active ? '#faf6ef' : color;
+  g.fill();
+  g.shadowColor = 'transparent';
+  g.lineWidth = active ? 3 : 2;
+  g.strokeStyle = active ? color : '#faf6ef';
+  g.stroke();
+  g.beginPath();
+  g.arc(cx, cy, 4.6, 0, Math.PI * 2);
+  g.fillStyle = active ? color : '#1e1a15';
+  g.fill();
+  return c;
+}
+
+/**
+ * The distance (m) up to which a pin's text label is drawn. Landmarks that sit
+ * close together (the Beach Road museums) only get labels when zoomed in, so
+ * labels never pile up in the city-wide view.
+ */
+const LABEL_FAR: Record<string, number> = {
+  'ins-kursura': 5000,
+  'tu-142': 5000,
+  'victory-at-sea': 5000,
+  'tenneti-park': 9000,
+  'it-sez': 30000,
+};
+
+interface Entry {
+  landmark: Landmark;
+  pin: Billboard;
+  label: Label;
+  imageKey: string;
+}
+
+export interface PinState {
+  isExploring: boolean;
+  filter: CategoryFilter;
+  selectedId: string | null;
+  hoveredId: string | null;
+}
+
+export class LandmarkLayer {
+  private readonly pins: BillboardCollection;
+  private readonly labels: LabelCollection;
+  private readonly entries = new Map<string, Entry>();
+  private readonly images = new Map<string, HTMLCanvasElement>();
+  private readonly handler: ScreenSpaceEventHandler;
+  private readonly removePostRender: () => void;
+  private heights = new Map<string, number>();
+  private state: PinState = { isExploring: false, filter: 'all', selectedId: null, hoveredId: null };
+  private pendingMove: Cartesian2 | null = null;
+  private moveRaf = 0;
+  private readonly scratch = new Cartesian2();
+
+  constructor(
+    private readonly widget: CesiumWidget,
+    private readonly callbacks: { hover: (id: string | null) => void; select: (id: string) => void },
+  ) {
+    const { scene } = widget;
+    this.pins = scene.primitives.add(new BillboardCollection({ scene }));
+    this.labels = scene.primitives.add(new LabelCollection({ scene }));
+
+    for (const landmark of LANDMARKS) {
+      const position = Cartesian3.fromDegrees(landmark.location.lon, landmark.location.lat, 0);
+      const pin = this.pins.add({
+        id: landmark.id,
+        position,
+        width: PIN_W,
+        height: PIN_H,
+        verticalOrigin: VerticalOrigin.BOTTOM,
+        heightReference: HeightReference.CLAMP_TO_GROUND,
+        // Pins stay visible through hills and buildings, like map markers.
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        scaleByDistance: new NearFarScalar(800, 1.15, 60000, 0.75),
+        show: false,
+      });
+      const label = this.labels.add({
+        id: landmark.id,
+        position,
+        text: landmark.shortName,
+        font: '600 13px Manrope, system-ui, sans-serif',
+        fillColor: Color.fromCssColorString('#1e1a15'),
+        outlineColor: Color.fromCssColorString('#faf6ef'),
+        outlineWidth: 3,
+        style: LabelStyle.FILL_AND_OUTLINE,
+        showBackground: true,
+        backgroundColor: Color.fromCssColorString('#faf6ef').withAlpha(0.86),
+        backgroundPadding: new Cartesian2(7, 4),
+        horizontalOrigin: HorizontalOrigin.CENTER,
+        verticalOrigin: VerticalOrigin.BOTTOM,
+        pixelOffset: new Cartesian2(0, -PIN_H - 6),
+        heightReference: HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        distanceDisplayCondition: new DistanceDisplayCondition(0, LABEL_FAR[landmark.id] ?? 60000),
+        scaleByDistance: new NearFarScalar(800, 1, 60000, 0.8),
+        show: false,
+      });
+      const imageKey = this.setPinImage(pin, landmark.category, false);
+      this.entries.set(landmark.id, { landmark, pin, label, imageKey });
+    }
+
+    this.handler = new ScreenSpaceEventHandler(widget.canvas);
+    this.handler.setInputAction((e: { endPosition: Cartesian2 }) => {
+      this.pendingMove = Cartesian2.clone(e.endPosition);
+      if (!this.moveRaf) this.moveRaf = requestAnimationFrame(() => this.flushHover());
+    }, ScreenSpaceEventType.MOUSE_MOVE);
+    this.handler.setInputAction((e: { position: Cartesian2 }) => {
+      const id = this.pickId(e.position);
+      if (id) this.callbacks.select(id);
+    }, ScreenSpaceEventType.LEFT_CLICK);
+
+    this.removePostRender = scene.postRender.addEventListener(() => this.positionTooltip());
+  }
+
+  /** Terrain heights sampled for each landmark (metres above the ellipsoid). */
+  setHeights(heights: Map<string, number>) {
+    this.heights = heights;
+  }
+
+  heightOf(id: string): number {
+    return this.heights.get(id) ?? 0;
+  }
+
+  update(state: PinState) {
+    this.state = state;
+    for (const entry of this.entries.values()) {
+      const { landmark, pin, label } = entry;
+      const filteredOut = state.filter !== 'all' && state.filter !== landmark.category;
+      const active = landmark.id === state.selectedId || landmark.id === state.hoveredId;
+      pin.show = state.isExploring;
+      label.show = state.isExploring && !filteredOut;
+      if (entry.imageKey !== `${landmark.category}:${active}`) entry.imageKey = this.setPinImage(pin, landmark.category, active);
+      pin.color = filteredOut ? Color.WHITE.withAlpha(0.28) : Color.WHITE;
+      pin.scale = active ? 1.25 : 1;
+      label.font = active ? '700 14px Manrope, system-ui, sans-serif' : '600 13px Manrope, system-ui, sans-serif';
+      label.distanceDisplayCondition = new DistanceDisplayCondition(0, active ? Number.MAX_VALUE : (LABEL_FAR[landmark.id] ?? 60000));
+    }
+    this.widget.scene.requestRender();
+  }
+
+  /** Pin textures are shared through stable ids, so state changes never grow the texture atlas. */
+  private setPinImage(pin: Billboard, category: CategoryId, active: boolean): string {
+    const key = `${category}:${active}`;
+    pin.setImage(`vizag-pin-${key}`, () => {
+      let img = this.images.get(key);
+      if (!img) {
+        img = drawPin(CATEGORIES[category].color, active);
+        this.images.set(key, img);
+      }
+      return img;
+    });
+    return key;
+  }
+
+  private pickId(position: Cartesian2): string | null {
+    if (!this.state.isExploring) return null;
+    const picked = this.widget.scene.pick(position, 6, 6);
+    const id = defined(picked) && typeof picked.id === 'string' ? picked.id : null;
+    const entry = id ? this.entries.get(id) : undefined;
+    if (!entry) return null;
+    const filteredOut = this.state.filter !== 'all' && this.state.filter !== entry.landmark.category;
+    return filteredOut ? null : id;
+  }
+
+  private flushHover() {
+    this.moveRaf = 0;
+    if (!this.pendingMove) return;
+    const id = this.pickId(this.pendingMove);
+    this.pendingMove = null;
+    this.widget.canvas.style.cursor = id ? 'pointer' : '';
+    if (id !== this.state.hoveredId) this.callbacks.hover(id);
+  }
+
+  /** Places the DOM tooltip (see PinLabel) just above the hovered pin. */
+  private positionTooltip() {
+    const el = labelAnchor.el;
+    if (!el) return;
+    const id = this.state.hoveredId;
+    const entry = id ? this.entries.get(id) : undefined;
+    if (!entry || !this.state.isExploring) {
+      el.style.opacity = '0';
+      return;
+    }
+    const { lon, lat } = entry.landmark.location;
+    const world = Cartesian3.fromDegrees(lon, lat, this.heightOf(entry.landmark.id));
+    const screen = SceneTransforms.worldToWindowCoordinates(this.widget.scene, world, this.scratch);
+    if (!screen) {
+      el.style.opacity = '0';
+      return;
+    }
+    el.style.transform = `translate3d(${screen.x}px, ${screen.y - PIN_H * 1.3 - 8}px, 0)`;
+    el.style.opacity = '1';
+  }
+
+  destroy() {
+    cancelAnimationFrame(this.moveRaf);
+    this.removePostRender();
+    if (!this.handler.isDestroyed()) this.handler.destroy();
+    const { primitives } = this.widget.scene;
+    primitives.remove(this.pins);
+    primitives.remove(this.labels);
+  }
+}

@@ -1,0 +1,256 @@
+import { create } from 'zustand';
+import { LANDMARKS } from '../data/landmarks';
+import {
+  DEFAULT_SOURCES,
+  type BuildingSourceId,
+  type ImagerySourceId,
+  type TerrainSourceId,
+} from '../geo/config';
+import type { Place, Route, TravelMode } from '../services/types';
+import type { CategoryId, LonLat, TimeOfDay } from '../types';
+
+export type CategoryFilter = CategoryId | 'all';
+
+/**
+ * What the camera should do next. The Cesium camera controller reacts to
+ * changes of `key`, so asking for the same target twice still flies there.
+ */
+export type CameraRequest = (
+  | { kind: 'overview' }
+  | { kind: 'landmark'; id: string }
+  | { kind: 'place'; location: LonLat }
+  | { kind: 'route' }
+) & { key: number };
+
+export interface DataSources {
+  terrain: TerrainSourceId;
+  buildings: BuildingSourceId;
+  imagery: ImagerySourceId;
+}
+
+/** Where a route starts or ends: one of the landmarks, or a place found by search. */
+export type RouteEnd = { kind: 'landmark'; id: string } | { kind: 'place'; place: Place };
+
+export interface RouteState {
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  from: RouteEnd | null;
+  to: RouteEnd | null;
+  mode: TravelMode;
+  route?: Route;
+  error?: string;
+}
+
+/** Attributes of a building the user clicked (open buildings carry where the height came from). */
+export interface PickedBuilding {
+  height?: number;
+  heightSource?: string;
+  footprint?: string;
+  osmId?: string;
+  name?: string;
+  source: BuildingSourceId;
+}
+
+export type NoticeLevel = 'info' | 'warning' | 'error';
+export interface Notice {
+  id: string;
+  level: NoticeLevel;
+  text: string;
+}
+
+interface CityState {
+  /** False while the intro hero is showing; pins and explore UI appear once true. */
+  isExploring: boolean;
+  selectedLandmarkId: string | null;
+  hoveredLandmarkId: string | null;
+  timeOfDay: TimeOfDay;
+  isDrawerOpen: boolean;
+  cameraRequest: CameraRequest;
+  /** Loading: progress only reaches 1 once the initial terrain, imagery and building tiles have loaded. */
+  isSceneReady: boolean;
+  loadProgress: number;
+  loadStep: string;
+  /** True while terrain/imagery/building tiles are still streaming in. */
+  tilesLoading: boolean;
+  /** Terrain, buildings and imagery providers in use (see src/geo/config.ts). */
+  sources: DataSources;
+  /** OpenStreetMap road network drawn on the ground. */
+  roads: boolean;
+  dataPanelOpen: boolean;
+  /** A place picked from search (not a landmark): shown with a pin. */
+  place: Place | null;
+  routing: RouteState;
+  pickedBuilding: PickedBuilding | null;
+  /** Data-source problems and setup messages, shown in a banner. */
+  notices: Notice[];
+  categoryFilter: CategoryFilter;
+  autoRotate: boolean;
+  /** Depth-of-field "lens" post effect (visual only). */
+  lens: boolean;
+  /** Show the OpenStreetMap outlines (sanctuary boundary, beaches, parks). */
+  outlines: boolean;
+  /** Colour buildings by where their height comes from (recorded, levels, estimated). */
+  buildingData: boolean;
+  zoomRequest: { factor: number; key: number };
+  isWorldVisible: boolean;
+
+  startExploring: () => void;
+  selectLandmark: (id: string) => void;
+  stepLandmark: (direction: 1 | -1) => void;
+  setHoveredLandmark: (id: string | null) => void;
+  setTimeOfDay: (time: TimeOfDay) => void;
+  closeDrawer: () => void;
+  resetView: () => void;
+  setCategoryFilter: (filter: CategoryFilter) => void;
+  toggleAutoRotate: () => void;
+  toggleLens: () => void;
+  toggleOutlines: () => void;
+  toggleBuildingData: () => void;
+  zoom: (factor: number) => void;
+  setLoadProgress: (progress: number, step: string) => void;
+  /** Hide the loader. `complete` is false when it is released on a timeout while tiles are still loading. */
+  setSceneReady: (complete: boolean) => void;
+  setTilesLoading: (loading: boolean) => void;
+  setSource: <K extends keyof DataSources>(kind: K, id: DataSources[K]) => void;
+  toggleRoads: () => void;
+  setDataPanelOpen: (open: boolean) => void;
+  showPlace: (place: Place | null) => void;
+  setRouteEnds: (ends: Partial<Pick<RouteState, 'from' | 'to' | 'mode'>>) => void;
+  setRouteResult: (r: Pick<RouteState, 'status' | 'route' | 'error'>) => void;
+  clearRoute: () => void;
+  focusRoute: () => void;
+  setPickedBuilding: (b: PickedBuilding | null) => void;
+  addNotice: (notice: Notice) => void;
+  dismissNotice: (id: string) => void;
+  setWorldVisible: (visible: boolean) => void;
+}
+
+const TIMES: readonly TimeOfDay[] = ['morning', 'sunset', 'night'];
+
+/** Deep links: ?time=night&landmark=kailasagiri&explore */
+function initialFromUrl() {
+  const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+  const time = params.get('time');
+  const landmark = LANDMARKS.find((l) => l.id === params.get('landmark'));
+  return {
+    timeOfDay: TIMES.includes(time as TimeOfDay) ? (time as TimeOfDay) : 'morning',
+    selectedLandmarkId: landmark?.id ?? null,
+    isDrawerOpen: Boolean(landmark),
+    isExploring: Boolean(landmark) || params.has('explore'),
+    cameraRequest: (landmark ? { kind: 'landmark', id: landmark.id, key: 0 } : { kind: 'overview', key: 0 }) as CameraRequest,
+  };
+}
+
+export const useCityStore = create<CityState>((set, get) => ({
+  ...initialFromUrl(),
+  hoveredLandmarkId: null,
+  isSceneReady: false,
+  loadProgress: 0.02,
+  loadStep: 'Initialising the geographic engine',
+  notices: [],
+  tilesLoading: true,
+  sources: { ...DEFAULT_SOURCES },
+  // Roads are already visible in aerial imagery; draw them when the base map is not a photo.
+  roads: DEFAULT_SOURCES.imagery === 'open-relief' || DEFAULT_SOURCES.imagery === 'natural-earth',
+  dataPanelOpen: false,
+  place: null,
+  routing: { status: 'idle', from: null, to: null, mode: 'walk' },
+  pickedBuilding: null,
+  categoryFilter: 'all',
+  autoRotate: false,
+  lens: false,
+  outlines: true,
+  buildingData: false,
+  zoomRequest: { factor: 1, key: 0 },
+  isWorldVisible: true,
+
+  startExploring: () =>
+    set((s) => (s.isExploring ? {} : { isExploring: true, cameraRequest: { kind: 'overview', key: s.cameraRequest.key + 1 } })),
+
+  selectLandmark: (id) => {
+    if (!LANDMARKS.some((l) => l.id === id)) return;
+    set((s) => ({
+      isExploring: true,
+      selectedLandmarkId: id,
+      isDrawerOpen: true,
+      autoRotate: false,
+      cameraRequest: { kind: 'landmark', id, key: s.cameraRequest.key + 1 },
+    }));
+  },
+
+  stepLandmark: (direction) => {
+    const { selectedLandmarkId, categoryFilter, selectLandmark } = get();
+    const pool = LANDMARKS.filter((l) => categoryFilter === 'all' || l.category === categoryFilter || l.id === selectedLandmarkId);
+    const index = pool.findIndex((l) => l.id === selectedLandmarkId);
+    const next = index < 0 ? 0 : (index + direction + pool.length) % pool.length;
+    selectLandmark(pool[next].id);
+  },
+
+  setHoveredLandmark: (id) => set((s) => (s.hoveredLandmarkId === id ? {} : { hoveredLandmarkId: id })),
+
+  setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
+
+  closeDrawer: () => set({ isDrawerOpen: false, selectedLandmarkId: null }),
+
+  resetView: () =>
+    set((s) => ({
+      selectedLandmarkId: null,
+      isDrawerOpen: false,
+      cameraRequest: { kind: 'overview', key: s.cameraRequest.key + 1 },
+    })),
+
+  setCategoryFilter: (categoryFilter) => set({ categoryFilter }),
+
+  toggleAutoRotate: () => set((s) => ({ autoRotate: !s.autoRotate })),
+
+  toggleLens: () => set((s) => ({ lens: !s.lens })),
+
+  toggleOutlines: () => set((s) => ({ outlines: !s.outlines })),
+
+  toggleBuildingData: () => set((s) => ({ buildingData: !s.buildingData })),
+
+  zoom: (factor) => set((s) => ({ zoomRequest: { factor, key: s.zoomRequest.key + 1 } })),
+
+  setLoadProgress: (loadProgress, loadStep) =>
+    set((s) => (s.isSceneReady ? {} : { loadProgress: Math.max(s.loadProgress, Math.min(loadProgress, 0.99)), loadStep })),
+
+  setSceneReady: (complete) =>
+    set((s) =>
+      s.isSceneReady
+        ? {}
+        : complete
+          ? { isSceneReady: true, loadProgress: 1, loadStep: 'Ready' }
+          : { isSceneReady: true, loadStep: 'Map tiles are still streaming' },
+    ),
+
+  setTilesLoading: (tilesLoading) => set((s) => (s.tilesLoading === tilesLoading ? {} : { tilesLoading })),
+
+  setSource: (kind, id) => set((s) => ({ sources: { ...s.sources, [kind]: id } })),
+
+  toggleRoads: () => set((s) => ({ roads: !s.roads })),
+
+  setDataPanelOpen: (dataPanelOpen) => set({ dataPanelOpen }),
+
+  showPlace: (place) =>
+    set((s) =>
+      place
+        ? { place, isExploring: true, autoRotate: false, cameraRequest: { kind: 'place', location: place.location, key: s.cameraRequest.key + 1 } }
+        : { place: null },
+    ),
+
+  setRouteEnds: (ends) =>
+    set((s) => ({ routing: { ...s.routing, ...ends, status: 'idle', route: undefined, error: undefined } })),
+
+  setRouteResult: (r) => set((s) => ({ routing: { ...s.routing, ...r } })),
+
+  clearRoute: () => set((s) => ({ routing: { status: 'idle', from: null, to: null, mode: s.routing.mode } })),
+
+  focusRoute: () => set((s) => ({ autoRotate: false, cameraRequest: { kind: 'route', key: s.cameraRequest.key + 1 } })),
+
+  setPickedBuilding: (pickedBuilding) => set({ pickedBuilding }),
+
+  addNotice: (notice) => set((s) => ({ notices: [...s.notices.filter((n) => n.id !== notice.id), notice] })),
+
+  dismissNotice: (id) => set((s) => ({ notices: s.notices.filter((n) => n.id !== id) })),
+
+  setWorldVisible: (isWorldVisible) => set({ isWorldVisible }),
+}));

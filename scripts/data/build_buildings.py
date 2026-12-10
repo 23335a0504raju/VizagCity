@@ -1,0 +1,265 @@
+"""Merge OSM and Microsoft footprints for Vizag and give each one the best height available.
+
+Footprints
+  1. OpenStreetMap buildings (ODbL), extracted once via Overpass.
+  2. Microsoft Global ML Building Footprints (CDLA Permissive 2.0), India quadkey
+     123310330, added only where no OSM building already covers the same ground
+     (overlap with OSM < 20 % of the Microsoft footprint).
+
+Height, in order of preference
+  0 osm-height   OSM `height` tag (surveyed or mapped)
+  1 osm-levels   OSM `building:levels` x 3.2 m
+  2 google-2.5d  Google Open Buildings 2.5D Temporal 2023 (CC BY 4.0), median of the
+                 4 m height pixels inside the footprint
+  3 default      no data: 3 m (one storey)
+
+Ground: the 25th percentile of the Copernicus terrain under a 15 m ring around the
+footprint (the DEM is a surface model, so the footprint itself reads high).
+
+Usage:
+  python build_buildings.py <osm_buildings.json> <ms_quadkey.csv.gz> <google_heights.npz> \
+                            <terrain_dir> <out_buildings.npz> <out_report.json>
+"""
+import gzip
+import json
+import re
+import sys
+
+import numpy as np
+import pyproj
+import shapely
+from shapely.geometry import Polygon, MultiPolygon, LineString
+from shapely.ops import polygonize, unary_union
+
+BBOX = (83.15, 17.60, 83.45, 17.86)  # west, south, east, north
+LEVEL_M = 3.2
+DEFAULT_M = 3.0
+SRC_NAMES = ['osm-height', 'osm-levels', 'google-2.5d', 'default']
+FOOT_NAMES = ['osm', 'microsoft']
+
+to_utm = pyproj.Transformer.from_crs('EPSG:4326', 'EPSG:32644', always_xy=True)
+
+
+def parse_metres(v):
+    if v is None:
+        return None
+    m = re.match(r'^\s*([0-9]+(?:\.[0-9]+)?)\s*(m|meters|metres)?\s*$', str(v))
+    return float(m.group(1)) if m else None
+
+
+def parse_levels(v):
+    if v is None:
+        return None
+    m = re.match(r'^\s*([0-9]+(?:\.[0-9]+)?)\s*$', str(v))
+    return float(m.group(1)) if m else None
+
+
+def osm_polygons(path):
+    data = json.load(open(path, encoding='utf-8'))
+    out = []
+    for el in data['elements']:
+        tags = el.get('tags', {})
+        try:
+            if el['type'] == 'way':
+                pts = [(p['lon'], p['lat']) for p in el.get('geometry', [])]
+                if len(pts) < 4 or pts[0] != pts[-1]:
+                    continue
+                geom = Polygon(pts)
+            else:
+                lines = [LineString([(p['lon'], p['lat']) for p in m['geometry']])
+                         for m in el.get('members', []) if m.get('geometry') and m.get('role') in ('outer', 'inner', '')]
+                polys = list(polygonize(unary_union(lines)))
+                if not polys:
+                    continue
+                geom = unary_union(polys)
+            if not geom.is_valid:
+                geom = geom.buffer(0)
+            if geom.is_empty:
+                continue
+        except Exception:
+            continue
+        for g in (geom.geoms if isinstance(geom, MultiPolygon) else [geom]):
+            out.append({
+                'geom': g, 'foot': 0, 'id': f"{el['type'][0]}{el['id']}",
+                'height': parse_metres(tags.get('height')),
+                'min_height': parse_metres(tags.get('min_height')),
+                'levels': parse_levels(tags.get('building:levels')),
+                'name': tags.get('name') or tags.get('name:en') or '',
+                'kind': tags.get('building', 'yes'),
+            })
+    return out, data.get('timestamp_osm_base')
+
+
+def ms_polygons(path):
+    w, s, e, n = BBOX
+    out = []
+    with gzip.open(path, 'rt') as f:
+        for line in f:
+            feat = json.loads(line)
+            ring = feat['geometry']['coordinates'][0]
+            x, y = ring[0]
+            if not (w <= x <= e and s <= y <= n):
+                continue
+            g = Polygon(ring)
+            if not g.is_valid:
+                g = g.buffer(0)
+            if g.is_empty or not isinstance(g, Polygon):
+                continue
+            out.append({'geom': g, 'foot': 1, 'id': '', 'height': None, 'min_height': None, 'levels': None, 'name': '', 'kind': 'yes'})
+    return out
+
+
+def utm_geom(g):
+    return shapely.transform(g, lambda c: np.column_stack(to_utm.transform(c[:, 0], c[:, 1])))
+
+
+class Terrain:
+    def __init__(self, terrain_dir):
+        meta = json.load(open(f'{terrain_dir}/vizag-dem.json', encoding='utf-8'))
+        g = meta['grids']['core']
+        self.g = g
+        self.data = np.fromfile(f"{terrain_dir}/{g['file']}", dtype='<i2').reshape(g['height'], g['width']).astype(np.float32) * g['scale']
+
+    def sample(self, lon, lat):
+        g = self.g
+        fx = (np.asarray(lon) - g['west']) / (g['east'] - g['west']) * (g['width'] - 1)
+        fy = (g['north'] - np.asarray(lat)) / (g['north'] - g['south']) * (g['height'] - 1)
+        x0 = np.clip(np.floor(fx).astype(int), 0, g['width'] - 2)
+        y0 = np.clip(np.floor(fy).astype(int), 0, g['height'] - 2)
+        tx = np.clip(fx - x0, 0, 1)
+        ty = np.clip(fy - y0, 0, 1)
+        d = self.data
+        return (d[y0, x0] * (1 - tx) * (1 - ty) + d[y0, x0 + 1] * tx * (1 - ty)
+                + d[y0 + 1, x0] * (1 - tx) * ty + d[y0 + 1, x0 + 1] * tx * ty)
+
+
+def main(osm_path, ms_path, google_path, terrain_dir, out_path, report_path):
+    osm, osm_base = osm_polygons(osm_path)
+    ms = ms_polygons(ms_path)
+    print('osm', len(osm), 'ms in bbox', len(ms), flush=True)
+
+    # --- Conflation: keep every OSM footprint, add Microsoft ones that OSM lacks.
+    tree = shapely.STRtree([b['geom'] for b in osm])
+    ms_geoms = [b['geom'] for b in ms]
+    pairs = tree.query(ms_geoms, predicate='intersects')
+    overlap = np.zeros(len(ms))
+    for mi, oi in zip(*pairs):
+        overlap[mi] += ms_geoms[mi].intersection(osm[oi]['geom']).area
+    ms_area = np.array([g.area for g in ms_geoms])
+    keep = overlap / np.maximum(ms_area, 1e-18) < 0.2
+    ms_kept = [b for b, k in zip(ms, keep) if k]
+    print('ms kept', len(ms_kept), 'dropped as duplicates', int((~keep).sum()), flush=True)
+
+    blds = osm + ms_kept
+    utm = [utm_geom(b['geom']) for b in blds]
+    area = np.array([g.area for g in utm])
+    small = area < 12  # slivers and sheds below 12 m2 are mostly noise
+    print('dropping', int(small.sum()), 'footprints under 12 m2', flush=True)
+    blds = [b for b, s in zip(blds, small) if not s]
+    utm = [g for g, s in zip(utm, small) if not s]
+    area = area[~small]
+
+    # --- Google 2.5D heights: median of 4 m pixels whose centres fall inside the footprint.
+    gz = np.load(google_path)
+    H = gz['height']
+    x0, y1, res = float(gz['x0']), float(gz['y1']), float(gz['res'])
+    g_h = np.full(len(blds), np.nan)
+    for i, g in enumerate(utm):
+        minx, miny, maxx, maxy = g.bounds
+        c0, c1 = int((minx - x0) / res), int((maxx - x0) / res) + 1
+        r0, r1 = int((y1 - maxy) / res), int((y1 - miny) / res) + 1
+        if c1 <= 0 or r1 <= 0 or c0 >= H.shape[1] or r0 >= H.shape[0]:
+            continue
+        c0, r0 = max(c0, 0), max(r0, 0)
+        cc, rr = np.meshgrid(np.arange(c0, min(c1, H.shape[1])), np.arange(r0, min(r1, H.shape[0])))
+        px = x0 + (cc + 0.5) * res
+        py = y1 - (rr + 0.5) * res
+        inside = shapely.contains_xy(g, px, py)
+        vals = H[rr[inside], cc[inside]] if inside.any() else np.array([])
+        if vals.size == 0:
+            p = g.representative_point()
+            c, r = int((p.x - x0) / res), int((y1 - p.y) / res)
+            if 0 <= r < H.shape[0] and 0 <= c < H.shape[1]:
+                vals = np.array([H[r, c]])
+        vals = vals[np.isfinite(vals)]
+        if vals.size:
+            g_h[i] = float(np.median(vals))
+
+    # --- Choose height and record where it came from.
+    height = np.zeros(len(blds))
+    src = np.zeros(len(blds), dtype=np.uint8)
+    for i, b in enumerate(blds):
+        if b['height'] and 2 <= b['height'] <= 300:
+            height[i], src[i] = b['height'], 0
+        elif b['levels'] and 1 <= b['levels'] <= 80:
+            height[i], src[i] = b['levels'] * LEVEL_M, 1
+        elif np.isfinite(g_h[i]) and g_h[i] >= 2.5:
+            height[i], src[i] = round(g_h[i] * 2) / 2, 2
+        else:
+            height[i], src[i] = DEFAULT_M, 3
+
+    # --- Compare Google 2.5D against OSM where OSM has a value.
+    def compare(mask, ref):
+        sel = mask & np.isfinite(g_h)
+        if sel.sum() < 5:
+            return None
+        d = g_h[sel] - ref[sel]
+        return {
+            'n': int(sel.sum()), 'mean_error_m': round(float(d.mean()), 2), 'median_error_m': round(float(np.median(d)), 2),
+            'mae_m': round(float(np.abs(d).mean()), 2), 'pearson_r': round(float(np.corrcoef(g_h[sel], ref[sel])[0, 1]), 3),
+            'within_3m_pct': round(float((np.abs(d) <= 3).mean() * 100), 1),
+        }
+    lv = np.array([b['levels'] * LEVEL_M if b['levels'] else np.nan for b in blds])
+    ht = np.array([b['height'] if b['height'] else np.nan for b in blds])
+
+    # --- Ground height from the open terrain.
+    terrain = Terrain(terrain_dir)
+    ground = np.zeros(len(blds))
+    for i, b in enumerate(blds):
+        ring = b['geom'].buffer(0.00014).exterior  # ~15 m
+        pts = np.array(ring.coords)
+        samples = terrain.sample(pts[:, 0], pts[:, 1])
+        ground[i] = float(np.percentile(samples, 25))
+
+    # --- Save for the tile builder.
+    rings, offsets = [], [0]
+    for b in blds:
+        g = shapely.set_precision(b['geom'], 1e-7)
+        if g.is_empty or not isinstance(g, Polygon):
+            g = b['geom']
+        coords = [np.array(g.exterior.coords)] + [np.array(r.coords) for r in g.interiors]
+        rings.append(coords)
+    np.savez_compressed(
+        out_path,
+        ring_counts=np.array([len(r) for r in rings], dtype=np.int32),
+        ring_lengths=np.array([len(c) for r in rings for c in r], dtype=np.int32),
+        coords=np.concatenate([c for r in rings for c in r]).astype(np.float64),
+        height=height.astype(np.float32), src=src, foot=np.array([b['foot'] for b in blds], dtype=np.uint8),
+        ground=ground.astype(np.float32), area=area.astype(np.float32),
+        ids=np.array([b['id'] for b in blds]), names=np.array([b['name'] for b in blds]),
+        google=g_h.astype(np.float32),
+    )
+
+    foot = np.array([b['foot'] for b in blds])
+    report = {
+        'bbox': BBOX,
+        'osm_timestamp': osm_base,
+        'footprints': {
+            'osm': int((foot == 0).sum()), 'microsoft_added': int((foot == 1).sum()),
+            'microsoft_in_bbox': len(ms), 'microsoft_duplicates_of_osm': int((~keep).sum()),
+            'dropped_under_12m2': int(small.sum()), 'total': len(blds),
+        },
+        'height_source': {SRC_NAMES[k]: int((src == k).sum()) for k in range(4)},
+        'height_source_pct': {SRC_NAMES[k]: round(float((src == k).mean() * 100), 1) for k in range(4)},
+        'google_coverage_pct': round(float(np.isfinite(g_h).mean() * 100), 1),
+        'google_vs_osm_levels': compare(np.isfinite(lv), lv),
+        'google_vs_osm_height': compare(np.isfinite(ht), ht),
+        'height_m_percentiles': {p: round(float(np.percentile(height, p)), 1) for p in (10, 50, 90, 99)},
+        'buildings_over_30m': int((height > 30).sum()),
+    }
+    json.dump(report, open(report_path, 'w', encoding='utf-8'), indent=1)
+    print(json.dumps(report, indent=1))
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:7])

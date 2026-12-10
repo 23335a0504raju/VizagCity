@@ -1,0 +1,94 @@
+"""One-off extraction of OpenStreetMap buildings or roads for Vizag via Overpass.
+
+This is a build step run by hand, not something the app does at runtime (the
+app never calls public OSM servers). It is polite: one request at a time, a
+pause between requests, small cells, and results cached per cell so an
+interrupted run resumes instead of starting over. Cells that time out are split
+into four and retried.
+
+Usage: python fetch_osm.py buildings|roads|landuse|coast <out.json> <cache_dir>
+Licence of the output: © OpenStreetMap contributors, ODbL 1.0.
+"""
+import json
+import os
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+ENDPOINTS = [
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+]
+S, W, N, E = 17.60, 83.15, 17.86, 83.45
+# The coastline is fetched over a wider area so the sea polygon has no seam inside the study area.
+COAST_BBOX = (17.40, 82.95, 18.00, 83.65)
+HIGHWAYS = ('motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|'
+            'secondary_link|tertiary_link|living_street|service|pedestrian|track|footway|path|cycleway|steps')
+
+
+def query(kind, bb):
+    if kind == 'buildings':
+        return f'[out:json][timeout:90];(way["building"]({bb});relation["building"]["type"="multipolygon"]({bb}););out tags geom;'
+    if kind == 'coast':
+        return f'[out:json][timeout:90];way["natural"="coastline"]({bb});out tags geom;'
+    if kind == 'landuse':
+        sel = [
+            '["landuse"]',
+            '["natural"~"^(wood|scrub|grassland|heath|water|wetland|beach|sand|bare_rock|scree|mud)$"]',
+            '["leisure"~"^(park|garden|pitch|golf_course|nature_reserve|stadium|playground|recreation_ground|track)$"]',
+            '["amenity"~"^(school|college|university|hospital|grave_yard|parking)$"]',
+            '["waterway"="riverbank"]',
+            '["aeroway"~"^(aerodrome|apron)$"]',
+            '["man_made"~"^(pier|breakwater|groyne)$"]',
+        ]
+        parts = ''.join(f'way{t}({bb});relation{t}["type"="multipolygon"]({bb});' for t in sel)
+        return f'[out:json][timeout:120];({parts});out tags geom;'
+    return f'[out:json][timeout:90];way["highway"~"^({HIGHWAYS})$"]({bb});out tags geom;'
+
+
+def fetch(kind, s, w, n, e, cache, depth=0):
+    bb = f'{s:.5f},{w:.5f},{n:.5f},{e:.5f}'
+    path = os.path.join(cache, f'{kind}_{bb.replace(",", "_")}.json')
+    if os.path.exists(path):
+        return json.load(open(path, encoding='utf-8'))
+    for attempt in range(4):
+        ep = ENDPOINTS[attempt % len(ENDPOINTS)]
+        try:
+            req = urllib.request.Request(ep, data=urllib.parse.urlencode({'data': query(kind, bb)}).encode(),
+                                         headers={'User-Agent': 'vizag-3d-data-build/1.0 (one-off extract)'})
+            d = json.load(urllib.request.urlopen(req, timeout=150))
+            json.dump(d, open(path, 'w', encoding='utf-8'))
+            print(kind, bb, len(d['elements']), flush=True)
+            time.sleep(1.5)
+            return d
+        except Exception as ex:
+            print('retry', bb, ep.split('/')[2], ex, flush=True)
+            time.sleep(4 * (attempt + 1))
+    if depth >= 3:
+        sys.exit('failed ' + bb)
+    ms, mw = (s + n) / 2, (w + e) / 2
+    parts = [fetch(kind, *c, cache, depth + 1) for c in [(s, w, ms, mw), (s, mw, ms, e), (ms, w, n, mw), (ms, mw, n, e)]]
+    merged = {'osm3s': parts[0].get('osm3s', {}), 'elements': [el for p in parts for el in p['elements']]}
+    json.dump(merged, open(path, 'w', encoding='utf-8'))
+    return merged
+
+
+def main(kind, out, cache):
+    os.makedirs(cache, exist_ok=True)
+    nx, ny = {'buildings': (6, 5), 'roads': (8, 7), 'landuse': (4, 4), 'coast': (2, 2)}[kind]
+    s0, w0, n0, e0 = COAST_BBOX if kind == 'coast' else (S, W, N, E)
+    elems, base = {}, None
+    for i in range(nx):
+        for j in range(ny):
+            d = fetch(kind, s0 + (n0 - s0) * j / ny, w0 + (e0 - w0) * i / nx, s0 + (n0 - s0) * (j + 1) / ny, w0 + (e0 - w0) * (i + 1) / nx, cache)
+            base = d.get('osm3s', {}).get('timestamp_osm_base', base)
+            for el in d['elements']:
+                elems[(el['type'], el['id'])] = el
+    json.dump({'timestamp_osm_base': base, 'elements': list(elems.values())}, open(out, 'w', encoding='utf-8'))
+    print('done', len(elems), base)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1], sys.argv[2], sys.argv[3])

@@ -1,0 +1,167 @@
+import { Cartesian3, Color, DirectionalLight, JulianDate, SunLight, type Cesium3DTileset, type CesiumWidget, type ImageryLayer } from 'cesium';
+import type { TimeOfDay } from '../types';
+
+/**
+ * Visual lighting presets. Each one sets the scene clock to a fixed local time
+ * on a fixed date, so CesiumJS computes the sun's true position over
+ * Visakhapatnam for that moment (and with it the atmosphere and sky colour).
+ * They are presets, not live conditions: no weather or real-time data is used.
+ *
+ * Times are IST (UTC+05:30) on 15 January 2026, a dry-season day.
+ */
+interface Preset {
+  /** UTC ISO time. */
+  utc: string;
+  label: string;
+  lightColor: Color;
+  lightIntensity: number;
+  /** Ground imagery tweaks: day imagery is left close to its original colours. */
+  brightness: number;
+  saturation: number;
+  /**
+   * Overrides for drawn base maps (open relief map, Natural Earth, Bing road map). They are already light,
+   * so the lift that keeps backlit aerial photos readable would wash them out.
+   */
+  map?: { brightness: number; saturation: number };
+  /**
+   * Light on the 3D buildings (RGB, > 1 brightens). Brighter than the scene light so the pale model
+   * colours don't read as grey, and tinted to match the preset.
+   */
+  buildingLight: [number, number, number];
+  /** Use a soft "moonlight" directional light so buildings stay readable. */
+  moonlight?: boolean;
+}
+
+export const PRESETS: Record<TimeOfDay, Preset> = {
+  // 09:00 IST
+  morning: { utc: '2026-01-15T03:30:00Z', label: 'Morning', lightColor: Color.WHITE, lightIntensity: 1.0, brightness: 1.02, saturation: 0.95, buildingLight: [2.1, 2.02, 1.9] },
+  // 16:45 IST, about an hour before sunset (later, the camera-facing slopes are fully backlit)
+  sunset: {
+    utc: '2026-01-15T11:15:00Z',
+    label: 'Sunset',
+    lightColor: Color.fromCssColorString('#ffc08a'),
+    lightIntensity: 1.1,
+    // The low sun leaves the camera-facing slopes backlit; lift the imagery so the city stays readable.
+    brightness: 1.35,
+    saturation: 1.1,
+    // Over the relief map the full lift turned the land and sea the same yellow and hid the coastline.
+    map: { brightness: 1.15, saturation: 0.85 },
+    buildingLight: [2.25, 1.75, 1.3],
+  },
+  // 21:00 IST
+  night: {
+    utc: '2026-01-15T15:30:00Z',
+    label: 'Night',
+    lightColor: Color.fromCssColorString('#9fb4d8'),
+    lightIntensity: 0.35,
+    brightness: 0.9,
+    saturation: 0.7,
+    buildingLight: [0.6, 0.68, 0.88],
+    moonlight: true,
+  },
+};
+
+const TRANSITION_MS = 1600;
+
+export class LightingController {
+  private readonly sun = new SunLight();
+  private raf = 0;
+  private current: TimeOfDay | null = null;
+  private nightLights: ImageryLayer | undefined;
+  private photoImagery = true;
+  private buildings: Cesium3DTileset | undefined;
+
+  constructor(private readonly widget: CesiumWidget) {
+    const { scene, clock } = widget;
+    clock.shouldAnimate = false;
+    scene.light = this.sun;
+    scene.globe.enableLighting = true;
+    scene.globe.dynamicAtmosphereLighting = true;
+    scene.globe.dynamicAtmosphereLightingFromSun = true;
+    // Night imagery (city lights) is normally only shown from orbit; show it at city scale too.
+    scene.globe.nightFadeOutDistance = 1;
+    scene.globe.nightFadeInDistance = 2;
+    scene.fog.enabled = true;
+  }
+
+  apply(time: TimeOfDay, animate: boolean) {
+    if (time === this.current) return;
+    this.current = time;
+    cancelAnimationFrame(this.raf);
+    const preset = PRESETS[time];
+    const { clock, scene } = this.widget;
+    const from = JulianDate.clone(clock.currentTime);
+    const to = JulianDate.fromIso8601(preset.utc);
+    const span = JulianDate.secondsDifference(to, from);
+    const start = performance.now();
+
+    const step = (now: number) => {
+      const t = animate ? Math.min(1, (now - start) / TRANSITION_MS) : 1;
+      const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      JulianDate.addSeconds(from, span * e, clock.currentTime);
+      if (t >= 1) this.finish(preset);
+      scene.requestRender();
+      if (t < 1) this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  }
+
+  private finish(preset: Preset) {
+    const { scene, camera } = this.widget;
+    if (preset.moonlight) {
+      // A dim, cool light from the camera's side keeps terrain and buildings legible after dark.
+      const dir = Cartesian3.normalize(
+        Cartesian3.add(camera.directionWC, Cartesian3.multiplyByScalar(camera.upWC, -0.6, new Cartesian3()), new Cartesian3()),
+        new Cartesian3(),
+      );
+      scene.light = new DirectionalLight({ direction: dir, color: preset.lightColor, intensity: preset.lightIntensity });
+    } else {
+      this.sun.color = preset.lightColor;
+      this.sun.intensity = preset.lightIntensity;
+      scene.light = this.sun;
+    }
+    this.refreshImagery();
+    this.refreshBuildings();
+  }
+
+  /** The 3D buildings to light with the preset's building light (undefined when hidden). */
+  setBuildings(tileset: Cesium3DTileset | undefined) {
+    this.buildings = tileset;
+    this.refreshBuildings();
+  }
+
+  private refreshBuildings() {
+    if (!this.buildings || !this.current) return;
+    const [r, g, b] = PRESETS[this.current].buildingLight;
+    this.buildings.lightColor = new Cartesian3(r, g, b);
+    this.widget.scene.requestRender();
+  }
+
+  /** The Earth at Night layer: real satellite-observed lights, shown only with the Night preset. */
+  setNightLights(layer: ImageryLayer) {
+    this.nightLights = layer;
+    this.refreshImagery();
+  }
+
+  /** Re-applies the preset's imagery adjustments (also after the base layer is swapped). */
+  refreshImagery(photo = this.photoImagery) {
+    this.photoImagery = photo;
+    if (!this.current) return;
+    const preset = PRESETS[this.current];
+    const tone = (!photo && preset.map) || preset;
+    const { imageryLayers } = this.widget;
+    for (let i = 0; i < imageryLayers.length; i++) {
+      const layer = imageryLayers.get(i);
+      if (layer === this.nightLights) continue;
+      layer.brightness = tone.brightness;
+      layer.saturation = tone.saturation;
+      layer.nightAlpha = 0.35;
+    }
+    if (this.nightLights) this.nightLights.show = this.current === 'night';
+    this.widget.scene.requestRender();
+  }
+
+  destroy() {
+    cancelAnimationFrame(this.raf);
+  }
+}

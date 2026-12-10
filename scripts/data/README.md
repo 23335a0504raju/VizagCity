@@ -1,0 +1,71 @@
+# Data pipeline
+
+These scripts build the static data the app serves from `public/data/`. They run once, offline, on a developer machine. The app never calls OpenStreetMap, Microsoft, Google or Copernicus servers at runtime.
+
+```bash
+python -m venv .venv && .venv/Scripts/activate      # or source .venv/bin/activate
+pip install -r scripts/data/requirements.txt
+```
+
+Keep downloads in a work folder outside the repo (shown as `$W` below). Run every script with `python -I`, so a downloaded file can never shadow a Python module.
+
+## Order
+
+| # | Script | Input | Output |
+|---|---|---|---|
+| 1 | `fetch_osm.py buildings $W/osm/buildings.json $W/osm/cache` | Overpass (tiled, cached, polite) | OSM buildings, `out tags geom` |
+| 2 | `fetch_osm.py roads $W/osm/roads.json $W/osm/cache` | Overpass | OSM `highway` ways |
+| 3 | download by hand (see below) | Microsoft Global ML Building Footprints | `$W/ms/123310330.csv.gz` |
+| 4 | download by hand (see below) | Copernicus DEM GLO-30, 4 tiles | `$W/dem/*.tif` |
+| 5 | `build_terrain.py $W/dem public/data/terrain` | DEM tiles | `vizag-dem.json`, `core.bin`, `outer.bin` |
+| 6 | `fetch_google_heights.py $W/google_heights_2023.npz` | Google Open Buildings 2.5D Temporal (public COGs, read by HTTP range) | 4 m height raster |
+| 7 | `build_buildings.py $W/osm/buildings.json $W/ms/123310330.csv.gz $W/google_heights_2023.npz public/data/terrain $W/buildings.npz $W/buildings-report.json` | 1, 3, 5, 6 | merged footprints + heights + report |
+| 8 | `build_tiles.py $W/buildings.npz public/data/buildings` | 7 | 3D Tiles 1.0 (b3dm) tileset |
+| 9 | `build_roads.py $W/osm/roads.json public/data/roads/vizag-roads.json` | 2 | compact road network |
+| 10 | `fetch_osm.py landuse $W/osm/landuse.json $W/osm/cache` and `fetch_osm.py coast $W/osm/coast.json $W/osm/cache` | Overpass | land use, water, parks, beaches; coastline (wider area) |
+| 11 | `build_landuse.py $W/osm/landuse.json $W/osm/coast.json public/data/landuse/vizag-landuse.json` | 10 | sea polygon + land-use polygons for the drawn model map |
+| 12 | `classify_buildings.py $W/buildings.npz $W/osm/buildings.json $W/osm/landuse.json $W/building-uses.npy` | 1, 7, 10 | one use per building (generic, residential, commercial, industrial, civic, religious) |
+
+Step 8 takes the uses as an optional third argument: `build_tiles.py $W/buildings.npz public/data/buildings $W/building-uses.npy`. Each building then gets a `use` property, which the model view colours by.
+
+**Land use and sea (`build_landuse.py`).** The coastline extract's bounding box is split along the OSM coastline. OSM draws coastline ways with land on the left, so each piece is classified by testing points just to either side. Land use is mapped to 17 drawing classes and clipped to the study area. The 2026-12-10 build has 1,858 polygons, 213 kB (80 kB gzipped).
+
+**Building use (`classify_buildings.py`).** A specific OSM tag on the building wins (`building=apartments`, `amenity=school`, `shop=*` and so on), otherwise the OSM land use under the building's centre. On 2026-12-10: 7,357 from tags, 63,512 from land use, 84,746 generic (no land use mapped there).
+
+Study area: 83.15–83.45 °E, 17.60–17.86 °N (buildings and roads). The terrain core grid is a little larger (83.14–83.46 °E, 17.58–17.88 °N); the outer grid (82.70–83.90 °E, 17.25–18.15 °N) gives the hills around the city at 6″.
+
+## Sources
+
+**OpenStreetMap** (ODbL, © OpenStreetMap contributors). Fetched once through public Overpass mirrors (`maps.mail.ru`, `overpass-api.de`, `overpass.private.coffee`). The script uses small tiles, caches each tile, waits between requests, rotates mirrors on errors and splits a tile that times out. Re-running it only fetches missing tiles. Do not point a running app at these servers.
+
+**Microsoft Global ML Building Footprints** (CDLA-Permissive-2.0). Index: <https://minedbuildings.z5.web.core.windows.net/global-buildings/dataset-links.csv>. Vizag is quadkey `123310330` (India, about 12 MB). The India release has **no height and no confidence values** (all −1), so it supplies footprints only.
+
+**Google Open Buildings 2.5D Temporal v1** (CC BY 4.0 / ODbL). Public bucket `gs://open-buildings-temporal-data`, no key. The 2023-06-30 rasters for UTM zone 44N are listed in `v1/manifests/3b_EPSG_32644_2023_06_30.json`. Band 2 is `building_height` in metres; the effective resolution is 4 m. This is a research dataset, not the Google Maps Platform API, and its licence allows redistribution.
+
+**Copernicus DEM GLO-30** (free licence, attribution required). AWS open data, no key:
+`https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N17_00_E083_00_DEM/Copernicus_DSM_COG_10_N17_00_E083_00_DEM.tif`, plus N17 E082, N18 E082 and N18 E083. Heights are EGM2008 (geoid). `build_terrain.py` converts them to WGS84 ellipsoidal heights (the geoid sits about 72 m below the ellipsoid here) because Cesium works in ellipsoidal heights. GLO-30 is a surface model: it includes trees and some buildings.
+
+Attribution: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA.
+
+## How buildings are merged (`build_buildings.py`)
+
+1. All OSM footprints are kept.
+2. A Microsoft footprint is dropped as a duplicate when 20 % or more of its area overlaps an OSM footprint. The rest are added. Footprints under 12 m² are dropped.
+3. Height, first match wins:
+   1. OSM `height` tag (2–300 m);
+   2. OSM `building:levels` × 3.2 m (1–80 levels);
+   3. Google 2.5D: the median of the 4 m height pixels whose centres fall inside the footprint (or the pixel under the footprint for very small buildings), used when it is at least 2.5 m, rounded to 0.5 m;
+   4. default 3 m (one storey).
+4. Ground height: the 25th percentile of the DEM on a 15 m ring around the footprint. Walls are extended 4 m below that estimate (`BURY` in `build_tiles.py`) so a building never floats over terrain that differs slightly.
+
+The report (`buildings-report.json`) records counts, height sources, and Google-vs-OSM height agreement. The README at the repository root summarises it.
+
+## Tiles (`build_tiles.py`)
+
+3D Tiles 1.0 batched models (b3dm) with glTF 2.0, `KHR_mesh_quantization` (uint16 positions, int8 normals) and an RTC centre. Two levels:
+- `l1/`: 0.05° cells holding only large buildings (≥ 250 m² or ≥ 15 m tall), shown from far away;
+- `l2/`: 0.01° cells with every building, which replace `l1`.
+
+Each building is one batch feature with `height`, `heightSource`, `footprint`, `osmId` and `name`, which the app uses for the info card and the height-source colouring.
+
+The full tileset is about 105 MB uncompressed and about 25 MB gzipped. Serve it with gzip or Brotli enabled (most static hosts do this for `.b3dm` and `.json` only if configured; see the root README).

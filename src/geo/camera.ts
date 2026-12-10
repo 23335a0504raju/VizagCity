@@ -1,0 +1,203 @@
+import {
+  Camera,
+  Cartesian2,
+  Cartesian3,
+  EasingFunction,
+  HeadingPitchRange,
+  Math as CMath,
+  Matrix4,
+  PerspectiveFrustum,
+  Transforms,
+  type CesiumWidget,
+} from 'cesium';
+import type { CameraView, LonLat } from '../types';
+
+/** The camera never comes closer than this to the point it zooms towards (metres). */
+const MIN_ZOOM_DISTANCE = 60;
+/** Minimum height of the camera above the terrain under it (metres). */
+const GROUND_CLEARANCE = 20;
+/**
+ * Minimum ellipsoidal height of the camera (metres). Below the WGS84 ellipsoid CesiumJS treats the camera
+ * as underground and stops drawing the globe (black ground, floating buildings). In Vizag the ellipsoid
+ * lies about 72 m above sea level, so near the coast this floor, not the terrain, sets the lowest view.
+ */
+const MIN_ELLIPSOID_HEIGHT = 5;
+
+/** Pixels the right-hand landmark panel covers on desktop (panel width + margins). */
+const PANEL_PX = 444;
+const isDesktop = () => window.matchMedia('(min-width: 768px)').matches;
+
+export class CameraController {
+  private rotating = false;
+  private lastTick = 0;
+  private userActive = false;
+  private flying = false;
+  private zoomRaf = 0;
+  private readonly removeTick: () => void;
+  private readonly cleanupPointer: () => void;
+
+  constructor(private readonly widget: CesiumWidget) {
+    const { scene } = widget;
+    const ctl = scene.screenSpaceCameraController;
+    ctl.minimumZoomDistance = MIN_ZOOM_DISTANCE;
+    ctl.maximumZoomDistance = 160_000;
+    ctl.enableCollisionDetection = true; // never below terrain or buildings' ground
+    scene.camera.percentageChanged = 0.01;
+
+    this.removeTick = scene.preRender.addEventListener(() => this.tick());
+
+    const canvas = widget.canvas;
+    const down = () => (this.userActive = true);
+    const up = () => (this.userActive = false);
+    canvas.addEventListener('pointerdown', down);
+    window.addEventListener('pointerup', up);
+    this.cleanupPointer = () => {
+      canvas.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointerup', up);
+    };
+  }
+
+  /**
+   * Flies to `target` with the given heading/pitch/range. When the landmark
+   * panel is open on desktop, the final pose is shifted so the target sits in
+   * the middle of the visible map rather than behind the panel.
+   */
+  flyTo(target: LonLat, height: number, view: CameraView, opts: { panel: boolean; duration?: number }) {
+    const { scene } = this.widget;
+    const center = Cartesian3.fromDegrees(target.lon, target.lat, height);
+    const hpr = new HeadingPitchRange(CMath.toRadians(view.heading), CMath.toRadians(view.pitch), view.range);
+
+    const pose = new Camera(scene);
+    pose.frustum = scene.camera.frustum.clone();
+    pose.lookAt(center, hpr);
+    pose.lookAtTransform(Matrix4.IDENTITY);
+
+    if (opts.panel && isDesktop()) {
+      const frustum = scene.camera.frustum;
+      const width = scene.canvas.clientWidth;
+      if (frustum instanceof PerspectiveFrustum && frustum.fov !== undefined && width > PANEL_PX * 1.6) {
+        const aspect = width / Math.max(1, scene.canvas.clientHeight);
+        // Cesium's fov is horizontal when the view is wider than tall.
+        const hfov = aspect >= 1 ? frustum.fov : 2 * Math.atan(Math.tan(frustum.fov / 2) * aspect);
+        const metresPerPx = (2 * view.range * Math.tan(hfov / 2)) / width;
+        pose.moveRight((PANEL_PX / 2) * metresPerPx);
+      }
+    }
+
+    scene.camera.cancelFlight();
+    scene.camera.flyTo({
+      destination: Cartesian3.clone(pose.positionWC),
+      orientation: { direction: Cartesian3.clone(pose.directionWC), up: Cartesian3.clone(pose.upWC) },
+      duration: opts.duration ?? 2.4,
+      easingFunction: EasingFunction.QUADRATIC_IN_OUT,
+      complete: () => (this.flying = false),
+      cancel: () => (this.flying = false),
+    });
+    this.flying = true;
+  }
+
+  /** Frames a set of points (a route, a place) from the current heading, looking down at 45°. */
+  flyToFit(points: LonLat[], height: number, opts: { panel: boolean; minRange?: number }) {
+    if (!points.length) return;
+    let w = Infinity;
+    let s = Infinity;
+    let e = -Infinity;
+    let n = -Infinity;
+    for (const p of points) {
+      w = Math.min(w, p.lon);
+      e = Math.max(e, p.lon);
+      s = Math.min(s, p.lat);
+      n = Math.max(n, p.lat);
+    }
+    const centre = { lon: (w + e) / 2, lat: (s + n) / 2 };
+    const spanM = Math.max((e - w) * 111_320 * Math.cos((centre.lat * Math.PI) / 180), (n - s) * 110_574);
+    const heading = CMath.toDegrees(this.widget.camera.heading);
+    this.flyTo(centre, height, { heading, pitch: -50, range: Math.max(opts.minRange ?? 600, spanM * 1.9) }, { panel: opts.panel });
+  }
+
+  setView(target: LonLat, height: number, view: CameraView) {
+    const center = Cartesian3.fromDegrees(target.lon, target.lat, height);
+    this.widget.camera.lookAt(center, new HeadingPitchRange(CMath.toRadians(view.heading), CMath.toRadians(view.pitch), view.range));
+    this.widget.camera.lookAtTransform(Matrix4.IDENTITY);
+  }
+
+  /** factor < 1 zooms in (moves `1 - factor` of the way to the view centre); > 1 zooms out. */
+  zoom(factor: number) {
+    const { scene } = this.widget;
+    const camera = scene.camera;
+    const focus = this.pickCentre();
+    const distance = focus ? Cartesian3.distance(camera.positionWC, focus) : camera.positionCartographic.height;
+    // moveForward bypasses the controller's collision checks, so stop short of the focus point here.
+    const total = factor < 1 ? Math.max(0, Math.min(distance * (1 - factor), distance - MIN_ZOOM_DISTANCE)) : -distance * (factor - 1);
+    cancelAnimationFrame(this.zoomRaf);
+    const start = performance.now();
+    let done = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / 420);
+      const e = 1 - (1 - t) ** 3;
+      const target = total * e;
+      camera.moveForward(target - done);
+      done = target;
+      scene.requestRender();
+      if (t < 1) this.zoomRaf = requestAnimationFrame(step);
+    };
+    this.zoomRaf = requestAnimationFrame(step);
+  }
+
+  setAutoRotate(on: boolean) {
+    this.rotating = on;
+    this.lastTick = performance.now();
+    if (on) this.widget.scene.requestRender();
+  }
+
+  private pickCentre(): Cartesian3 | undefined {
+    const { scene } = this.widget;
+    const centre = new Cartesian2(scene.canvas.clientWidth / 2, scene.canvas.clientHeight / 2);
+    const ray = scene.camera.getPickRay(centre);
+    return ray ? scene.globe.pick(ray, scene) : undefined;
+  }
+
+  /** Auto-rotate: orbit slowly around the point in the centre of the view. */
+  private tick() {
+    this.keepAboveGround();
+    if (!this.rotating) return;
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.lastTick) / 1000);
+    this.lastTick = now;
+    const { scene } = this.widget;
+    if (this.userActive || this.flying) return;
+    const centre = this.pickCentre();
+    if (centre) {
+      const camera = scene.camera;
+      camera.lookAtTransform(Transforms.eastNorthUpToFixedFrame(centre));
+      camera.rotateRight(CMath.toRadians(4) * dt);
+      camera.lookAtTransform(Matrix4.IDENTITY);
+    }
+    scene.requestRender();
+  }
+
+  /**
+   * Lifts the camera back above the terrain (and the ellipsoid, see MIN_ELLIPSOID_HEIGHT) if it ends up
+   * below it: the zoom buttons move it directly, mouse zoom only checks the terrain, and finer terrain
+   * tiles can load in higher than the coarse ones it was placed on.
+   */
+  private keepAboveGround() {
+    const { scene } = this.widget;
+    const camera = scene.camera;
+    const carto = camera.positionCartographic;
+    const ground = scene.globe.getHeight(carto);
+    const floor = Math.max(MIN_ELLIPSOID_HEIGHT, ground === undefined ? -Infinity : ground + GROUND_CLEARANCE);
+    if (carto.height >= floor) return;
+    cancelAnimationFrame(this.zoomRaf);
+    camera.setView({
+      destination: Cartesian3.fromRadians(carto.longitude, carto.latitude, floor),
+      orientation: { heading: camera.heading, pitch: camera.pitch, roll: camera.roll },
+    });
+  }
+
+  destroy() {
+    cancelAnimationFrame(this.zoomRaf);
+    this.removeTick();
+    this.cleanupPointer();
+  }
+}

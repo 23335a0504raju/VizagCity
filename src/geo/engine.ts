@@ -1,0 +1,476 @@
+import './cesiumSetup';
+import {
+  Cartesian2,
+  Cartesian3,
+  Cartographic,
+  Cesium3DTileFeature,
+  CesiumWidget,
+  EllipsoidTerrainProvider,
+  Ion,
+  PostProcessStageLibrary,
+  sampleTerrainMostDetailed,
+  ScreenSpaceEventHandler,
+  ScreenSpaceEventType,
+  type Cesium3DTileset,
+  type ImageryLayer,
+  type PostProcessStageComposite,
+} from 'cesium';
+import { LANDMARKS, OVERVIEW, getLandmark } from '../data/landmarks';
+import type { LocalDem } from '../services/elevation/localDem';
+import { useCityStore, type CameraRequest, type DataSources } from '../store/useCityStore';
+import { CameraController } from './camera';
+import { FX_ENABLED, GEO_MODE, ION_AVAILABLE, ION_TOKEN, type BuildingSourceId, type ImagerySourceId, type TerrainSourceId } from './config';
+import { LandmarkLayer } from './landmarkLayer';
+import { describeIonError } from './layers';
+import { LightingController } from './lighting';
+import { OverlayLayer } from './overlays';
+import { PlaceMarker } from './placeMarker';
+import { RoadsLayer } from './roadsLayer';
+import { RouteLayer } from './routeLayer';
+import { buildingStyle, createBuildings, OPEN_BUILDINGS_CREDIT } from './sources/buildings';
+import { createTerrain } from './sources/terrain';
+import { createDrawnMap } from './sources/drawnMap';
+import { loadLocalDem } from '../services/elevation/localDem';
+import { createImagery, createNightLights } from './sources/imagery';
+
+type State = ReturnType<typeof useCityStore.getState>;
+type NoticeLevel = 'info' | 'warning' | 'error';
+
+/** Longest the loading screen waits for tiles before handing over (tiles keep streaming, with an indicator). */
+const LOADER_TIMEOUT_MS = 25_000;
+
+/**
+ * Owns the CesiumJS widget for the lifetime of one React mount. React
+ * components only talk to it through the Zustand store, so UI re-renders
+ * never recreate or reload the 3D scene.
+ *
+ * Terrain, imagery and buildings come from interchangeable sources
+ * (src/geo/sources); the engine only deals with Cesium's generic
+ * TerrainProvider, ImageryLayer and Cesium3DTileset types.
+ */
+export class GeoEngine {
+  readonly widget: CesiumWidget;
+  private readonly camera: CameraController;
+  private readonly lighting: LightingController;
+  private readonly landmarks: LandmarkLayer;
+  private readonly overlays: OverlayLayer;
+  private readonly roads: RoadsLayer;
+  private readonly routeLayer: RouteLayer;
+  private readonly placeMarker: PlaceMarker;
+  private readonly lowPower: boolean;
+  private readonly clickHandler: ScreenSpaceEventHandler;
+  private buildings: Cesium3DTileset | undefined;
+  private buildingsId: BuildingSourceId = 'none';
+  private buildingsPending = 0;
+  private removeBuildingsProgress: (() => void) | undefined;
+  /** The base imagery: one layer, or several for the open relief map. */
+  private baseLayers: ImageryLayer[] = [];
+  private dem: LocalDem | undefined;
+  private active: DataSources;
+  private dof: PostProcessStageComposite | undefined;
+  private destroyed = false;
+  private initialised = false;
+  private loaderTimer = 0;
+  private maxPending = 1;
+  private readonly disposers: (() => void)[] = [];
+
+  constructor(container: HTMLElement, creditContainer: HTMLElement) {
+    this.lowPower =
+      window.matchMedia('(max-width: 760px)').matches || (navigator.hardwareConcurrency ?? 8) <= 4;
+
+    if (GEO_MODE === 'ion') Ion.defaultAccessToken = ION_TOKEN;
+    // Never fall back to CesiumJS's bundled evaluation token without an explicit dev opt-in.
+    else if (GEO_MODE === 'offline') Ion.defaultAccessToken = '';
+
+    this.widget = new CesiumWidget(container, {
+      baseLayer: false,
+      terrainProvider: new EllipsoidTerrainProvider(),
+      creditContainer,
+      shouldAnimate: false,
+      requestRenderMode: true,
+      maximumRenderTimeChange: Number.POSITIVE_INFINITY,
+      msaaSamples: this.lowPower ? 1 : 4,
+      showRenderLoopErrors: false,
+      // Render at device pixels (sharp on 125-150 % Windows scaling and retina screens); CSS pixels in low-power mode.
+      useBrowserRecommendedResolution: this.lowPower,
+    });
+    // Cap very dense screens at 2x device pixels: past that the cost grows with no visible gain.
+    if (!this.lowPower && window.devicePixelRatio > 2) this.widget.resolutionScale = 2 / window.devicePixelRatio;
+
+    const { scene } = this.widget;
+    scene.globe.depthTestAgainstTerrain = true;
+    scene.globe.maximumScreenSpaceError = this.lowPower ? 3 : 1.5;
+    scene.postProcessStages.fxaa.enabled = this.lowPower;
+    scene.renderError.addEventListener((_s, error) => {
+      this.notice('render', 'error', `Rendering stopped: ${describeIonError(error)}`);
+    });
+
+    this.lighting = new LightingController(this.widget);
+    this.camera = new CameraController(this.widget);
+    this.overlays = new OverlayLayer(this.widget);
+    this.roads = new RoadsLayer(this.widget);
+    this.routeLayer = new RouteLayer(this.widget);
+    this.placeMarker = new PlaceMarker(this.widget);
+    this.landmarks = new LandmarkLayer(this.widget, {
+      hover: (id) => useCityStore.getState().setHoveredLandmark(id),
+      select: (id) => useCityStore.getState().selectLandmark(id),
+    });
+
+    // Clicking a building shows where its footprint and height come from.
+    this.clickHandler = new ScreenSpaceEventHandler(this.widget.canvas);
+    this.clickHandler.setInputAction((e: { position: Cartesian2 }) => this.pickBuilding(e.position), ScreenSpaceEventType.LEFT_CLICK);
+
+    if (FX_ENABLED && PostProcessStageLibrary.isDepthOfFieldSupported(scene)) {
+      const dof = PostProcessStageLibrary.createDepthOfFieldStage();
+      dof.enabled = false;
+      dof.uniforms.delta = 1.2;
+      dof.uniforms.sigma = 3.2;
+      dof.uniforms.stepSize = 2.0;
+      scene.postProcessStages.add(dof);
+      this.dof = dof;
+      this.disposers.push(scene.preRender.addEventListener(() => this.updateFocus()));
+    }
+
+    const st = useCityStore.getState();
+    this.active = { ...st.sources };
+    this.lighting.apply(st.timeOfDay, false);
+    this.applyCamera(st.cameraRequest, st, true);
+    this.sync(st, undefined);
+    this.disposers.push(useCityStore.subscribe((s, prev) => this.sync(s, prev)));
+  }
+
+  private notice(id: string, level: NoticeLevel, text: string) {
+    if (!this.destroyed) useCityStore.getState().addNotice({ id, level, text });
+  }
+
+  /** Loads the layers in order, reporting honest progress. Safe to abandon midway (destroy). */
+  async init(): Promise<void> {
+    const store = useCityStore.getState();
+    const step = (p: number, label: string) => !this.destroyed && store.setLoadProgress(p, label);
+    const sources = store.sources;
+
+    step(0.08, 'Initialising the geographic engine');
+    if (GEO_MODE === 'offline') {
+      this.notice(
+        'setup',
+        'info',
+        'Running on open data: Copernicus terrain, open 3D buildings and OpenStreetMap roads. For sharp aerial imagery add VITE_CESIUM_ION_TOKEN or VITE_ARCGIS_API_KEY to .env.local (see README).',
+      );
+    } else if (GEO_MODE === 'eval') {
+      this.notice('eval', 'info', 'Development mode: using CesiumJS’s bundled evaluation token. Set your own VITE_CESIUM_ION_TOKEN before publishing.');
+    }
+
+    step(0.15, 'Loading terrain');
+    await this.setTerrain(sources.terrain);
+    if (this.destroyed) return;
+
+    step(0.28, 'Loading imagery');
+    await this.setImagery(sources.imagery);
+    if (this.destroyed) return;
+    if (ION_AVAILABLE) {
+      try {
+        const lights = await createNightLights();
+        if (this.destroyed) return;
+        this.widget.imageryLayers.add(lights);
+        this.lighting.setNightLights(lights);
+      } catch (e) {
+        const reason = describeIonError(e);
+        this.notice(
+          'night',
+          'info',
+          /not available to this account/i.test(reason)
+            ? 'Night city lights aren’t in this Cesium ion account yet, so Night uses lighting only.'
+            : `Night city lights couldn’t load (${reason}), so Night uses lighting only.`,
+        );
+      }
+    }
+
+    step(0.4, 'Loading 3D buildings');
+    await this.setBuildings(sources.buildings);
+    if (this.destroyed) return;
+
+    step(0.5, 'Positioning landmarks');
+    await this.sampleLandmarkHeights();
+    if (this.destroyed) return;
+    try {
+      await this.overlays.load();
+      this.overlays.setVisible(useCityStore.getState().outlines);
+    } catch (e) {
+      this.notice('overlays', 'warning', `Map outlines could not be loaded (${e instanceof Error ? e.message : String(e)}).`);
+    }
+    if (this.destroyed) return;
+    void this.roads.setVisible(useCityStore.getState().roads).catch((e) => this.notice('roads', 'warning', `Roads could not be loaded (${String(e)}).`));
+
+    step(0.58, 'Preparing the camera');
+    const st = useCityStore.getState();
+    this.applyCamera(st.cameraRequest, st, true);
+    this.initialised = true;
+    this.watchTiles();
+  }
+
+  // ---------------------------------------------------------------- sources
+
+  private async setTerrain(id: TerrainSourceId) {
+    const order: TerrainSourceId[] = [id, ...(['copernicus', 'ellipsoid'] as const).filter((x) => x !== id)];
+    for (const candidate of order) {
+      try {
+        const { provider, dem } = await createTerrain(candidate);
+        if (this.destroyed) return;
+        this.widget.terrainProvider = provider;
+        this.dem = dem ?? this.dem;
+        this.active.terrain = candidate;
+        if (candidate !== id) this.notice('terrain', 'warning', `The selected terrain could not be loaded, so ${candidate === 'copernicus' ? 'Copernicus GLO-30' : 'a flat globe'} is shown instead.`);
+        break;
+      } catch (e) {
+        console.warn('[vizag] terrain failed', candidate, e);
+        if (candidate === id) this.notice('terrain', 'error', `Terrain could not be loaded (${describeIonError(e)}).`);
+      }
+    }
+    this.widget.scene.requestRender();
+  }
+
+  private async setImagery(id: ImagerySourceId) {
+    const order: ImagerySourceId[] = [id, ...(['open-relief', 'natural-earth'] as const).filter((x) => x !== id)];
+    for (const candidate of order) {
+      try {
+        const layers =
+          candidate === 'open-relief'
+            ? [await createImagery('natural-earth'), await createDrawnMap((this.dem ??= await loadLocalDem()))]
+            : [await createImagery(candidate)];
+        if (this.destroyed) return;
+        for (const old of this.baseLayers) this.widget.imageryLayers.remove(old, true);
+        layers.forEach((layer, i) => this.widget.imageryLayers.add(layer, i));
+        this.baseLayers = layers;
+        this.active.imagery = candidate;
+        if (candidate !== id) this.notice('imagery', 'error', 'The selected imagery could not be loaded, so a fallback map is shown instead.');
+        break;
+      } catch (e) {
+        console.warn('[vizag] imagery failed', candidate, e);
+      }
+    }
+    this.lighting.refreshImagery(this.active.imagery === 'bing-aerial' || this.active.imagery === 'arcgis-imagery');
+    this.widget.scene.requestRender();
+  }
+
+  private async setBuildings(id: BuildingSourceId) {
+    if (this.buildings) {
+      this.removeBuildingsProgress?.();
+      this.widget.scene.primitives.remove(this.buildings);
+      this.buildings = undefined;
+      this.lighting.setBuildings(undefined);
+    }
+    if (this.buildingsId === 'vizag-open') this.widget.creditDisplay.removeStaticCredit(OPEN_BUILDINGS_CREDIT);
+    this.buildingsId = 'none';
+    this.buildingsPending = 0;
+    if (id === 'none') {
+      this.widget.scene.requestRender();
+      return;
+    }
+    const order: Exclude<BuildingSourceId, 'none'>[] = id === 'vizag-open' ? [id] : [id, 'vizag-open'];
+    for (const candidate of order) {
+      try {
+        const tileset = await createBuildings(candidate, this.lowPower);
+        if (this.destroyed) return;
+        tileset.style = buildingStyle(candidate, useCityStore.getState().buildingData);
+        tileset.tileFailed.addEventListener((err: { message?: string }) => {
+          this.notice('tile', 'warning', `Some building tiles failed to load${err?.message ? `: ${err.message}` : ''}.`);
+        });
+        this.removeBuildingsProgress = tileset.loadProgress.addEventListener((requests: number, processing: number) => {
+          this.buildingsPending = requests + processing;
+        });
+        this.widget.scene.primitives.add(tileset);
+        this.buildings = tileset;
+        this.lighting.setBuildings(tileset);
+        this.buildingsId = candidate;
+        this.active.buildings = candidate;
+        if (candidate === 'vizag-open') this.widget.creditDisplay.addStaticCredit(OPEN_BUILDINGS_CREDIT);
+        if (candidate !== id) this.notice('buildings', 'warning', 'The selected buildings could not be loaded, so the open buildings are shown instead.');
+        break;
+      } catch (e) {
+        console.warn('[vizag] buildings failed', candidate, e);
+        if (candidate === order[order.length - 1]) this.notice('buildings', 'error', `3D buildings could not be loaded (${describeIonError(e)}).`);
+      }
+    }
+    this.widget.scene.requestRender();
+  }
+
+  /** Ground heights under each landmark (ellipsoidal metres), so pins and camera targets sit on the terrain. */
+  private async sampleLandmarkHeights() {
+    const heights = new Map<string, number>();
+    const provider = this.widget.terrainProvider;
+    (window as unknown as { __vizag?: unknown }).__vizag = import.meta.env.DEV ? this.widget : undefined;
+    (window as unknown as { __vizagEngine?: unknown }).__vizagEngine = import.meta.env.DEV ? this : undefined;
+    if (this.active.terrain === 'copernicus' && this.dem) {
+      for (const l of LANDMARKS) heights.set(l.id, this.dem.ellipsoidal(l.location.lon, l.location.lat) ?? 0);
+    } else if (!(provider instanceof EllipsoidTerrainProvider)) {
+      try {
+        const carto = LANDMARKS.map((l) => Cartographic.fromDegrees(l.location.lon, l.location.lat));
+        const sampled = await sampleTerrainMostDetailed(provider, carto);
+        sampled.forEach((c, i) => heights.set(LANDMARKS[i].id, Number.isFinite(c.height) ? c.height : 0));
+      } catch (e) {
+        console.warn('[vizag] terrain sampling failed', e);
+      }
+    }
+    this.landmarks.setHeights(heights);
+  }
+
+  private heightAt(lon: number, lat: number): number {
+    if (this.active.terrain === 'ellipsoid') return 0;
+    const h = this.dem?.ellipsoidal(lon, lat);
+    if (h !== undefined) return h;
+    const g = this.widget.scene.globe.getHeight(Cartographic.fromDegrees(lon, lat));
+    return g ?? 0;
+  }
+
+  private pickBuilding(position: Cartesian2) {
+    const picked = this.widget.scene.pick(position);
+    const store = useCityStore.getState();
+    if (picked instanceof Cesium3DTileFeature) {
+      const get = (name: string) => {
+        const v = picked.getProperty(name);
+        return v === undefined || v === null || v === '' ? undefined : v;
+      };
+      const levels = get('building:levels');
+      store.setPickedBuilding({
+        source: this.buildingsId,
+        height: Number(get('height') ?? get('cesium#estimatedHeight')) || undefined,
+        heightSource: get('heightSource') ?? (get('height') !== undefined ? 'osm-height' : levels !== undefined ? 'osm-levels' : 'default'),
+        footprint: get('footprint') ?? 'osm',
+        osmId: get('osmId') ?? (get('elementId') !== undefined ? `${String(get('elementType') ?? 'w')[0]}${get('elementId')}` : undefined),
+        name: get('name'),
+      });
+    } else if (store.pickedBuilding) {
+      store.setPickedBuilding(null);
+    }
+  }
+
+  // ---------------------------------------------------------------- loading
+
+  /** Progress after the setup stages comes from the real tile queues; the loader closes when they empty. */
+  private watchTiles() {
+    const { scene } = this.widget;
+    const store = useCityStore.getState();
+    let globeQueue = 0;
+    this.disposers.push(scene.globe.tileLoadProgressEvent.addEventListener((q: number) => (globeQueue = q)));
+    this.loaderTimer = window.setTimeout(() => useCityStore.getState().setSceneReady(false), LOADER_TIMEOUT_MS);
+
+    let settledFrames = 0;
+    this.disposers.push(
+      scene.postRender.addEventListener(() => {
+        const pending = globeQueue + this.buildingsPending;
+        this.maxPending = Math.max(this.maxPending, pending);
+        const loaded = scene.globe.tilesLoaded && (!this.buildings || this.buildings.tilesLoaded);
+        store.setTilesLoading(!loaded);
+        if (useCityStore.getState().isSceneReady) return;
+        store.setLoadProgress(0.6 + 0.39 * (1 - pending / this.maxPending), 'Streaming terrain, imagery and buildings');
+        settledFrames = loaded ? settledFrames + 1 : 0;
+        if (settledFrames > 2) {
+          window.clearTimeout(this.loaderTimer);
+          store.setSceneReady(true);
+        } else {
+          scene.requestRender();
+        }
+      }),
+    );
+    scene.requestRender();
+  }
+
+  // ---------------------------------------------------------------- camera
+
+  private applyCamera(req: CameraRequest, st: State, instant: boolean) {
+    if (req.kind === 'landmark') {
+      const l = getLandmark(req.id);
+      if (!l) return;
+      const h = this.landmarks.heightOf(l.id);
+      if (instant) this.camera.setView(l.location, h, l.view);
+      else this.camera.flyTo(l.location, h, l.view, { panel: st.isDrawerOpen });
+    } else if (req.kind === 'place') {
+      const h = this.heightAt(req.location.lon, req.location.lat);
+      this.camera.flyTo(req.location, h, { heading: 0, pitch: -40, range: 1400 }, { panel: false });
+    } else if (req.kind === 'route') {
+      const route = st.routing.route;
+      if (!route) return;
+      const pts = route.coordinates.map(([lon, lat]) => ({ lon, lat }));
+      const mid = pts[Math.floor(pts.length / 2)];
+      this.camera.flyToFit(pts, this.heightAt(mid.lon, mid.lat), { panel: st.isDrawerOpen });
+    } else if (instant) {
+      this.camera.setView(OVERVIEW.target, 0, OVERVIEW.view);
+    } else {
+      this.camera.flyTo(OVERVIEW.target, 0, OVERVIEW.view, { panel: false, duration: 2.8 });
+    }
+  }
+
+  // ---------------------------------------------------------------- store sync
+
+  private sync(s: State, prev: State | undefined) {
+    if (
+      !prev ||
+      s.isExploring !== prev.isExploring ||
+      s.categoryFilter !== prev.categoryFilter ||
+      s.selectedLandmarkId !== prev.selectedLandmarkId ||
+      s.hoveredLandmarkId !== prev.hoveredLandmarkId
+    ) {
+      this.landmarks.update({
+        isExploring: s.isExploring,
+        filter: s.categoryFilter,
+        selectedId: s.selectedLandmarkId,
+        hoveredId: s.hoveredLandmarkId,
+      });
+    }
+    if (!prev) {
+      this.camera.setAutoRotate(s.autoRotate || !s.isExploring);
+      return;
+    }
+    if (s.timeOfDay !== prev.timeOfDay) this.lighting.apply(s.timeOfDay, true);
+    if (s.cameraRequest.key !== prev.cameraRequest.key) this.applyCamera(s.cameraRequest, s, !this.initialised);
+    if (s.zoomRequest.key !== prev.zoomRequest.key) this.camera.zoom(s.zoomRequest.factor);
+    if (s.autoRotate !== prev.autoRotate || s.isExploring !== prev.isExploring) {
+      this.camera.setAutoRotate(s.autoRotate || !s.isExploring);
+    }
+    if (s.lens !== prev.lens && this.dof) {
+      this.dof.enabled = s.lens;
+      this.widget.scene.requestRender();
+    }
+    if (s.outlines !== prev.outlines) this.overlays.setVisible(s.outlines);
+    if (s.roads !== prev.roads) void this.roads.setVisible(s.roads);
+    if (s.buildingData !== prev.buildingData && this.buildings) {
+      this.buildings.style = buildingStyle(this.buildingsId, s.buildingData);
+      this.widget.scene.requestRender();
+    }
+    if (s.place !== prev.place) this.placeMarker.show(s.place);
+    if (s.routing.route !== prev.routing.route) this.routeLayer.show(s.routing.route);
+    if (this.initialised) {
+      if (s.sources.terrain !== prev.sources.terrain) void this.setTerrain(s.sources.terrain).then(() => this.sampleLandmarkHeights());
+      if (s.sources.imagery !== prev.sources.imagery) void this.setImagery(s.sources.imagery);
+      if (s.sources.buildings !== prev.sources.buildings) void this.setBuildings(s.sources.buildings);
+    }
+    if (s.isWorldVisible !== prev.isWorldVisible) this.widget.useDefaultRenderLoop = s.isWorldVisible;
+  }
+
+  /** Keeps the depth-of-field lens focused on whatever is in the centre of the view. */
+  private updateFocus() {
+    if (!this.dof?.enabled) return;
+    const { scene } = this.widget;
+    const centre = new Cartesian2(scene.canvas.clientWidth / 2, scene.canvas.clientHeight / 2);
+    const ray = scene.camera.getPickRay(centre);
+    const hit = ray ? scene.globe.pick(ray, scene) : undefined;
+    this.dof.uniforms.focalDistance = hit ? Cartesian3.distance(scene.camera.positionWC, hit) : 5000;
+  }
+
+  destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    window.clearTimeout(this.loaderTimer);
+    for (const dispose of this.disposers.splice(0)) dispose();
+    this.removeBuildingsProgress?.();
+    this.clickHandler.destroy();
+    this.landmarks.destroy();
+    this.overlays.destroy();
+    this.roads.destroy();
+    this.routeLayer.destroy();
+    this.placeMarker.destroy();
+    this.camera.destroy();
+    this.lighting.destroy();
+    if (!this.widget.isDestroyed()) this.widget.destroy();
+  }
+}

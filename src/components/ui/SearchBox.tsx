@@ -1,0 +1,204 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CATEGORIES } from '../../data/categories';
+import { LANDMARKS } from '../../data/landmarks';
+import { formatLonLat } from '../../geo/distance';
+import { geocoding } from '../../services/registry';
+import { ServiceError, type Place } from '../../services/types';
+import { useCityStore } from '../../store/useCityStore';
+import { scrollToSection } from '../../utils/scroll';
+import { SearchIcon } from './icons';
+
+type Row = { kind: 'landmark'; id: string } | { kind: 'search' } | { kind: 'place'; place: Place };
+
+/**
+ * Destination search with keyboard navigation. Press "/" anywhere to focus it.
+ * Landmarks match locally as you type. Other places are looked up with the
+ * configured geocoder only when asked (Enter on the "Search places" row), so
+ * typing never spends API quota.
+ */
+export function SearchBox() {
+  const select = useCityStore((s) => s.selectLandmark);
+  const showPlace = useCityStore((s) => s.showPlace);
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(0);
+  const [places, setPlaces] = useState<{ query: string; items: Place[] } | null>(null);
+  const [status, setStatus] = useState<{ loading: boolean; error?: string }>({ loading: false });
+  const inputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const q = query.trim();
+  const hits = useMemo(() => {
+    const lq = q.toLowerCase();
+    if (!lq) return LANDMARKS.slice(0, 6);
+    return LANDMARKS.filter((l) =>
+      [l.name, l.shortName, l.area, CATEGORIES[l.category].label].some((s) => s.toLowerCase().includes(lq)),
+    );
+  }, [q]);
+
+  const rows: Row[] = useMemo(() => {
+    const r: Row[] = hits.map((l) => ({ kind: 'landmark', id: l.id }));
+    if (geocoding && q.length >= 3) {
+      if (places && places.query === q) r.push(...places.items.map((place) => ({ kind: 'place' as const, place })));
+      else r.push({ kind: 'search' });
+    }
+    return r;
+  }, [hits, places, q]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (e.key === '/' && target?.tagName !== 'INPUT') {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const close = () => {
+    setQuery('');
+    setOpen(false);
+    setPlaces(null);
+    setStatus({ loading: false });
+    inputRef.current?.blur();
+  };
+
+  const searchPlaces = async () => {
+    if (!geocoding || q.length < 3) return;
+    abortRef.current?.abort();
+    const ctl = new AbortController();
+    abortRef.current = ctl;
+    setStatus({ loading: true });
+    try {
+      const items = await geocoding.search(q, ctl.signal);
+      if (ctl.signal.aborted) return;
+      setPlaces({ query: q, items });
+      setStatus({ loading: false, error: items.length ? undefined : `No places found for “${q}” in Visakhapatnam.` });
+      setHighlight(hits.length);
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+      setStatus({ loading: false, error: e instanceof ServiceError ? e.message : 'Place search failed.' });
+    }
+  };
+
+  const activate = (row: Row | undefined) => {
+    if (!row) return;
+    if (row.kind === 'landmark') {
+      select(row.id);
+      scrollToSection('world');
+      close();
+    } else if (row.kind === 'place') {
+      showPlace(row.place);
+      scrollToSection('world');
+      close();
+    } else {
+      void searchPlaces();
+    }
+  };
+
+  return (
+    <div className="relative min-w-0 flex-1 sm:max-w-[290px]">
+      <SearchIcon className="pointer-events-none absolute top-[11px] left-3 h-4 w-4 opacity-55" />
+      <input
+        ref={inputRef}
+        type="search"
+        value={query}
+        placeholder="Search destinations…"
+        aria-label="Search destinations"
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls="search-results"
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setHighlight(0);
+          setOpen(true);
+          setStatus({ loading: false });
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setHighlight((h) => Math.min(h + 1, rows.length - 1));
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setHighlight((h) => Math.max(h - 1, 0));
+          } else if (e.key === 'Enter') {
+            activate(rows[highlight] ?? rows.find((r) => r.kind === 'search'));
+          } else if (e.key === 'Escape') {
+            setOpen(false);
+            inputRef.current?.blur();
+          }
+        }}
+        className="h-[38px] w-full rounded-xl bg-ink/[0.05] pr-3.5 pl-9 text-[16px] text-ink shadow-[inset_0_0_0_1px_rgba(30,26,21,0.09)] transition-[background,box-shadow] duration-200 outline-none placeholder:text-ink/55 focus:bg-ink/[0.07] focus:shadow-[inset_0_0_0_1px_rgba(180,71,43,0.6),0_0_0_4px_rgba(180,71,43,0.12)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+      />
+      {open && (
+        <div
+          id="search-results"
+          role="listbox"
+          className="glass-dark thin-scrollbar absolute top-12 right-0 left-0 max-h-[420px] animate-[pop_0.25s_var(--ease-out-soft)] overflow-auto rounded-[18px] p-1.5 sm:min-w-[320px]"
+        >
+          {rows.length === 0 && <p className="px-3 py-2.5 text-sm text-ink/60">No destinations match “{query}”.</p>}
+          {rows.map((row, i) => {
+            const cls = `flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm font-semibold ${i === highlight ? 'bg-ink/[0.06]' : ''}`;
+            const common = {
+              type: 'button' as const,
+              role: 'option',
+              'aria-selected': i === highlight,
+              onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
+              onMouseEnter: () => setHighlight(i),
+              onClick: () => activate(row),
+              className: cls,
+            };
+            if (row.kind === 'landmark') {
+              const l = LANDMARKS.find((x) => x.id === row.id)!;
+              return (
+                <button key={l.id} {...common}>
+                  <span className="h-2.5 w-2.5 flex-none rounded-full shadow-[0_0_0_3px_rgba(30,26,21,0.09)]" style={{ background: CATEGORIES[l.category].color }} />
+                  <span className="min-w-0">
+                    <span className="block truncate">{l.name}</span>
+                    <small className="block truncate text-xs font-medium text-ink/55">
+                      {CATEGORIES[l.category].one} · {l.area}
+                    </small>
+                    <small className="block truncate font-mono text-[10.5px] font-medium text-ink/40 tabular-nums">{formatLonLat(l.location)}</small>
+                  </span>
+                </button>
+              );
+            }
+            if (row.kind === 'search') {
+              return (
+                <button key="search" {...common}>
+                  <SearchIcon className="h-3.5 w-3.5 flex-none opacity-60" />
+                  <span className="min-w-0">
+                    <span className="block truncate">{status.loading ? 'Searching…' : `Search places for “${q}”`}</span>
+                    <small className="block truncate text-xs font-medium text-ink/55">Streets, areas and buildings in Visakhapatnam</small>
+                  </span>
+                </button>
+              );
+            }
+            return (
+              <button key={row.place.id} {...common}>
+                <span className="h-2.5 w-2.5 flex-none rounded-full bg-ink shadow-[0_0_0_3px_rgba(30,26,21,0.09)]" />
+                <span className="min-w-0">
+                  <span className="block truncate">{row.place.name}</span>
+                  <small className="block truncate text-xs font-medium text-ink/55">{row.place.label}</small>
+                  <small className="block truncate font-mono text-[10.5px] font-medium text-ink/40 tabular-nums">{formatLonLat(row.place.location)}</small>
+                </span>
+              </button>
+            );
+          })}
+          {status.error && <p className="px-3 py-2 text-[12.5px] text-laterite">{status.error}</p>}
+          {places && places.query === q && geocoding && (
+            <p className="px-3 pt-1 pb-1.5 text-[10.5px] text-ink/45">Places: {geocoding.info.attribution}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
