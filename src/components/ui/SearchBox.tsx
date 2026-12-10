@@ -13,7 +13,7 @@ type Row = { kind: 'landmark'; id: string } | { kind: 'search' } | { kind: 'plac
 /**
  * Destination search with keyboard navigation. Press "/" anywhere to focus it.
  * Landmarks match locally as you type. Other places are looked up with the
- * configured geocoder only when asked (Enter on the "Search places" row), so
+ * configured geocoder only when asked (Enter, or the "Search places" row), so
  * typing never spends API quota.
  */
 export function SearchBox() {
@@ -68,7 +68,8 @@ export function SearchBox() {
     inputRef.current?.blur();
   };
 
-  const searchPlaces = async () => {
+  /** Looks places up; with `goFirst` (Enter from the keyboard) it also shows the first result, keeping the list open. */
+  const searchPlaces = async (goFirst = false) => {
     if (!geocoding || q.length < 3) return;
     abortRef.current?.abort();
     const ctl = new AbortController();
@@ -80,13 +81,17 @@ export function SearchBox() {
       setPlaces({ query: q, items });
       setStatus({ loading: false, error: items.length ? undefined : `No places found for “${q}” in Visakhapatnam.` });
       setHighlight(hits.length);
+      if (goFirst && items[0]) {
+        showPlace(items[0]);
+        scrollToSection('world');
+      }
     } catch (e) {
       if (ctl.signal.aborted) return;
       setStatus({ loading: false, error: e instanceof ServiceError ? e.message : 'Place search failed.' });
     }
   };
 
-  const activate = (row: Row | undefined) => {
+  const activate = (row: Row | undefined, fromKeyboard = false) => {
     if (!row) return;
     if (row.kind === 'landmark') {
       select(row.id);
@@ -97,7 +102,7 @@ export function SearchBox() {
       scrollToSection('world');
       close();
     } else {
-      void searchPlaces();
+      void searchPlaces(fromKeyboard);
     }
   };
 
@@ -130,7 +135,7 @@ export function SearchBox() {
             e.preventDefault();
             setHighlight((h) => Math.max(h - 1, 0));
           } else if (e.key === 'Enter') {
-            activate(rows[highlight] ?? rows.find((r) => r.kind === 'search'));
+            activate(rows[highlight] ?? rows.find((r) => r.kind === 'search'), true);
           } else if (e.key === 'Escape') {
             setOpen(false);
             inputRef.current?.blur();

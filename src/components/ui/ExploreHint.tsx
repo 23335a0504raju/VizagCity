@@ -51,7 +51,7 @@ export function ScrollCue() {
       type="button"
       onClick={() => scrollToSection('about')}
       tabIndex={visible ? 0 : -1}
-      className={`glass absolute bottom-6 left-7 z-[6] hidden h-12 items-center gap-2.5 rounded-2xl px-[18px] text-[13px] font-semibold text-ink/75 transition-all duration-500 hover:text-ink 2xl:flex ${
+      className={`glass absolute bottom-[132px] left-7 z-[6] hidden h-10 items-center gap-2 rounded-xl px-4 text-[13px] font-semibold text-ink/75 transition-all duration-500 hover:text-ink 2xl:flex ${
         visible ? 'opacity-100' : 'pointer-events-none opacity-0'
       }`}
     >
