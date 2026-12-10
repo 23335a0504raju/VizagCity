@@ -26,9 +26,14 @@ Keep downloads in a work folder outside the repo (shown as `$W` below). Run ever
 | 11 | `build_landuse.py $W/osm/landuse.json $W/osm/coast.json public/data/landuse/vizag-landuse.json` | 10 | sea polygon + land-use polygons for the drawn model map |
 | 12 | `classify_buildings.py $W/buildings.npz $W/osm/buildings.json $W/osm/landuse.json $W/building-uses.npy` | 1, 7, 10 | one use per building (generic, residential, commercial, industrial, civic, religious) |
 
+| 13 | `fetch_osm.py trees $W/osm/trees.json $W/osm/cache` | Overpass | `natural=tree` nodes and `natural=tree_row` ways |
+| 14 | `build_trees.py public/data/landuse/vizag-landuse.json $W/osm/trees.json public/data/roads/vizag-roads.json $W/buildings.npz public/data/terrain public/data/trees public/data/vizag-overlays.geojson` | 7, 9, 11, 13 | 3D Tiles of instanced low-poly trees |
+
 Step 8 takes the uses as an optional third argument: `build_tiles.py $W/buildings.npz public/data/buildings $W/building-uses.npy`. Each building then gets a `use` property, which the model view colours by.
 
 **Land use and sea (`build_landuse.py`).** The coastline extract's bounding box is split along the OSM coastline. OSM draws coastline ways with land on the left, so each piece is classified by testing points just to either side. Land use is mapped to 17 drawing classes and clipped to the study area. The 2026-12-10 build has 1,858 polygons, 213 kB (80 kB gzipped).
+
+**Trees (`build_trees.py`).** Three low-poly models built in the script (broadleaf, palm, shrub; flat-shaded, vertex colours, 30–52 triangles) are instanced per 0.01° cell as i3dm tiles inside a cmpt, positions quantised to uint16, oriented east-north-up. The 918 trees OSM maps individually (258 nodes, 22 rows sampled every 9 m) stand where they are mapped. Everywhere else the trees are a stylised scatter on a jittered grid inside forest (11 m spacing), park (13 m), cemetery (14 m), scrub (17 m) and grass (24 m), and in the Kambalakonda sanctuary boundary where OSM maps no land use (19 m; its sources describe dry evergreen forest with scrub and meadows). No tree is placed on a building, within a road's width, or under a later land-use polygon such as water or a pitch. The 2026-12-10 build has 466,293 trees in 300 cells, 5.4 MB. Each cell sits under an empty parent with a geometric error of 24, so its trees load only within about 3 km of the camera.
 
 **Building use (`classify_buildings.py`).** A specific OSM tag on the building wins (`building=apartments`, `amenity=school`, `shop=*` and so on), otherwise the OSM land use under the building's centre. On 2026-12-10: 7,357 from tags, 63,512 from land use, 84,746 generic (no land use mapped there).
 

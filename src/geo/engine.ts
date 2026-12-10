@@ -27,6 +27,7 @@ import { OverlayLayer } from './overlays';
 import { PlaceMarker } from './placeMarker';
 import { RoadsLayer } from './roadsLayer';
 import { RouteLayer } from './routeLayer';
+import { TreesLayer } from './treesLayer';
 import { buildingStyle, createBuildings, OPEN_BUILDINGS_CREDIT } from './sources/buildings';
 import { createTerrain } from './sources/terrain';
 import { createDrawnMap } from './sources/drawnMap';
@@ -55,6 +56,7 @@ export class GeoEngine {
   private readonly landmarks: LandmarkLayer;
   private readonly overlays: OverlayLayer;
   private readonly roads: RoadsLayer;
+  private readonly trees: TreesLayer;
   private readonly routeLayer: RouteLayer;
   private readonly placeMarker: PlaceMarker;
   private readonly lowPower: boolean;
@@ -109,6 +111,7 @@ export class GeoEngine {
     this.camera = new CameraController(this.widget);
     this.overlays = new OverlayLayer(this.widget);
     this.roads = new RoadsLayer(this.widget);
+    this.trees = new TreesLayer(this.widget, this.lowPower, (tileset) => this.lighting.setTrees(tileset));
     this.routeLayer = new RouteLayer(this.widget);
     this.placeMarker = new PlaceMarker(this.widget);
     this.landmarks = new LandmarkLayer(this.widget, {
@@ -200,6 +203,7 @@ export class GeoEngine {
     }
     if (this.destroyed) return;
     void this.roads.setVisible(useCityStore.getState().roads).catch((e) => this.notice('roads', 'warning', `Roads could not be loaded (${String(e)}).`));
+    void this.trees.setVisible(useCityStore.getState().trees).catch((e) => this.notice('trees', 'warning', `Trees could not be loaded (${String(e)}).`));
 
     step(0.58, 'Preparing the camera');
     const st = useCityStore.getState();
@@ -359,7 +363,7 @@ export class GeoEngine {
       scene.postRender.addEventListener(() => {
         const pending = globeQueue + this.buildingsPending;
         this.maxPending = Math.max(this.maxPending, pending);
-        const loaded = scene.globe.tilesLoaded && (!this.buildings || this.buildings.tilesLoaded);
+        const loaded = scene.globe.tilesLoaded && (!this.buildings || this.buildings.tilesLoaded) && this.trees.tilesLoaded;
         store.setTilesLoading(!loaded);
         if (useCityStore.getState().isSceneReady) return;
         store.setLoadProgress(0.6 + 0.39 * (1 - pending / this.maxPending), 'Streaming terrain, imagery and buildings');
@@ -433,6 +437,7 @@ export class GeoEngine {
     }
     if (s.outlines !== prev.outlines) this.overlays.setVisible(s.outlines);
     if (s.roads !== prev.roads) void this.roads.setVisible(s.roads);
+    if (s.trees !== prev.trees) void this.trees.setVisible(s.trees);
     if (s.buildingData !== prev.buildingData && this.buildings) {
       this.buildings.style = buildingStyle(this.buildingsId, s.buildingData);
       this.widget.scene.requestRender();
@@ -467,6 +472,7 @@ export class GeoEngine {
     this.landmarks.destroy();
     this.overlays.destroy();
     this.roads.destroy();
+    this.trees.destroy();
     this.routeLayer.destroy();
     this.placeMarker.destroy();
     this.camera.destroy();

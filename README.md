@@ -119,6 +119,7 @@ The function forwards only the app's two calls (routes and place search), only f
   - Sources that need a key are shown disabled with the reason.
   - It also holds the roads, landmark-outline and height-colour toggles, service status, today's usage counters and the full attribution list.
 - **Roads:** the OSM road network, draped on the terrain and thinned by zoom level. Major roads show from far away; footpaths only close up.
+- **Trees:** low-poly 3D trees within about 3 km of the camera: OSM-mapped trees at their positions, and a stylised scatter inside mapped woods, scrub, parks and the Kambalakonda sanctuary. Toggle in the Map data panel.
 - **Routes** (openrouteservice):
   - walk, cycle or drive between any two landmarks, or from a searched place;
   - the route is drawn on the terrain and framed beside the drawer;
@@ -238,13 +239,17 @@ The open buildings sit correctly on either terrain. Walls extend 4 m below the e
 
 All `highway` ways from motorways to footpaths: 26,058 ways, about 5,230 km (extract 2026-12-10T10:54Z). They are simplified at 1.5 m and grouped into five classes: major 376 km, secondary 806 km, local 2,718 km, service 1,125 km, paths 206 km. They are stored as compact delta-encoded JSON in `public/data/roads/vizag-roads.json` (1.2 MB, 0.38 MB gzipped) and draped on the terrain.
 
+### Trees: OpenStreetMap land use and mapped trees
+
+466,293 instanced low-poly trees (5.4 MB), built by `scripts/data/build_trees.py`. 918 are trees mapped individually in OSM, at their real positions. The rest are a stylised scatter: they show that an area is wooded, not where each tree stands. See `scripts/data/README.md` for densities and rules.
+
 ---
 
 ## 5. Data sources, licences and attribution
 
 | Data | Source | Licence / terms |
 |---|---|---|
-| Building footprints, roads, landmark coordinates, park and beach outlines | OpenStreetMap, extracted once via Overpass | © OpenStreetMap contributors, ODbL |
+| Building footprints, roads, land use, trees, landmark coordinates, park and beach outlines | OpenStreetMap, extracted once via Overpass | © OpenStreetMap contributors, ODbL |
 | Additional footprints | Microsoft Global ML Building Footprints | CDLA-Permissive-2.0 |
 | Building heights | Google Open Buildings 2.5D Temporal v1 (2023) | CC BY 4.0 / ODbL |
 | Terrain, elevations, relief map | Copernicus DEM GLO-30 | © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA |
@@ -344,6 +349,7 @@ Every landmark stores `[lon, lat]`, the OSM element it came from, and an access 
   - Where OSM and Microsoft disagree, OSM wins.
 - **Copernicus GLO-30 is a surface model** (it includes trees and some buildings), sampled at 30 m, so small features and cliffs are smoothed. Building bases are estimated from the terrain around each footprint.
 - **The model map is drawn, not photographed.** Since 2026-12-10 the default base is a drawn "model map": the OSM coastline and land use over Copernicus hill shading, drawn in the browser so it is sharp at every zoom. Its detail is only as good as OSM's land-use mapping in Vizag, which is patchy outside the centre. Buildings are coloured by use: from their own OSM tags (5 %) or the land use around them (41 %); the rest (54 %) are a neutral cream. Bing aerial imagery is still in the Map data panel.
+- **Most trees are decoration on real land use.** Apart from the 918 trees mapped in OSM, tree positions are a scatter inside mapped woods, scrub, parks and the Kambalakonda sanctuary. Densities are chosen for the look, not measured.
 - **The data is a snapshot:** OSM from 2026-12-10, Google heights from June 2023, the Microsoft release in the index at download time. Re-run the pipeline to refresh it.
 - **Routing and place search depend on openrouteservice's OpenStreetMap data.** Routes and search results are only as complete as OSM is in Vizag; if a request fails, the error appears in the panel. Commercial use of openrouteservice needs HeiGIT's approval.
 - **No photorealistic 3D city mesh exists for Vizag** from any free source. Google Photorealistic 3D Tiles, which Cesium ion also offers, don't cover India.

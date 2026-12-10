@@ -62,6 +62,8 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
 };
 
 const TRANSITION_MS = 1600;
+/** Trees' share of the building light. */
+const TREE_LIGHT = 0.8;
 
 export class LightingController {
   private readonly sun = new SunLight();
@@ -70,6 +72,7 @@ export class LightingController {
   private nightLights: ImageryLayer | undefined;
   private photoImagery = true;
   private buildings: Cesium3DTileset | undefined;
+  private trees: Cesium3DTileset | undefined;
 
   constructor(private readonly widget: CesiumWidget) {
     const { scene, clock } = widget;
@@ -130,10 +133,17 @@ export class LightingController {
     this.refreshBuildings();
   }
 
+  /** The 3D trees: lit like the buildings, a little less (their vertex colours are already mid-tones). */
+  setTrees(tileset: Cesium3DTileset | undefined) {
+    this.trees = tileset;
+    this.refreshBuildings();
+  }
+
   private refreshBuildings() {
-    if (!this.buildings || !this.current) return;
+    if (!this.current) return;
     const [r, g, b] = PRESETS[this.current].buildingLight;
-    this.buildings.lightColor = new Cartesian3(r, g, b);
+    if (this.buildings) this.buildings.lightColor = new Cartesian3(r, g, b);
+    if (this.trees) this.trees.lightColor = new Cartesian3(r * TREE_LIGHT, g * TREE_LIGHT, b * TREE_LIGHT);
     this.widget.scene.requestRender();
   }
 

@@ -6,7 +6,7 @@ pause between requests, small cells, and results cached per cell so an
 interrupted run resumes instead of starting over. Cells that time out are split
 into four and retried.
 
-Usage: python fetch_osm.py buildings|roads|landuse|coast|trees <out.json> <cache_dir>
+Usage: python fetch_osm.py buildings|roads|landuse|coast|trees|landmarks <out.json> <cache_dir>
 Licence of the output: © OpenStreetMap contributors, ODbL 1.0.
 """
 import json
@@ -27,10 +27,22 @@ COAST_BBOX = (17.40, 82.95, 18.00, 83.65)
 HIGHWAYS = ('motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|'
             'secondary_link|tertiary_link|living_street|service|pedestrian|track|footway|path|cycleway|steps')
 
+# INS Kursura hull, Tu-142 aircraft, MV Maa wreck, Victory at Sea memorial, Dolphin's Nose lighthouse, Simhachalam temple.
+LANDMARK_WAYS = (1261364053, 1125088653, 1310786741, 224491094, 1551778083, 397989468)
+# Shiva-Parvati statue at Kailasagiri.
+LANDMARK_NODES = (11699172294,)
+
 
 def query(kind, bb):
     if kind == 'buildings':
         return f'[out:json][timeout:90];(way["building"]({bb});relation["building"]["type"="multipolygon"]({bb}););out tags geom;'
+    if kind == 'landmarks':
+        # The objects modelled in 3D at the landmarks (see build_landmarks.py), plus port cranes and tanks.
+        ways = ','.join(str(i) for i in LANDMARK_WAYS)
+        nodes = ','.join(str(i) for i in LANDMARK_NODES)
+        port = '17.670,83.250,17.720,83.310'
+        return (f'[out:json][timeout:90];(way(id:{ways});node(id:{nodes});'
+                f'nwr["man_made"~"^(crane|storage_tank|silo)$"]({port}););out tags geom;')
     if kind == 'trees':
         return f'[out:json][timeout:90];(node["natural"="tree"]({bb});way["natural"="tree_row"]({bb}););out tags geom;'
     if kind == 'coast':
@@ -79,7 +91,7 @@ def fetch(kind, s, w, n, e, cache, depth=0):
 
 def main(kind, out, cache):
     os.makedirs(cache, exist_ok=True)
-    nx, ny = {'buildings': (6, 5), 'roads': (8, 7), 'landuse': (4, 4), 'coast': (2, 2), 'trees': (2, 2)}[kind]
+    nx, ny = {'buildings': (6, 5), 'roads': (8, 7), 'landuse': (4, 4), 'coast': (2, 2), 'trees': (2, 2), 'landmarks': (1, 1)}[kind]
     s0, w0, n0, e0 = COAST_BBOX if kind == 'coast' else (S, W, N, E)
     elems, base = {}, None
     for i in range(nx):

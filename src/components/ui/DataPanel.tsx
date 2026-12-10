@@ -23,6 +23,8 @@ export function DataPanel() {
   const setSource = useCityStore((s) => s.setSource);
   const roads = useCityStore((s) => s.roads);
   const toggleRoads = useCityStore((s) => s.toggleRoads);
+  const trees = useCityStore((s) => s.trees);
+  const toggleTrees = useCityStore((s) => s.toggleTrees);
   const outlines = useCityStore((s) => s.outlines);
   const toggleOutlines = useCityStore((s) => s.toggleOutlines);
   const buildingData = useCityStore((s) => s.buildingData);
@@ -70,6 +72,7 @@ export function DataPanel() {
 
       <h4 className="mt-4 mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/55 uppercase">Overlays</h4>
       <Toggle label="Roads (OpenStreetMap)" on={roads} onClick={toggleRoads} />
+      <Toggle label="Trees (stylised, in mapped woods and parks)" on={trees} onClick={toggleTrees} />
       <Toggle label="Beach, park and sanctuary outlines" on={outlines} onClick={toggleOutlines} />
       <Toggle label="Colour buildings by height source" on={buildingData} onClick={toggleBuildingData} />
 
@@ -114,7 +117,7 @@ export function DataPanel() {
 
       <h4 className="mt-4 mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/55 uppercase">Attribution</h4>
       <ul className="space-y-1 text-[11.5px] leading-snug text-ink/65">
-        <li>Roads, landmark positions, outlines, building footprints: © OpenStreetMap contributors (ODbL)</li>
+        <li>Roads, trees, land use, landmark positions and models, outlines, building footprints: © OpenStreetMap contributors (ODbL)</li>
         <li>Additional footprints: Microsoft Global ML Building Footprints (CDLA-Permissive-2.0)</li>
         <li>Building heights: Google Open Buildings 2.5D Temporal, 2023 (CC BY 4.0)</li>
         <li>Terrain: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the EU and ESA</li>
