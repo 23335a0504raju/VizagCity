@@ -194,3 +194,10 @@ The headless-browser screenshot helper used for testing (puppeteer, `shot.mjs`) 
 - run actions: click a button by its title, type into an input, press keys;
 - intercept `/api/ors/*` with fixture files to test routing without a key;
 - save screenshots.
+
+## GitHub and Vercel (2026-12-10)
+
+- Git repository created; first commit `629900a` on `main` (521 files, staged files scanned for keys: none). Remote `origin` = https://github.com/23335a0504raju/VizagCity.git.
+- **The push failed (403):** this machine's Git credentials are for the GitHub account `rajuspotmies`, and the repo belongs to `23335a0504raju`. The user must push with the right account, or add `rajuspotmies` as a collaborator. Then run `git push -u origin main`.
+- Vercel is ready: `vercel.json` (Vite build, cache headers, `/api/ors/*` rewrite) and `api/ors.js` (the routing proxy as a Vercel Function, tested locally against the live API: route 200, outside area 400, wrong origin 403, other path 404, no key 503). Environment variables are listed in README "Deploying on Vercel".
+- After the first deploy, check: the routing and search on the live URL, that `.b3dm` tiles are served compressed (Vercel may not gzip `application/octet-stream`), and restricting the Cesium ion token to the Vercel URL.
