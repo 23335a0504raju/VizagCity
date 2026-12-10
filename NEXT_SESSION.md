@@ -48,7 +48,15 @@ Updated 2026-12-10 at the end of the fourth session. Read this first, then `READ
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) now has `a5292ed`; local `main` is 11 commits ahead (everything since: wheel zoom fix, opening view, trees, water, landmark models, tilt-shift and Sunset, search and visual-pass fixes, performance fixes). Push only when the user says so: `git push origin main`.
+Origin (https://github.com/23335a0504raju/VizagCity.git) is up to date with local `main` (pushed by the user after `ab8cd5c`). Push only when the user says so: `git push origin main`.
+
+## Waiting on the user
+
+- **Bus routes feature** (requested "at last"): two sources reviewed.
+  - `reclaimchennai/apsrtc`: ODbL GTFS for all APSRTC (5,095 routes, 11,156 stops with coordinates, road-following shapes, timetables) plus a public GTFS-Realtime feed (maps.reclaim.city, CORS open, ~15 s updates). Collected from APSRTC's Live Track app; collectors unpublished; APSRTC's own terms unclear.
+  - `SAMIHZS/VizagBus`: MIT code, but data extracted from an APK with no licence and only coarse stop lists. Recommended: don't use.
+  - Open questions: (1) use the apsrtc data with ODbL attribution and the origin caveat? (2) scheduled buses only, or live positions too? Cross-check with OSM bus-route relations (one Overpass extract).
+- **About the builder:** name, short bio, links, photo yes/no.
 
 ## Rules to keep (from the user)
 
