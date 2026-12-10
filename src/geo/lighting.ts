@@ -68,6 +68,9 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
 };
 
 const TRANSITION_MS = 1600;
+/** Cesium's defaults for Globe.nightFadeOutDistance / nightFadeInDistance (m). */
+const DEFAULT_NIGHT_FADE_OUT = 1e7;
+const DEFAULT_NIGHT_FADE_IN = 5e7;
 /** Trees' share of the building light. */
 const TREE_LIGHT = 0.8;
 
@@ -87,9 +90,6 @@ export class LightingController {
     scene.globe.enableLighting = true;
     scene.globe.dynamicAtmosphereLighting = true;
     scene.globe.dynamicAtmosphereLightingFromSun = true;
-    // Night imagery (city lights) is normally only shown from orbit; show it at city scale too.
-    scene.globe.nightFadeOutDistance = 1;
-    scene.globe.nightFadeInDistance = 2;
     scene.fog.enabled = true;
   }
 
@@ -181,6 +181,13 @@ export class LightingController {
       layer.nightAlpha = 0.35;
     }
     if (this.nightLights) this.nightLights.show = this.current === 'night';
+    // Night imagery (city lights) is normally only shown from orbit; at Night, show it at city scale too.
+    // Only at Night: these distances also give every fragment beyond 2 m the night-side shading, which
+    // turned distant hills black in daylight views.
+    const { globe } = this.widget.scene;
+    const night = this.current === 'night';
+    globe.nightFadeOutDistance = night ? 1 : DEFAULT_NIGHT_FADE_OUT;
+    globe.nightFadeInDistance = night ? 2 : DEFAULT_NIGHT_FADE_IN;
     this.widget.scene.requestRender();
   }
 

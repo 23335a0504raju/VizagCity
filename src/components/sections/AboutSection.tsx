@@ -58,7 +58,7 @@ export function AboutSection() {
                   startExploring();
                   scrollToSection('world');
                 }}
-                className="reveal glass-edge group relative overflow-hidden rounded-[26px] bg-card px-5 pt-[22px] pb-5 text-left transition-[transform,box-shadow] duration-400 ease-[var(--ease-out-soft)] hover:-translate-y-1 hover:shadow-[0_0_0_1px_rgba(30,26,21,0.14),0_18px_36px_-12px_rgba(60,38,18,0.35)]"
+                className="reveal glass-edge group relative flex flex-col items-start justify-start overflow-hidden rounded-[26px] bg-card px-5 pt-[22px] pb-5 text-left transition-[transform,box-shadow] duration-400 ease-[var(--ease-out-soft)] hover:-translate-y-1 hover:shadow-[0_0_0_1px_rgba(30,26,21,0.14),0_18px_36px_-12px_rgba(60,38,18,0.35)]"
               >
                 <span
                   className="absolute -top-8 -right-8 h-[110px] w-[110px] rounded-full opacity-15 transition-opacity duration-400 group-hover:opacity-30"

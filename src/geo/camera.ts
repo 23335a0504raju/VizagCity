@@ -27,6 +27,9 @@ const ATMOSPHERE_MIN_HEIGHT = 20;
 /** Pixels the right-hand landmark panel covers on desktop (panel width + margins). */
 const PANEL_PX = 444;
 const isDesktop = () => window.matchMedia('(min-width: 768px)').matches;
+/** On phones the drawer is a bottom sheet 66svh tall (LandmarkDrawer.tsx) under a navbar about 64 px tall. */
+const SHEET_SHARE = 0.66;
+const NAVBAR_PX = 64;
 
 export class CameraController {
   private rotating = false;
@@ -60,30 +63,13 @@ export class CameraController {
 
   /**
    * Flies to `target` with the given heading/pitch/range. When the landmark
-   * panel is open on desktop, the final pose is shifted so the target sits in
-   * the middle of the visible map rather than behind the panel.
+   * panel is open, the final pose is shifted so the target sits in the middle
+   * of the visible map rather than behind the panel: sideways on desktop,
+   * upwards on phones, where the panel is a bottom sheet.
    */
   flyTo(target: LonLat, height: number, view: CameraView, opts: { panel: boolean; duration?: number }) {
     const { scene } = this.widget;
-    const center = Cartesian3.fromDegrees(target.lon, target.lat, height);
-    const hpr = new HeadingPitchRange(CMath.toRadians(view.heading), CMath.toRadians(view.pitch), view.range);
-
-    const pose = new Camera(scene);
-    pose.frustum = scene.camera.frustum.clone();
-    pose.lookAt(center, hpr);
-    pose.lookAtTransform(Matrix4.IDENTITY);
-
-    if (opts.panel && isDesktop()) {
-      const frustum = scene.camera.frustum;
-      const width = scene.canvas.clientWidth;
-      if (frustum instanceof PerspectiveFrustum && frustum.fov !== undefined && width > PANEL_PX * 1.6) {
-        const aspect = width / Math.max(1, scene.canvas.clientHeight);
-        // Cesium's fov is horizontal when the view is wider than tall.
-        const hfov = aspect >= 1 ? frustum.fov : 2 * Math.atan(Math.tan(frustum.fov / 2) * aspect);
-        const metresPerPx = (2 * view.range * Math.tan(hfov / 2)) / width;
-        pose.moveRight((PANEL_PX / 2) * metresPerPx);
-      }
-    }
+    const pose = this.pose(target, height, view, opts.panel);
 
     scene.camera.cancelFlight();
     scene.camera.flyTo({
@@ -116,10 +102,55 @@ export class CameraController {
     this.flyTo(centre, height, { heading, pitch: -50, range: Math.max(opts.minRange ?? 600, spanM * 1.9) }, { panel: opts.panel });
   }
 
-  setView(target: LonLat, height: number, view: CameraView) {
+  /** The camera pose looking at `target`, shifted clear of the landmark panel when it is open. */
+  private pose(target: LonLat, height: number, view: CameraView, panel: boolean): Camera {
+    const { scene } = this.widget;
     const center = Cartesian3.fromDegrees(target.lon, target.lat, height);
-    this.widget.camera.lookAt(center, new HeadingPitchRange(CMath.toRadians(view.heading), CMath.toRadians(view.pitch), view.range));
-    this.widget.camera.lookAtTransform(Matrix4.IDENTITY);
+    const hpr = new HeadingPitchRange(CMath.toRadians(view.heading), CMath.toRadians(view.pitch), view.range);
+
+    const pose = new Camera(scene);
+    pose.frustum = scene.camera.frustum.clone();
+    pose.lookAt(center, hpr);
+    pose.lookAtTransform(Matrix4.IDENTITY);
+
+    if (panel && isDesktop()) {
+      const frustum = scene.camera.frustum;
+      const width = scene.canvas.clientWidth;
+      if (frustum instanceof PerspectiveFrustum && frustum.fov !== undefined && width > PANEL_PX * 1.6) {
+        const aspect = width / Math.max(1, scene.canvas.clientHeight);
+        // Cesium's fov is horizontal when the view is wider than tall.
+        const hfov = aspect >= 1 ? frustum.fov : 2 * Math.atan(Math.tan(frustum.fov / 2) * aspect);
+        const metresPerPx = (2 * view.range * Math.tan(hfov / 2)) / width;
+        pose.moveRight((PANEL_PX / 2) * metresPerPx);
+      }
+    } else if (panel) {
+      const frustum = scene.camera.frustum;
+      const height = scene.canvas.clientHeight;
+      if (frustum instanceof PerspectiveFrustum && frustum.fov !== undefined && height > 0) {
+        const aspect = scene.canvas.clientWidth / height;
+        // Cesium's fov is vertical when the view is taller than wide.
+        const vfov = aspect < 1 ? frustum.fov : 2 * Math.atan(Math.tan(frustum.fov / 2) / aspect);
+        // Tilt down (rather than move down) so the camera keeps its height above the target.
+        const focalPx = height / 2 / Math.tan(vfov / 2);
+        const visibleCentre = (NAVBAR_PX + height * (1 - SHEET_SHARE)) / 2;
+        pose.lookDown(Math.atan((height / 2 - visibleCentre) / focalPx));
+      }
+    }
+    return pose;
+  }
+
+  setView(target: LonLat, height: number, view: CameraView, panel = false) {
+    if (!panel) {
+      const center = Cartesian3.fromDegrees(target.lon, target.lat, height);
+      this.widget.camera.lookAt(center, new HeadingPitchRange(CMath.toRadians(view.heading), CMath.toRadians(view.pitch), view.range));
+      this.widget.camera.lookAtTransform(Matrix4.IDENTITY);
+      return;
+    }
+    const pose = this.pose(target, height, view, true);
+    this.widget.camera.setView({
+      destination: Cartesian3.clone(pose.positionWC),
+      orientation: { direction: Cartesian3.clone(pose.directionWC), up: Cartesian3.clone(pose.upWC) },
+    });
   }
 
   /** factor < 1 zooms in (moves `1 - factor` of the way to the view centre); > 1 zooms out. */

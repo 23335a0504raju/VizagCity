@@ -409,7 +409,7 @@ export class GeoEngine {
       const l = getLandmark(req.id);
       if (!l) return;
       const h = this.landmarks.heightOf(l.id);
-      if (instant) this.camera.setView(l.location, h, l.view);
+      if (instant) this.camera.setView(l.location, h, l.view, st.isDrawerOpen);
       else this.camera.flyTo(l.location, h, l.view, { panel: st.isDrawerOpen });
     } else if (req.kind === 'place') {
       const h = this.heightAt(req.location.lon, req.location.lat);

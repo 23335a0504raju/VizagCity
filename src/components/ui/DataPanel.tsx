@@ -55,7 +55,7 @@ export function DataPanel() {
     <div
       role="dialog"
       aria-label="Map data"
-      className={`glass-dark thin-scrollbar absolute top-[84px] right-2.5 bottom-[150px] z-[21] w-[min(360px,calc(100%-20px))] animate-[pop_0.25s_var(--ease-out-soft)] overflow-y-auto rounded-[24px] p-4 md:top-[96px] md:right-[84px] md:bottom-auto md:max-h-[calc(100%-120px)] ${
+      className={`glass-dark thin-scrollbar absolute top-[84px] right-2.5 bottom-[150px] z-[21] w-[min(360px,calc(100%-20px))] animate-[pop_0.25s_var(--ease-out-soft)] overflow-y-auto rounded-[24px] p-4 md:top-[96px] md:right-[84px] md:bottom-auto md:max-h-[calc(100%-236px)] ${
         isDrawerOpen ? 'md:right-[524px]' : ''
       }`}
     >
