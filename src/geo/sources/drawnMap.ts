@@ -78,6 +78,21 @@ function tint(h: number): RGB {
   return TINTS[TINTS.length - 1][1];
 }
 
+/** `tint` tabulated every 0.5 m from 0 to 1,400 m (below 0 it is the 0 m colour, above 1,400 m the top one). */
+const TINT_STEP = 0.5;
+const TINT_LUT = (() => {
+  const n = Math.round(1400 / TINT_STEP) + 1;
+  const lut = new Float32Array(n * 3);
+  for (let k = 0; k < n; k++) {
+    const [r, g, b] = tint(k * TINT_STEP);
+    lut[k * 3] = r;
+    lut[k * 3 + 1] = g;
+    lut[k * 3 + 2] = b;
+  }
+  return lut;
+})();
+const TINT_MAX = TINT_LUT.length / 3 - 1;
+
 class DrawnMapProvider {
   readonly tilingScheme = new GeographicTilingScheme();
   readonly tileWidth = TILE;
@@ -160,6 +175,8 @@ class DrawnMapProvider {
     const lu = this.landuse;
     const img = ctx.createImageData(TILE, TILE);
     const data = img.data;
+    // Hot loop (65,536 pixels a tile): no closures or arrays per pixel.
+    const seaKnown = lu !== undefined;
     for (let py = 0; py < TILE; py++) {
       const fy = py / step;
       const j0 = Math.min(G - 2, Math.floor(fy));
@@ -170,21 +187,19 @@ class DrawnMapProvider {
         const i0 = Math.min(G - 2, Math.floor(fx));
         const tx = fx - i0;
         const k = j0 * G + i0;
-        const lerp = (a: Float32Array) =>
-          (a[k] * (1 - tx) + a[k + 1] * tx) * (1 - ty) + (a[k + G] * (1 - tx) + a[k + G + 1] * tx) * ty;
-        const h = lerp(heights);
+        const w00 = (1 - tx) * (1 - ty), w01 = tx * (1 - ty), w10 = (1 - tx) * ty, w11 = tx * ty;
+        const h = heights[k] * w00 + heights[k + 1] * w01 + heights[k + G] * w10 + heights[k + G + 1] * w11;
         const o = (py * TILE + px) * 4;
-        const lon = west + ((east - west) * (px + 0.5)) / TILE;
-        if (h < 0.8 && !(lu && lu.seaFromData(lon, lat))) {
+        if (h < 0.8 && !(seaKnown && lu.seaFromData(west + ((east - west) * (px + 0.5)) / TILE, lat))) {
           data[o] = SEA[0];
           data[o + 1] = SEA[1];
           data[o + 2] = SEA[2];
         } else {
-          const s = lerp(shades);
-          const [r, g, b] = tint(h);
-          data[o] = Math.min(255, r * s);
-          data[o + 1] = Math.min(255, g * s);
-          data[o + 2] = Math.min(255, b * s);
+          const sh = shades[k] * w00 + shades[k + 1] * w01 + shades[k + G] * w10 + shades[k + G + 1] * w11;
+          const t = h <= 0 ? 0 : Math.min(TINT_MAX, Math.round(h / TINT_STEP)) * 3;
+          data[o] = Math.min(255, TINT_LUT[t] * sh);
+          data[o + 1] = Math.min(255, TINT_LUT[t + 1] * sh);
+          data[o + 2] = Math.min(255, TINT_LUT[t + 2] * sh);
         }
         data[o + 3] = 255;
       }

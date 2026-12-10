@@ -27,6 +27,7 @@ import { loadLanduse } from './landuse';
  */
 
 const SAMPLES = 33;
+const WATER_CLASSES = ['sea', 'water'] as const;
 
 export async function createCopernicusTerrain(): Promise<{ provider: TerrainProvider; dem: LocalDem }> {
   const [dem, landuse] = await Promise.all([loadLocalDem(), loadLanduse()]);
@@ -47,17 +48,29 @@ export async function createCopernicusTerrain(): Promise<{ provider: TerrainProv
       const south = (r.south * 180) / Math.PI;
       const north = (r.north * 180) / Math.PI;
       const out = new Float32Array(SAMPLES * SAMPLES);
+      let low = false;
       for (let j = 0; j < SAMPLES; j++) {
         const lat = north - ((north - south) * j) / (SAMPLES - 1);
         for (let i = 0; i < SAMPLES; i++) {
           const lon = west + ((east - west) * i) / (SAMPLES - 1);
           // Outside the grids the surface is taken as mean sea level (the camera stays over Vizag).
-          let h = dem.ellipsoidal(lon, lat) ?? seaLevel;
-          if (landuse && h - seaLevel < 40) {
-            const cls = landuse.classAt(lon, lat);
-            if (cls === 'sea' || (cls === 'water' && h - seaLevel < LOW_WATER)) h = Math.min(h, seaLevel);
-          }
+          const h = dem.ellipsoidal(lon, lat) ?? seaLevel;
           out[j * SAMPLES + i] = h;
+          if (h - seaLevel < 40) low = true;
+        }
+      }
+      // Flatten water: classify the whole tile at once (one pass per row), and only if any of it is low.
+      if (landuse && low) {
+        const { grid, classes } = landuse.classGrid(west, south, east, north, SAMPLES, SAMPLES, WATER_CLASSES);
+        const sea = classes.indexOf('sea');
+        const water = classes.indexOf('water');
+        if (sea >= 0 || water >= 0) {
+          for (let k = 0; k < out.length; k++) {
+            const c = grid[k];
+            const h = out[k];
+            if (h - seaLevel >= 40 || c < 0) continue;
+            if (c === sea || (c === water && h - seaLevel < LOW_WATER)) out[k] = Math.min(h, seaLevel);
+          }
         }
       }
       return out;

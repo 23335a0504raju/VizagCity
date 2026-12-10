@@ -108,9 +108,94 @@ export class LanduseIndex {
     return top;
   }
 
+  /**
+   * The top class at every point of a regular grid (row-major, north to south, west to east, as the
+   * terrain heightmap is laid out): the same answer as `classAt` per point, but each polygon's edges
+   * are walked once per row instead of once per point. Unclassified points are -1; `classes` maps the
+   * returned indices to class names.
+   */
+  classGrid(
+    west: number,
+    south: number,
+    east: number,
+    north: number,
+    nx: number,
+    ny: number,
+    /** If given, skip the work (empty grid) when no polygon of these classes overlaps the area. */
+    needs?: readonly string[],
+  ): { grid: Int16Array; classes: string[] } {
+    const grid = new Int16Array(nx * ny).fill(-1);
+    const classes: string[] = [];
+    const polys = this.query(west, south, east, north);
+    if (needs && !polys.some((p) => needs.includes(p.cls))) return { grid, classes };
+    const dx = nx > 1 ? (east - west) / (nx - 1) : 0;
+    const dy = ny > 1 ? (north - south) / (ny - 1) : 0;
+    const xs: number[] = [];
+    for (const p of polys) {
+      let ci = classes.indexOf(p.cls);
+      if (ci < 0) ci = classes.push(p.cls) - 1;
+      const j0 = Math.max(0, Math.ceil((north - p.north) / (dy || 1) - 1e-9));
+      const j1 = Math.min(ny - 1, Math.floor((north - p.south) / (dy || 1) + 1e-9));
+      const i0 = Math.max(0, Math.ceil((p.west - west) / (dx || 1) - 1e-9));
+      const i1 = Math.min(nx - 1, Math.floor((p.east - west) / (dx || 1) + 1e-9));
+      if (j0 > j1 || i0 > i1) continue;
+      for (let j = j0; j <= j1; j++) {
+        const lat = north - dy * j;
+        // Every crossing of this row by the polygon's rings (all rings: even-odd, like classAt).
+        xs.length = 0;
+        const bands = bandsOf(p);
+        const edges = bands.edges[Math.min(bands.n - 1, Math.max(0, Math.floor((lat - p.south) / bands.h)))];
+        for (let e = 0; e < edges.length; e += 4) {
+          const xi = edges[e], yi = edges[e + 1], xj = edges[e + 2], yj = edges[e + 3];
+          if (yi > lat !== yj > lat) xs.push(((xj - xi) * (lat - yi)) / (yj - yi) + xi);
+        }
+        if (xs.length < 2) continue;
+        xs.sort((u, v) => u - v);
+        // classAt counts crossings strictly right of the point (lon < x); walk the row west to east.
+        let c = 0;
+        for (let i = i0; i <= i1; i++) {
+          const lon = west + dx * i;
+          while (c < xs.length && xs[c] <= lon) c++;
+          if ((xs.length - c) % 2 === 1) grid[j * nx + i] = ci;
+        }
+      }
+    }
+    return { grid, classes };
+  }
+
   seaFromData(lon: number, lat: number) {
     return lon >= this.seaWest && lon <= this.seaEast && lat >= this.seaSouth && lat <= this.seaNorth;
   }
+}
+
+/** A polygon's edges bucketed by latitude band, so a scanline only visits edges near its row. Built on first use. */
+interface Bands {
+  n: number;
+  h: number;
+  /** Per band: x1, y1, x2, y2 for each edge that spans the band. */
+  edges: number[][];
+}
+const BANDS = new WeakMap<Poly, Bands>();
+
+function bandsOf(p: Poly): Bands {
+  let b = BANDS.get(p);
+  if (b) return b;
+  const vertices = p.rings.reduce((n, r) => n + r.length / 2, 0);
+  const n = Math.max(1, Math.min(1024, Math.ceil(vertices / 8)));
+  const h = (p.north - p.south) / n || 1;
+  const edges: number[][] = Array.from({ length: n }, () => []);
+  for (const ring of p.rings) {
+    for (let k = 0, m = ring.length - 2; k < ring.length; m = k, k += 2) {
+      const x1 = ring[m], y1 = ring[m + 1], x2 = ring[k], y2 = ring[k + 1];
+      const b0 = Math.max(0, Math.floor((Math.min(y1, y2) - p.south) / h));
+      const b1 = Math.min(n - 1, Math.floor((Math.max(y1, y2) - p.south) / h));
+      // Same orientation as classAt's (k, j) pair: yi/xi is the edge's end, yj/xj its start.
+      for (let q = b0; q <= b1; q++) edges[q].push(x2, y2, x1, y1);
+    }
+  }
+  b = { n, h, edges };
+  BANDS.set(p, b);
+  return b;
 }
 
 let loading: Promise<LanduseIndex | undefined> | undefined;

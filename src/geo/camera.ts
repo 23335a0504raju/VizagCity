@@ -4,9 +4,11 @@ import {
   Cartesian3,
   EasingFunction,
   HeadingPitchRange,
+  KeyboardEventModifier,
   Math as CMath,
   Matrix4,
   PerspectiveFrustum,
+  CameraEventType,
   Transforms,
   type CesiumWidget,
 } from 'cesium';
@@ -14,6 +16,10 @@ import type { CameraView, LonLat } from '../types';
 
 /** The camera never comes closer than this to the point it zooms towards (metres). */
 const MIN_ZOOM_DISTANCE = 35;
+/** Cesium's default is 5; at 5 a mouse notch moved the camera only about 2 % of the way to the ground. */
+const ZOOM_FACTOR = 9;
+/** Touchpad pinch steps are much smaller than wheel notches; this scales them up (see the constructor). */
+const PINCH_GAIN = 5;
 /** Minimum height of the camera above the terrain under it (metres). */
 const GROUND_CLEARANCE = 15;
 /**
@@ -46,6 +52,15 @@ export class CameraController {
     ctl.minimumZoomDistance = MIN_ZOOM_DISTANCE;
     ctl.maximumZoomDistance = 160_000;
     ctl.enableCollisionDetection = true; // never below terrain or buildings' ground
+    ctl.zoomFactor = ZOOM_FACTOR;
+    // A touchpad pinch arrives as a wheel event with Ctrl held. Cesium ignores Ctrl+wheel by default, so the
+    // browser zoomed the whole page instead of the map. Treat it as map zoom (this also stops the page zoom).
+    ctl.zoomEventTypes = [
+      CameraEventType.RIGHT_DRAG,
+      CameraEventType.WHEEL,
+      CameraEventType.PINCH,
+      { eventType: CameraEventType.WHEEL, modifier: KeyboardEventModifier.CTRL },
+    ];
     scene.camera.percentageChanged = 0.01;
 
     this.removeTick = scene.preRender.addEventListener(() => this.tick());
@@ -55,9 +70,32 @@ export class CameraController {
     const up = () => (this.userActive = false);
     canvas.addEventListener('pointerdown', down);
     window.addEventListener('pointerup', up);
+    // Touchpad pinch: Ctrl+wheel with small steps (a whole pinch is worth less than one mouse notch).
+    // Re-send it to Cesium as a plain wheel event, scaled up, so pinching zooms the map at a useful rate.
+    const parent = canvas.parentElement ?? canvas;
+    const pinch = (e: WheelEvent) => {
+      if (!e.ctrlKey || e.target !== canvas) return;
+      e.preventDefault();
+      e.stopPropagation();
+      canvas.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaX: e.deltaX,
+          deltaY: e.deltaY * PINCH_GAIN,
+          deltaMode: e.deltaMode,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          screenX: e.screenX,
+          screenY: e.screenY,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    };
+    parent.addEventListener('wheel', pinch, { capture: true, passive: false });
     this.cleanupPointer = () => {
       canvas.removeEventListener('pointerdown', down);
       window.removeEventListener('pointerup', up);
+      parent.removeEventListener('wheel', pinch, { capture: true });
     };
   }
 
