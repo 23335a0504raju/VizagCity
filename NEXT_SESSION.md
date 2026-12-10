@@ -22,6 +22,13 @@ Updated 2026-12-10 at the end of the fourth session. Read this first, then `READ
   - Distant hills were black in daylight low views (night-fade distances of 1–2 m); now only at Night.
   - Map data panel ends above the landmark strip; About category cards align.
   - Earlier fixes this session: wheel zoom near the coast (black ground came from the ground-atmosphere shader below the ellipsoid), blinking "Streaming map tiles" pill, closer opening view.
+- **Performance (user reported lag, slow start, touchpad pinch):**
+  - Land-use and road lookups were clamped to the data's extent: a low-zoom tile's box spanned millions of empty grid cells, which froze start-up and zoom-out for seconds. Production start-up (cold cache, headless) 54 s → 17 s; dev 43 s → 16.5 s.
+  - Roads are painted into the drawn-map tiles (`sources/roadsData.ts`, `paintRoads` in `drawnMap.ts`); the 26,000 draped ground polylines (`roadsLayer.ts`) are used only over aerial imagery (`engine.syncRoads`). Overview 16 → 54 fps; 20-notch wheel zoom 17 → 54 fps (vsync-capped at 60; 2400×1250 canvas, Radeon 780M).
+  - `scene.useDepthPicking = false`: zoom no longer reads back the depth buffer each frame.
+  - Landmark hover and click use a screen-space test over the 13 pins instead of `scene.pick`.
+  - Touchpad pinch (Ctrl+wheel) zooms the map; wheel zoom factor 9.
+  - Remaining: one-off shader compiles (up to ~0.5 s per new object type, cached by Chrome after the first visit); building tiles at start are 24 MB (L1) + 15 MB (L2) uncompressed: Draco/meshopt compression or server gzip would cut this.
 - `npm run build` passes (main chunk 304 kB; Cesium chunk 4.0 MB, 1.07 MB gzipped).
 
 ## Next, in order
@@ -36,11 +43,12 @@ Updated 2026-12-10 at the end of the fourth session. Read this first, then `READ
    - Shoreline sawtooth at very close range at RK Beach (terrain flattening at 33 samples per tile); a finer sample or a blended edge would fix it.
    - Phones render at CSS resolution (low-power mode), so the hero looks soft on a 2× screen; a deliberate frame-rate trade-off.
    - Labels drawn in the scene get slightly blurred near the top edge when the tilt-shift lens is strong.
+   - Building tiles: compress (Draco or meshopt in the glTF) to cut the ~40 MB loaded at start.
    - 29 % of buildings still use the 3 m default height (see README §8 for possible licensed gap-fillers).
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) now has `a5292ed`; local `main` is 8 commits ahead (everything since: wheel zoom fix, opening view, trees, water, landmark models, tilt-shift and Sunset, search and visual-pass fixes). Push only when the user says so: `git push origin main`.
+Origin (https://github.com/23335a0504raju/VizagCity.git) now has `a5292ed`; local `main` is 11 commits ahead (everything since: wheel zoom fix, opening view, trees, water, landmark models, tilt-shift and Sunset, search and visual-pass fixes, performance fixes). Push only when the user says so: `git push origin main`.
 
 ## Rules to keep (from the user)
 
