@@ -119,6 +119,7 @@ The function forwards only the app's two calls (routes and place search), only f
   - Sources that need a key are shown disabled with the reason.
   - It also holds the roads, landmark-outline and height-colour toggles, service status, today's usage counters and the full attribution list.
 - **Roads:** the OSM road network, draped on the terrain and thinned by zoom level. Major roads show from far away; footpaths only close up.
+- **Water:** the sea and harbour basins are flat at sea level (the terrain is flattened where OSM maps the sea), with stylised shallows: lighter bands along the shore, a surf line, and a lighter rim inside lakes. The bands are decoration, not depth data.
 - **Trees:** low-poly 3D trees within about 3 km of the camera: OSM-mapped trees at their positions, and a stylised scatter inside mapped woods, scrub, parks and the Kambalakonda sanctuary. Toggle in the Map data panel.
 - **Routes** (openrouteservice):
   - walk, cycle or drive between any two landmarks, or from a searched place;
@@ -220,6 +221,8 @@ The buildings are served as a 3D Tiles tileset in two levels: big buildings from
 
 - 30 m, converted from EGM2008 to WGS84 ellipsoidal heights (the geoid is about −72 m here).
 - Packed as two grids: the city at 1″ and the surrounding hills at 6″.
+- In the app, the surface is flattened to sea level where OSM maps the sea, and where OSM maps water less than 4 m above sea level (harbour basins). GLO-30 is a surface model and reads ships, cranes and noise over water as ground.
+- It is the default terrain in every mode. Cesium World Terrain (ion) remains selectable.
 - Served as a Cesium heightmap terrain from `public/data/terrain/`, about 1.4 MB gzipped.
 - The same grid gives every elevation in the app and draws the open relief map.
 

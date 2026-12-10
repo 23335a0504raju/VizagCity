@@ -52,7 +52,7 @@ export interface SourceInfo<T extends string> {
 const NEEDS_ION = 'Needs a Cesium ion token (VITE_CESIUM_ION_TOKEN).';
 
 export const TERRAIN_SOURCES: SourceInfo<TerrainSourceId>[] = [
-  { id: 'copernicus', label: 'Copernicus GLO-30', detail: '30 m open elevation, served with the site. Matches the open buildings.' },
+  { id: 'copernicus', label: 'Copernicus GLO-30', detail: '30 m open elevation, served with the site. Matches the open buildings and trees; water flattened to sea level from the OSM coastline.' },
   { id: 'cesium-world', label: 'Cesium World Terrain', detail: 'Streamed from Cesium ion, with relief shading and an ocean mask.', unavailable: ION_AVAILABLE ? undefined : NEEDS_ION },
   { id: 'ellipsoid', label: 'Flat', detail: 'No elevation.' },
 ];
@@ -78,9 +78,10 @@ const envChoice = <T extends string>(list: SourceInfo<T>[], value: string | unde
 
 /** Defaults: the best source available with the keys present; env vars can override. */
 export const DEFAULT_SOURCES = {
-  // Cesium World Terrain adds relief shading; it agrees with Copernicus to ~3 m here (median 1.6 m), so the
-  // open buildings, which were placed on Copernicus, sit correctly on either.
-  terrain: envChoice(TERRAIN_SOURCES, import.meta.env.VITE_TERRAIN_SOURCE) ?? ((ION_AVAILABLE ? 'cesium-world' : 'copernicus') as TerrainSourceId),
+  // Copernicus in every mode (since 2026-12-10): the buildings and trees were placed on it, and its water is
+  // flattened to sea level from the OSM coastline, which the model look needs. Cesium World Terrain (with an
+  // animated ocean mask) agrees with it to ~3 m here and stays selectable in the Map data panel.
+  terrain: envChoice(TERRAIN_SOURCES, import.meta.env.VITE_TERRAIN_SOURCE) ?? ('copernicus' as TerrainSourceId),
   buildings: envChoice(BUILDING_SOURCES, import.meta.env.VITE_BUILDING_SOURCE) ?? ('vizag-open' as BuildingSourceId),
   imagery:
     // The drawn model map is the default look (decided 2026-12-10); aerial imagery stays one click away.

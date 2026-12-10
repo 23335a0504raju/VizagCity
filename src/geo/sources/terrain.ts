@@ -9,14 +9,18 @@ import {
 } from 'cesium';
 import type { TerrainSourceId } from '../config';
 import { loadLocalDem, type LocalDem } from '../../services/elevation/localDem';
+import { loadLanduse } from './landuse';
 
 /**
  * Terrain sources. The rendering engine only sees a Cesium TerrainProvider, so
  * sources can be swapped without touching the engine.
  *
  * - copernicus:   Copernicus GLO-30 (30 m) served with the site. No key, no quota.
- *                 The open 3D buildings were placed on this surface, so it is the
- *                 best match for them.
+ *                 The open 3D buildings and trees were placed on this surface, so it
+ *                 is the best match for them. Water is flattened to sea level where
+ *                 OpenStreetMap maps the sea (and low-lying water such as harbour
+ *                 basins): GLO-30 is a surface model and reads ships, cranes and
+ *                 noise there as ground.
  * - cesium-world: Cesium World Terrain via Cesium ion (needs a token). Has vertex
  *                 normals (relief shading) and an ocean mask.
  * - ellipsoid:    flat globe, last resort.
@@ -25,7 +29,9 @@ import { loadLocalDem, type LocalDem } from '../../services/elevation/localDem';
 const SAMPLES = 33;
 
 export async function createCopernicusTerrain(): Promise<{ provider: TerrainProvider; dem: LocalDem }> {
-  const dem = await loadLocalDem();
+  const [dem, landuse] = await Promise.all([loadLocalDem(), loadLanduse()]);
+  /** Water below this height above sea level (m) counts as connected to the sea and is flattened. */
+  const LOW_WATER = 4;
   const tilingScheme = new GeographicTilingScheme();
   const seaLevel = dem.undulation(83.3, 17.72);
   const scratch = new Rectangle();
@@ -46,7 +52,12 @@ export async function createCopernicusTerrain(): Promise<{ provider: TerrainProv
         for (let i = 0; i < SAMPLES; i++) {
           const lon = west + ((east - west) * i) / (SAMPLES - 1);
           // Outside the grids the surface is taken as mean sea level (the camera stays over Vizag).
-          out[j * SAMPLES + i] = dem.ellipsoidal(lon, lat) ?? seaLevel;
+          let h = dem.ellipsoidal(lon, lat) ?? seaLevel;
+          if (landuse && h - seaLevel < 40) {
+            const cls = landuse.classAt(lon, lat);
+            if (cls === 'sea' || (cls === 'water' && h - seaLevel < LOW_WATER)) h = Math.min(h, seaLevel);
+          }
+          out[j * SAMPLES + i] = h;
         }
       }
       return out;
