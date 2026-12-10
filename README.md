@@ -121,6 +121,7 @@ The function forwards only the app's two calls (routes and place search), only f
 - **Roads:** the OSM road network, draped on the terrain and thinned by zoom level. Major roads show from far away; footpaths only close up.
 - **Water:** the sea and harbour basins are flat at sea level (the terrain is flattened where OSM maps the sea), with stylised shallows: lighter bands along the shore, a surf line, and a lighter rim inside lakes. The bands are decoration, not depth data.
 - **Trees:** low-poly 3D trees within about 3 km of the camera: OSM-mapped trees at their positions, and a stylised scatter inside mapped woods, scrub, parks and the Kambalakonda sanctuary. Toggle in the Map data panel.
+- **Landmark models:** simple 3D models, built in code, of the INS Kursura submarine, the TU-142 aircraft, the Victory at Sea memorial, the Tenneti Park shipwreck, the Dolphin's Nose lighthouse, the Simhachalam temple, the Kailasagiri Shiva–Parvati statue, and the port's 128 storage tanks and 12 cranes. Each stands at its OSM position, turned and sized from its OSM outline. Clicking one opens its landmark.
 - **Routes** (openrouteservice):
   - walk, cycle or drive between any two landmarks, or from a searched place;
   - the route is drawn on the terrain and framed beside the drawer;
@@ -244,7 +245,11 @@ All `highway` ways from motorways to footpaths: 26,058 ways, about 5,230 km (ext
 
 ### Trees: OpenStreetMap land use and mapped trees
 
-466,293 instanced low-poly trees (5.4 MB), built by `scripts/data/build_trees.py`. 918 are trees mapped individually in OSM, at their real positions. The rest are a stylised scatter: they show that an area is wooded, not where each tree stands. See `scripts/data/README.md` for densities and rules.
+466,219 instanced low-poly trees (5.4 MB), built by `scripts/data/build_trees.py`. 918 are trees mapped individually in OSM, at their real positions. The rest are a stylised scatter: they show that an area is wooded, not where each tree stands. See `scripts/data/README.md` for densities and rules.
+
+### Landmark models: OpenStreetMap outlines
+
+`scripts/data/build_landmarks.py` measures each modelled object from its OSM outline (position, heading, length, width) and writes `public/data/landmarks/vizag-landmark-objects.json` (7 landmarks, 128 tanks, 12 cranes). `src/geo/landmarkModels.ts` builds the shapes from boxes, cylinders and ellipsoids. The Microsoft or OSM footprints that stood in for these objects (56 buildings) are hidden so the model and a block don't overlap.
 
 ---
 
@@ -356,7 +361,7 @@ Every landmark stores `[lon, lat]`, the OSM element it came from, and an access 
 - **The data is a snapshot:** OSM from 2026-12-10, Google heights from June 2023, the Microsoft release in the index at download time. Re-run the pipeline to refresh it.
 - **Routing and place search depend on openrouteservice's OpenStreetMap data.** Routes and search results are only as complete as OSM is in Vizag; if a request fails, the error appears in the panel. Commercial use of openrouteservice needs HeiGIT's approval.
 - **No photorealistic 3D city mesh exists for Vizag** from any free source. Google Photorealistic 3D Tiles, which Cesium ion also offers, don't cover India.
-- **No custom 3D landmark models.** None licensed for redistribution were found, so landmarks are terrain-clamped markers. See §9.
+- **Landmark models are stylised.** Positions, headings and footprint sizes come from OSM outlines, but the shapes are simple solids, not surveyed models. The statue's height (12.2 m, "40 ft") is from the national tourism portal; the lighthouse uses its OSM levels × 3.2 m. Crane heights are estimated. Tank heights come from Google 2.5D heights or the building under them; 2 of 128 are estimated from their diameter. No licensed detailed models were found; see §9.
 - **"Best time to visit" is "Not verified"** for every landmark. No authoritative source was found, and it is not invented.
 - **IT SEZ has no photo.** No freely licensed photograph exists on Commons.
 - **Sources disagree on two facts**, and the app shows both:

@@ -15,8 +15,10 @@ with these batch-table properties:
   name          OSM name, if any
   use           generic | residential | commercial | industrial | civic | religious
                 (only with the optional uses.npy from classify_buildings.py)
+  replaced      1 where a landmark model stands in for the footprint, else 0 (only in tiles that hold one)
+                (only with the optional replaced.npy from build_landmarks.py; the app hides these)
 
-Usage: python build_tiles.py <buildings.npz> <out_dir> [uses.npy]
+Usage: python build_tiles.py <buildings.npz> <out_dir> [uses.npy] [replaced.npy]
 """
 import json
 import math
@@ -172,7 +174,7 @@ def make_b3dm(glb, center, batch):
 
 
 def write_tile(path, sel, data):
-    rings_of, ground, height, src, foot, ids, names, uses = data
+    rings_of, ground, height, src, foot, ids, names, uses, replaced = data
     pos, nor, bid, idx = [], [], [], []
     nv = 0
     for k, i in enumerate(sel):
@@ -191,6 +193,9 @@ def write_tile(path, sel, data):
     }
     if uses is not None:
         batch['use'] = [USE_NAMES[uses[i]] for i in sel]
+    if replaced is not None and replaced[sel].any():
+        # Only tiles that hold a replaced building carry the flag (the others stay byte-identical).
+        batch['replaced'] = [int(replaced[i]) for i in sel]
     data_bytes = make_b3dm(glb, center.tolist(), batch)
     with open(path, 'wb') as f:
         f.write(data_bytes)
@@ -201,7 +206,7 @@ def region(lons, lats, hmin, hmax):
     return [math.radians(min(lons)), math.radians(min(lats)), math.radians(max(lons)), math.radians(max(lats)), float(hmin), float(hmax)]
 
 
-def main(npz_path, out_dir, uses_path=None):
+def main(npz_path, out_dir, uses_path=None, replaced_path=None):
     d = np.load(npz_path)
     ring_counts, ring_lengths, coords = d['ring_counts'], d['ring_lengths'], d['coords']
     ring_start = np.concatenate([[0], np.cumsum(ring_counts)])
@@ -213,7 +218,8 @@ def main(npz_path, out_dir, uses_path=None):
     ground, height, src, foot = d['ground'], d['height'], d['src'], d['foot']
     area, ids, names = d['area'], d['ids'], d['names']
     uses = np.load(uses_path) if uses_path else None
-    data = (rings_of, ground, height, src, foot, ids, names, uses)
+    replaced = np.load(replaced_path) if replaced_path else None
+    data = (rings_of, ground, height, src, foot, ids, names, uses, replaced)
     n = len(height)
     cx = np.array([coords[pt_start[ring_start[i]]:pt_start[ring_start[i] + 1]][:-1, 0].mean() for i in range(n)])
     cy = np.array([coords[pt_start[ring_start[i]]:pt_start[ring_start[i] + 1]][:-1, 1].mean() for i in range(n)])
@@ -278,4 +284,4 @@ def main(npz_path, out_dir, uses_path=None):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

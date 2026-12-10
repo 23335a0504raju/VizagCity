@@ -7,6 +7,7 @@ Inputs:
   buildings.npz        the merged footprints (build_buildings.py), kept clear of trees
   terrain dir          public/data/terrain, for the ground height of each tree
   overlays (optional)  public/data/vizag-overlays.geojson: the Kambalakonda sanctuary boundary (OSM relation 9332867)
+  objects (optional)   public/data/landmarks/vizag-landmark-objects.json: trees are kept clear of the landmark models
 Output:
   <out_dir>/tileset.json, <out_dir>/models/*.glb (one shared model per tree type),
   <out_dir>/t/<x>_<y>.cmpt (one composite tile per 0.01° cell: an i3dm per tree type)
@@ -21,7 +22,7 @@ What is real and what is not:
 - no tree is placed on a building footprint, within a road's width, or where a later land-use polygon
   (water, a pitch, a parking area) is drawn on top of the vegetation.
 
-Usage: python build_trees.py <vizag-landuse.json> <trees.json> <vizag-roads.json> <buildings.npz> <terrain_dir> <out_dir> [overlays.geojson]
+Usage: python build_trees.py <vizag-landuse.json> <trees.json> <vizag-roads.json> <buildings.npz> <terrain_dir> <out_dir> [overlays.geojson] [objects.json]
 """
 import json
 import math
@@ -263,8 +264,7 @@ def cmpt(tiles):
 
 # ------------------------------------------------------------------ main
 
-def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_dir, overlays_path=None):
-    rng = np.random.default_rng(SEED)
+def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_dir, overlays_path=None, objects_path=None):
     lu = json.load(open(landuse_path, encoding='utf-8'))
     classes = lu['classes']
     polys, cls_of = [], []
@@ -299,9 +299,25 @@ def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_
     rclear = np.array(rclear)
     print('buildings', len(bpolys), 'roads', len(rlines))
 
+    # Landmark models (build_landmarks.py): a clear circle around each, so trees don't stand in them.
+    clear_zones = []
+    if objects_path:
+        doc = json.load(open(objects_path, encoding='utf-8'))
+        for o in doc['objects']:
+            r = {'statue': 16.0, 'lighthouse': 9.0, 'temple': 14.0}.get(o['kind'], max(o.get('length', 0), o.get('width', 0)) / 2 + 8)
+            clear_zones.append((*to_m(o['lon'], o['lat']), r))
+        for t in doc['tanks']:
+            clear_zones.append((*to_m(t['lon'], t['lat']), t['diameter'] / 2 + 3))
+        for c in doc['cranes']:
+            clear_zones.append((*to_m(c['lon'], c['lat']), 12.0))
+    zone_tree = shapely.STRtree([Point(float(x), float(y)).buffer(r, 12) for x, y, r in clear_zones]) if clear_zones else None
+
     def clear_of_obstacles(x, y, extra_road=0.0):
         pts = shapely.points(x, y)
         keep = np.ones(len(pts), dtype=bool)
+        if zone_tree is not None:
+            hit, _ = zone_tree.query(pts, predicate='intersects')
+            keep[hit] = False
         hit, _ = b_tree.query(pts, predicate='dwithin', distance=BUILDING_CLEAR)
         keep[hit] = False
         # Roads: per-class clearance, tested at the largest and then exactly.
@@ -323,8 +339,10 @@ def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_
                 # idx -1: kept only where no land-use polygon is drawn at all.
                 areas.append((-1, Polygon(rm[0], rm[1:]).buffer(0), SANCTUARY))
 
-    xs, ys, types, scales = [], [], [], []
-    for idx, p, (spacing, mix, (smin, smax)) in areas:
+    xs, ys, types, scales, tones = [], [], [], [], []
+    for n_area, (idx, p, (spacing, mix, (smin, smax))) in enumerate(areas):
+        # One random stream per area, so a change elsewhere doesn't reshuffle this area's trees (stable tiles).
+        rng = np.random.default_rng([SEED, n_area])
         minx, miny, maxx, maxy = p.bounds
         gx = np.arange(minx + spacing / 2, maxx, spacing)
         gy = np.arange(miny + spacing / 2, maxy, spacing)
@@ -354,6 +372,7 @@ def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_
         ys.append(Y)
         types.append(t)
         scales.append(rng.uniform(smin, smax, len(X)))
+        tones.append(rng.integers(0, 256, len(X)))
     n_scatter = sum(len(x) for x in xs)
 
     # Mapped trees: nodes at their position, rows sampled every 9 m.
@@ -377,14 +396,19 @@ def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_
         hit, _ = b_tree.query(pts, predicate='intersects')
         keep = np.ones(len(mx), dtype=bool)
         keep[hit] = False
+        if zone_tree is not None:
+            hit, _ = zone_tree.query(pts, predicate='intersects')
+            keep[hit] = False
         mx, my = mx[keep], my[keep]
         xs.append(mx)
         ys.append(my)
+        rng = np.random.default_rng([SEED, 10**6])
         types.append(np.zeros(len(mx), dtype=int))
         scales.append(rng.uniform(0.9, 1.2, len(mx)))
+        tones.append(rng.integers(0, 256, len(mx)))
     X, Y = np.concatenate(xs), np.concatenate(ys)
     T, S = np.concatenate(types), np.concatenate(scales)
-    tone = rng.integers(0, 256, len(X))
+    tone = np.concatenate(tones)
     lon, lat = X / KX + LON0, Y / KY + LAT0
     ground = Terrain(terrain_dir).sample(lon, lat)
     print('trees', len(X), 'scatter', n_scatter, 'mapped', len(mx), {n: int((T == k).sum()) for k, n in enumerate(TYPES)})
@@ -436,4 +460,4 @@ def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:8])
+    main(*sys.argv[1:9])

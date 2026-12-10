@@ -21,6 +21,7 @@ import { useCityStore, type CameraRequest, type DataSources } from '../store/use
 import { CameraController } from './camera';
 import { FX_ENABLED, GEO_MODE, ION_AVAILABLE, ION_TOKEN, type BuildingSourceId, type ImagerySourceId, type TerrainSourceId } from './config';
 import { LandmarkLayer } from './landmarkLayer';
+import { LandmarkModels, MODELS_CREDIT } from './landmarkModels';
 import { describeIonError } from './layers';
 import { LightingController } from './lighting';
 import { OverlayLayer } from './overlays';
@@ -57,6 +58,8 @@ export class GeoEngine {
   private readonly overlays: OverlayLayer;
   private readonly roads: RoadsLayer;
   private readonly trees: TreesLayer;
+  private readonly models: LandmarkModels;
+  private modelsLoaded = false;
   private readonly routeLayer: RouteLayer;
   private readonly placeMarker: PlaceMarker;
   private readonly lowPower: boolean;
@@ -111,6 +114,7 @@ export class GeoEngine {
     this.camera = new CameraController(this.widget);
     this.overlays = new OverlayLayer(this.widget);
     this.roads = new RoadsLayer(this.widget);
+    this.models = new LandmarkModels(this.widget);
     this.trees = new TreesLayer(this.widget, this.lowPower, (tileset) => this.lighting.setTrees(tileset));
     this.routeLayer = new RouteLayer(this.widget);
     this.placeMarker = new PlaceMarker(this.widget);
@@ -194,6 +198,16 @@ export class GeoEngine {
 
     step(0.5, 'Positioning landmarks');
     await this.sampleLandmarkHeights();
+    if (this.destroyed) return;
+    try {
+      await this.models.load();
+      this.modelsLoaded = true;
+      await this.placeModels();
+      this.widget.creditDisplay.addStaticCredit(MODELS_CREDIT);
+    } catch (e) {
+      // The footprints the models stand in for (56 of 155,615) stay hidden; the landmark pins remain.
+      console.warn('[vizag] landmark models unavailable', e);
+    }
     if (this.destroyed) return;
     try {
       await this.overlays.load();
@@ -298,24 +312,32 @@ export class GeoEngine {
     this.widget.scene.requestRender();
   }
 
-  /** Ground heights under each landmark (ellipsoidal metres), so pins and camera targets sit on the terrain. */
-  private async sampleLandmarkHeights() {
-    const heights = new Map<string, number>();
+  /** Ground heights (ellipsoidal metres) at the given points on the active terrain. */
+  private async groundHeights(points: { lon: number; lat: number }[]): Promise<number[]> {
     const provider = this.widget.terrainProvider;
+    if (this.active.terrain === 'copernicus' && this.dem) return points.map((p) => this.dem!.ellipsoidal(p.lon, p.lat) ?? 0);
+    if (provider instanceof EllipsoidTerrainProvider) return points.map(() => 0);
+    try {
+      const sampled = await sampleTerrainMostDetailed(provider, points.map((p) => Cartographic.fromDegrees(p.lon, p.lat)));
+      return sampled.map((c) => (Number.isFinite(c.height) ? c.height : 0));
+    } catch (e) {
+      console.warn('[vizag] terrain sampling failed', e);
+      return points.map(() => 0);
+    }
+  }
+
+  /** Ground heights under each landmark, so pins and camera targets sit on the terrain. */
+  private async sampleLandmarkHeights() {
     (window as unknown as { __vizag?: unknown }).__vizag = import.meta.env.DEV ? this.widget : undefined;
     (window as unknown as { __vizagEngine?: unknown }).__vizagEngine = import.meta.env.DEV ? this : undefined;
-    if (this.active.terrain === 'copernicus' && this.dem) {
-      for (const l of LANDMARKS) heights.set(l.id, this.dem.ellipsoidal(l.location.lon, l.location.lat) ?? 0);
-    } else if (!(provider instanceof EllipsoidTerrainProvider)) {
-      try {
-        const carto = LANDMARKS.map((l) => Cartographic.fromDegrees(l.location.lon, l.location.lat));
-        const sampled = await sampleTerrainMostDetailed(provider, carto);
-        sampled.forEach((c, i) => heights.set(LANDMARKS[i].id, Number.isFinite(c.height) ? c.height : 0));
-      } catch (e) {
-        console.warn('[vizag] terrain sampling failed', e);
-      }
-    }
-    this.landmarks.setHeights(heights);
+    const hs = await this.groundHeights(LANDMARKS.map((l) => l.location));
+    this.landmarks.setHeights(new Map(LANDMARKS.map((l, i) => [l.id, hs[i]])));
+  }
+
+  private async placeModels() {
+    if (!this.modelsLoaded) return;
+    const hs = await this.groundHeights(this.models.points());
+    if (!this.destroyed) this.models.place(hs);
   }
 
   private heightAt(lon: number, lat: number): number {
@@ -329,6 +351,11 @@ export class GeoEngine {
   private pickBuilding(position: Cartesian2) {
     const picked = this.widget.scene.pick(position);
     const store = useCityStore.getState();
+    if (typeof picked?.id === 'string' && getLandmark(picked.id)) {
+      // A landmark model: open its landmark.
+      store.selectLandmark(picked.id);
+      return;
+    }
     if (picked instanceof Cesium3DTileFeature) {
       const get = (name: string) => {
         const v = picked.getProperty(name);
@@ -445,7 +472,8 @@ export class GeoEngine {
     if (s.place !== prev.place) this.placeMarker.show(s.place);
     if (s.routing.route !== prev.routing.route) this.routeLayer.show(s.routing.route);
     if (this.initialised) {
-      if (s.sources.terrain !== prev.sources.terrain) void this.setTerrain(s.sources.terrain).then(() => this.sampleLandmarkHeights());
+      if (s.sources.terrain !== prev.sources.terrain)
+        void this.setTerrain(s.sources.terrain).then(() => Promise.all([this.sampleLandmarkHeights(), this.placeModels()]));
       if (s.sources.imagery !== prev.sources.imagery) void this.setImagery(s.sources.imagery);
       if (s.sources.buildings !== prev.sources.buildings) void this.setBuildings(s.sources.buildings);
     }
@@ -473,6 +501,7 @@ export class GeoEngine {
     this.overlays.destroy();
     this.roads.destroy();
     this.trees.destroy();
+    this.models.destroy();
     this.routeLayer.destroy();
     this.placeMarker.destroy();
     this.camera.destroy();

@@ -29,6 +29,8 @@ const STYLES: Record<Exclude<BuildingSourceId, 'none'>, { plain: Cesium3DTileSty
     // Model view: soft colours by use (from scripts/data/classify_buildings.py), lightened with height
     // so tall blocks read clearly. Tiles built without `use` fall back to warm white.
     plain: new Cesium3DTileStyle({
+      // Footprints a landmark model stands in for (build_landmarks.py) are hidden; older tiles have no flag.
+      show: '${replaced} !== 1',
       color: {
         conditions: [
           ...(Object.entries(USE_COLORS) as [string, [string, string]][]).map(
@@ -39,6 +41,7 @@ const STYLES: Record<Exclude<BuildingSourceId, 'none'>, { plain: Cesium3DTileSty
       },
     }),
     data: new Cesium3DTileStyle({
+      show: '${replaced} !== 1',
       color: {
         conditions: [
           ["${heightSource} === 'osm-height'", `color('${HEIGHT_DATA_COLORS.height}')`],
