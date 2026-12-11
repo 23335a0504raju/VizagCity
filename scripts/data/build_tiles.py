@@ -5,9 +5,8 @@ Output: <out_dir>/tileset.json, <out_dir>/l1/*.b3dm (large buildings, seen from 
         <out_dir>/l2/*.b3dm (every building, ~1.1 km cells)
 
 Each building is a flat-roofed extrusion: walls from 4 m below the ground estimate to
-ground + height, roof triangulated with earcut (holes kept). Geometry is quantised
-(KHR_mesh_quantization: uint16 positions, int8 normals). Each building is a feature
-with these batch-table properties:
+ground + height, roof triangulated with earcut (holes kept). Geometry is Draco-compressed
+(KHR_draco_mesh_compression). Each building is a feature with these batch-table properties:
   height        metres above ground
   heightSource  osm-height | osm-levels | google-2.5d | default
   footprint     osm | microsoft
@@ -26,6 +25,7 @@ import os
 import struct
 import sys
 
+import DracoPy
 import mapbox_earcut
 import numpy as np
 
@@ -109,54 +109,51 @@ def pad(b, n=8, fill=b' '):
 
 
 def make_glb(pos, nor, bid, idx):
-    """pos: positions relative to RTC centre in Cesium's frame (z-up ECEF offset)."""
+    """pos: positions relative to RTC centre in Cesium's frame (z-up ECEF offset).
+
+    The mesh is one KHR_draco_mesh_compression primitive. Positions are snapped to a
+    uint16 grid first and Draco quantises on that same grid (16 bits, step 1), so
+    compressing adds no position error; the node matrix scales the grid back to metres.
+    """
     # glTF is y-up; Cesium rotates y-up to z-up, so store (X, Z, -Y).
     p = np.column_stack([pos[:, 0], pos[:, 2], -pos[:, 1]])
     n = np.column_stack([nor[:, 0], nor[:, 2], -nor[:, 1]])
     pmin, pmax = p.min(axis=0), p.max(axis=0)
     # One scale for all axes: a non-uniform node scale would skew the normals
     # (they are transformed by the inverse transpose of the node matrix).
-    ext = np.full(3, max(float((pmax - pmin).max()), 1e-6))
-    q = np.round((p - pmin) / ext * 65535).astype('<u2')
-    qpos = np.zeros((len(q), 4), dtype='<u2')
-    qpos[:, :3] = q
-    qn = np.zeros((len(n), 4), dtype='<i1')
-    qn[:, :3] = np.clip(np.round(n * 127), -127, 127)
-    big = len(p) > 65535
-    ind = idx.astype('<u4' if big else '<u2')
-    bid_arr = bid.astype('<u2') if bid.max() < 65535 else bid.astype('<f4')
-    bid_pad = np.zeros((len(bid_arr), 2), dtype='<u2') if bid_arr.dtype == np.dtype('<u2') else None
-    if bid_pad is not None:
-        bid_pad[:, 0] = bid_arr
-        bid_bytes, bid_type, bid_stride = bid_pad.tobytes(), 5123, 4
-    else:
-        bid_bytes, bid_type, bid_stride = bid_arr.tobytes(), 5126, 4
-
-    chunks = [qpos.tobytes(), qn.tobytes(), bid_bytes, ind.tobytes()]
-    offsets, blob = [], b''
-    for c in chunks:
-        offsets.append(len(blob))
-        blob += pad(c, 4, b'\0')
+    ext = max(float((pmax - pmin).max()), 1e-6)
+    q = np.round((p - pmin) / ext * 65535)
+    assert bid.max() < 65536, 'a tile holds more than 65536 buildings'
+    draco = DracoPy.encode(
+        q.astype(np.float32), idx.reshape(-1, 3).astype(np.uint32),
+        quantization_bits=16, quantization_range=65535, quantization_origin=[0, 0, 0],
+        compression_level=7, normals=n.astype(float), normal_quantization_bits=10,
+        generic_attributes={2: bid.reshape(-1, 1).astype(np.uint16)})
+    # Draco merges identical points and may drop degenerate triangles: take the counts from the result.
+    mesh = DracoPy.decode(draco)
+    n_pts, n_idx = len(mesh.points), mesh.faces.size
+    ids = {a['attribute_type']: a['unique_id'] for a in mesh.attributes}  # 0 position, 1 normal, 4 generic
+    blob = pad(draco, 4, b'\0')
     gltf = {
         'asset': {'version': '2.0', 'generator': 'vizag-3d build_tiles.py'},
-        'extensionsUsed': ['KHR_mesh_quantization'],
-        'extensionsRequired': ['KHR_mesh_quantization'],
+        'extensionsUsed': ['KHR_draco_mesh_compression'],
+        'extensionsRequired': ['KHR_draco_mesh_compression'],
         'scene': 0, 'scenes': [{'nodes': [0]}],
-        'nodes': [{'mesh': 0, 'translation': pmin.tolist(), 'scale': (ext / 65535).tolist()}],
-        'meshes': [{'primitives': [{'attributes': {'POSITION': 0, 'NORMAL': 1, '_BATCHID': 2}, 'indices': 3, 'material': 0, 'mode': 4}]}],
+        'nodes': [{'mesh': 0, 'translation': pmin.tolist(), 'scale': [ext / 65535] * 3}],
+        'meshes': [{'primitives': [{
+            'attributes': {'POSITION': 0, 'NORMAL': 1, '_BATCHID': 2}, 'indices': 3, 'material': 0, 'mode': 4,
+            'extensions': {'KHR_draco_mesh_compression': {
+                'bufferView': 0, 'attributes': {'POSITION': ids[0], 'NORMAL': ids[1], '_BATCHID': ids[4]}}},
+        }]}],
         'materials': [{'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, 1], 'metallicFactor': 0, 'roughnessFactor': 1}}],
         'buffers': [{'byteLength': len(blob)}],
-        'bufferViews': [
-            {'buffer': 0, 'byteOffset': offsets[0], 'byteLength': len(chunks[0]), 'byteStride': 8, 'target': 34962},
-            {'buffer': 0, 'byteOffset': offsets[1], 'byteLength': len(chunks[1]), 'byteStride': 4, 'target': 34962},
-            {'buffer': 0, 'byteOffset': offsets[2], 'byteLength': len(chunks[2]), 'byteStride': bid_stride, 'target': 34962},
-            {'buffer': 0, 'byteOffset': offsets[3], 'byteLength': len(chunks[3]), 'target': 34963},
-        ],
+        'bufferViews': [{'buffer': 0, 'byteOffset': 0, 'byteLength': len(draco)}],
         'accessors': [
-            {'bufferView': 0, 'componentType': 5123, 'count': len(q), 'type': 'VEC3', 'min': [0, 0, 0], 'max': q.max(axis=0).tolist()},
-            {'bufferView': 1, 'componentType': 5120, 'normalized': True, 'count': len(qn), 'type': 'VEC3'},
-            {'bufferView': 2, 'componentType': bid_type, 'count': len(bid_arr), 'type': 'SCALAR'},
-            {'bufferView': 3, 'componentType': 5125 if big else 5123, 'count': len(ind), 'type': 'SCALAR'},
+            {'componentType': 5126, 'count': n_pts, 'type': 'VEC3',
+             'min': mesh.points.min(axis=0).tolist(), 'max': mesh.points.max(axis=0).tolist()},
+            {'componentType': 5126, 'count': n_pts, 'type': 'VEC3'},
+            {'componentType': 5123, 'count': n_pts, 'type': 'SCALAR'},
+            {'componentType': 5125 if n_pts > 65535 else 5123, 'count': n_idx, 'type': 'SCALAR'},
         ],
     }
     js = pad(json.dumps(gltf, separators=(',', ':')).encode(), 4)
@@ -270,7 +267,7 @@ def main(npz_path, out_dir, uses_path=None, replaced_path=None):
         print('L1', gx, gy, 'buildings', len(in1), 'coarse', len(coarse), 'L2 tiles', len(sub), flush=True)
 
     tileset = {
-        'asset': {'version': '1.0', 'tilesetVersion': 'vizag-open-buildings-1'},
+        'asset': {'version': '1.0', 'tilesetVersion': 'vizag-open-buildings-2'},
         'properties': {'height': {'minimum': float(height.min()), 'maximum': float(height.max())}},
         'geometricError': 600,
         'root': {

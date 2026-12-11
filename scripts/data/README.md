@@ -71,10 +71,10 @@ The report (`buildings-report.json`) records counts, height sources, and Google-
 
 ## Tiles (`build_tiles.py`)
 
-3D Tiles 1.0 batched models (b3dm) with glTF 2.0, `KHR_mesh_quantization` (uint16 positions, int8 normals) and an RTC centre. Two levels:
+3D Tiles 1.0 batched models (b3dm) with glTF 2.0, geometry compressed with `KHR_draco_mesh_compression` (the DracoPy package; Cesium decodes it in a worker) and an RTC centre. Positions are snapped to a 16-bit grid per tile before encoding, and Draco quantises on that same grid, so compression adds no position error. Two levels:
 - `l1/`: 0.05° cells holding only large buildings (≥ 250 m² or ≥ 15 m tall), shown from far away;
 - `l2/`: 0.01° cells with every building, which replace `l1`.
 
 Each building is one batch feature with `height`, `heightSource`, `footprint`, `osmId` and `name`, which the app uses for the info card and the height-source colouring.
 
-The full tileset is about 105 MB uncompressed and about 25 MB gzipped. Serve it with gzip or Brotli enabled (most static hosts do this for `.b3dm` and `.json` only if configured; see the root README).
+The full tileset is about 20 MB, about 10.5 MB gzipped (it was 107 MB and 33 MB before Draco, 2026-12-11). gzip or Brotli on the host still helps with the batch tables; see the root README. When the tile contents change, raise `tilesetVersion` in `build_tiles.py`: Cesium adds it to each tile URL, so cached tiles aren't reused.

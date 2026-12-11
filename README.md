@@ -83,11 +83,11 @@ For a quick look without an account, `VITE_CESIUM_ALLOW_EVAL_TOKEN=true` uses Ce
 
 | Folder | Raw | Gzipped |
 |---|---|---|
-| `dist/data/buildings` | ≈105 MB | ≈25 MB |
+| `dist/data/buildings` | ≈20 MB | ≈10.5 MB |
 | `dist/data/terrain` | 3.2 MB | 1.4 MB |
 | `dist/data/roads` | 1.2 MB | 0.38 MB |
 
-- Enable gzip or Brotli for `.b3dm`, `.json` and `.bin`. Most hosts (Netlify, Cloudflare Pages, Vercel, nginx with `gzip_types`) can do this.
+- Enable gzip or Brotli for `.b3dm`, `.json` and `.bin`. Building geometry is already Draco-compressed, so gzip on `.b3dm` mostly shrinks the batch tables (heights, names, ids), which roughly halves those files.
 - Only the tiles in view are downloaded. A typical city-centre view fetches a few MB.
 - Keep `dist/cesium/` next to `index.html`. If the app is served from a sub-path, set Vite's `base`.
 
@@ -218,7 +218,7 @@ OSM is preserved untouched and is the primary source. Microsoft fills the large 
 
 Google reads slightly low and is good to about a storey. That is far better than the flat default height that Cesium OSM Buildings shows for most of Vizag (66–89 % of buildings in the views measured). Resulting heights: median 4.5 m, 90th percentile 9.5 m, 99th percentile 18.5 m, with 206 buildings over 30 m.
 
-The buildings are served as a 3D Tiles tileset in two levels: big buildings from far away, everything close up. Each building carries its height, height source, footprint source and OSM id.
+The buildings are served as a 3D Tiles tileset (Draco-compressed geometry) in two levels: big buildings from far away, everything close up. Each building carries its height, height source, footprint source and OSM id.
 
 ### Terrain: Copernicus DEM GLO-30
 

@@ -1,6 +1,6 @@
 # Handoff: next session
 
-Updated 2026-12-10 at the end of the fourth session. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
+Updated 2026-12-11, fifth session. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
 
 ## Direction (decided by the user)
 
@@ -28,7 +28,8 @@ Updated 2026-12-10 at the end of the fourth session. Read this first, then `READ
   - `scene.useDepthPicking = false`: zoom no longer reads back the depth buffer each frame.
   - Landmark hover and click use a screen-space test over the 13 pins instead of `scene.pick`.
   - Touchpad pinch (Ctrl+wheel) zooms the map; wheel zoom factor 9.
-  - Remaining: one-off shader compiles (up to ~0.5 s per new object type, cached by Chrome after the first visit); building tiles at start are 24 MB (L1) + 15 MB (L2) uncompressed: Draco/meshopt compression or server gzip would cut this.
+  - Remaining: one-off shader compiles (up to ~0.5 s per new object type, cached by Chrome after the first visit).
+- **Building tiles Draco-compressed** (2026-12-11): 107 → 19.7 MB (33 → 10.5 MB gzipped). The 64 tiles fetched at start: 15.2 → 4.8 MB gzipped, 8.4 MB with no gzip. Same 2,595,807 triangles, positions exact, normals within 0.5°. Production, 1920×1080, cold cache: load at 5 Mbps 31.5 → 20 s; on localhost unchanged (median 9.0 vs 9.4 s of 5 runs); frame rate unchanged. Pre-Draco tiles are in `.data-work/buildings-uncompressed/`.
 - `npm run build` passes (main chunk 304 kB; Cesium chunk 4.0 MB, 1.07 MB gzipped).
 
 ## Next, in order
@@ -36,14 +37,13 @@ Updated 2026-12-10 at the end of the fourth session. Read this first, then `READ
 1. **"About the builder" section (step 3): ask the user** for the name to show, a short bio, links (GitHub, LinkedIn, website) and whether to include a photo. Don't use their account email or invent anything. Place it at the end of the About section (`src/components/sections/AboutSection.tsx`) or as a footer block, in the existing style.
 2. **After the user deploys to Vercel (step 4):**
    - check routing and search on the live URL;
-   - check that `.b3dm` (and `.cmpt`, `.glb`) tiles are served compressed (Vercel may not gzip `application/octet-stream`);
+   - check that `.b3dm` (and `.cmpt`, `.glb`) tiles are served compressed (Vercel may not gzip `application/octet-stream`; less critical since Draco);
    - remind the user to restrict the Cesium ion token to the Vercel URL.
 3. **Smaller items still open:**
    - At Night, far hills beyond a sharp line are black (the night-lights setting needs those short fade distances). Acceptable in the dark scene; revisit if the user minds.
    - Shoreline sawtooth at very close range at RK Beach (terrain flattening at 33 samples per tile); a finer sample or a blended edge would fix it.
    - Phones render at CSS resolution (low-power mode), so the hero looks soft on a 2× screen; a deliberate frame-rate trade-off.
    - Labels drawn in the scene get slightly blurred near the top edge when the tilt-shift lens is strong.
-   - Building tiles: compress (Draco or meshopt in the glTF) to cut the ~40 MB loaded at start.
    - 29 % of buildings still use the 3 m default height (see README §8 for possible licensed gap-fillers).
 
 ## GitHub
