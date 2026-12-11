@@ -52,6 +52,12 @@ export const LensIcon = icon(
   </>,
 );
 export const BuildingIcon = icon(<path d="M4 21V9l6-3v15M10 21V3l10 4v14M3 21h18M13.5 9h3M13.5 13h3M13.5 17h3" />);
+export const BusIcon = icon(
+  <>
+    <rect x="4" y="4" width="16" height="13" rx="3" />
+    <path d="M4 11h16M7.5 17v2.5M16.5 17v2.5M8 14h.01M16 14h.01" />
+  </>,
+);
 export const LayersIcon = icon(<path d="M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5M3 17.5l9 5 9-5" />);
 export const OutlineIcon = icon(<path d="M5 6.5 10 4l5 3 4-1.5v12L15 19l-5-3-5 2.5v-12Z" strokeDasharray="2.5 2.5" />);
 export const PinIcon = icon(

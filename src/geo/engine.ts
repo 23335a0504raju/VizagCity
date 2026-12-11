@@ -15,7 +15,9 @@ import {
 import { LANDMARKS, OVERVIEW, getLandmark } from '../data/landmarks';
 import type { LocalDem } from '../services/elevation/localDem';
 import { useCityStore, type CameraRequest, type DataSources } from '../store/useCityStore';
+import { BusLayer, type BusId } from './busLayer';
 import { CameraController } from './camera';
+import { loadBuses } from '../services/buses';
 import { TiltShift } from './tiltShift';
 import { FX_ENABLED, GEO_MODE, ION_AVAILABLE, ION_TOKEN, type BuildingSourceId, type ImagerySourceId, type TerrainSourceId } from './config';
 import { LandmarkLayer } from './landmarkLayer';
@@ -56,6 +58,7 @@ export class GeoEngine {
   private readonly overlays: OverlayLayer;
   private readonly roads: RoadsLayer;
   private readonly trees: TreesLayer;
+  private readonly buses: BusLayer;
   private readonly models: LandmarkModels;
   private modelsLoaded = false;
   private readonly routeLayer: RouteLayer;
@@ -121,6 +124,7 @@ export class GeoEngine {
     this.models = new LandmarkModels(this.widget);
     this.trees = new TreesLayer(this.widget, this.lowPower, (tileset) => this.lighting.setTrees(tileset));
     this.routeLayer = new RouteLayer(this.widget);
+    this.buses = new BusLayer(this.widget, (lon, lat) => this.heightAt(lon, lat));
     this.placeMarker = new PlaceMarker(this.widget);
     this.landmarks = new LandmarkLayer(this.widget, {
       hover: (id) => useCityStore.getState().setHoveredLandmark(id),
@@ -226,6 +230,7 @@ export class GeoEngine {
     this.applyCamera(st.cameraRequest, st, true);
     this.initialised = true;
     this.watchTiles();
+    if (useCityStore.getState().busesOn) this.syncBuses();
   }
 
   // ---------------------------------------------------------------- sources
@@ -366,9 +371,28 @@ export class GeoEngine {
     return g ?? 0;
   }
 
+  private syncBuses() {
+    const s = useCityStore.getState();
+    void this.buses
+      .setState({ on: s.busesOn, offset: s.busOffset, route: s.busRoute, trip: s.busTrip })
+      .catch((e) => this.notice('buses', 'warning', `The bus timetable could not be loaded (${e instanceof Error ? e.message : String(e)}).`));
+  }
+
+  private async frameBusRoute(route: number) {
+    const points = await this.buses.routePoints(route);
+    if (this.destroyed || !points.length) return;
+    const mid = points[Math.floor(points.length / 2)];
+    this.camera.flyToFit(points, this.heightAt(mid.lon, mid.lat), { panel: false });
+  }
+
   private pickBuilding(position: Cartesian2) {
     const picked = this.widget.scene.pick(position);
     const store = useCityStore.getState();
+    const bus = (picked?.id as BusId | undefined)?.bus;
+    if (typeof bus === 'number') {
+      void loadBuses().then((b) => useCityStore.getState().selectBusTrip(bus, b.patterns[b.trips[bus].pattern].route));
+      return;
+    }
     if (typeof picked?.id === 'string' && getLandmark(picked.id)) {
       // A landmark model: open its landmark.
       store.selectLandmark(picked.id);
@@ -488,6 +512,10 @@ export class GeoEngine {
       this.widget.scene.requestRender();
     }
     if (s.place !== prev.place) this.placeMarker.show(s.place);
+    if (this.initialised && (s.busesOn !== prev.busesOn || s.busOffset !== prev.busOffset || s.busRoute !== prev.busRoute || s.busTrip !== prev.busTrip)) {
+      this.syncBuses();
+    }
+    if (s.busFocus !== prev.busFocus && s.busRoute !== null) void this.frameBusRoute(s.busRoute);
     if (s.routing.route !== prev.routing.route) this.routeLayer.show(s.routing.route);
     if (this.initialised) {
       if (s.sources.terrain !== prev.sources.terrain)
@@ -511,6 +539,7 @@ export class GeoEngine {
     this.trees.destroy();
     this.models.destroy();
     this.routeLayer.destroy();
+    this.buses.destroy();
     this.placeMarker.destroy();
     this.camera.destroy();
     this.lighting.destroy();

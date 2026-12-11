@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { AboutSection } from './components/sections/AboutSection';
 import { AttractionsSection } from './components/sections/AttractionsSection';
+import { BusPanel } from './components/ui/BusPanel';
 import { ControlRail } from './components/ui/ControlRail';
 import { DataPanel } from './components/ui/DataPanel';
 import { ExploreHint, ScrollCue } from './components/ui/ExploreHint';
@@ -56,6 +57,7 @@ export default function App() {
           <LandmarkDock />
           <ControlRail />
           <MapCards />
+          <BusPanel />
           <DataPanel />
           <ScrollCue />
           <LandmarkDrawer />
@@ -69,7 +71,8 @@ export default function App() {
             footprints: Microsoft Global ML Building Footprints (CDLA-Permissive-2.0). Building heights: Google Open Buildings
             2.5D Temporal (CC BY 4.0). Terrain: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space
             GmbH 2014-2018, provided under COPERNICUS by the EU and ESA. Imagery and Cesium ion layers are credited on the map.
-            Photos: Wikimedia Commons, credited on each landmark.
+            Photos: Wikimedia Commons, credited on each landmark. Bus timetables and stops (scheduled, unofficial): reclaim.city,
+            github.com/reclaimchennai/apsrtc (ODbL), collected from APSRTC’s Live Track app.
           </span>
         </footer>
       </main>

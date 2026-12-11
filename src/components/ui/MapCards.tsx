@@ -18,6 +18,7 @@ export function MapCards() {
   const setPicked = useCityStore((s) => s.setPickedBuilding);
   const isDrawerOpen = useCityStore((s) => s.isDrawerOpen);
   const isExploring = useCityStore((s) => s.isExploring);
+  const busesOn = useCityStore((s) => s.busesOn);
   const elevationM = useElevation(place?.location);
 
   if (!isExploring || (!place && !building)) return null;
@@ -26,7 +27,7 @@ export function MapCards() {
     <div
       className={`pointer-events-none absolute bottom-[150px] left-2.5 z-[7] flex w-[min(340px,calc(100%-80px))] flex-col gap-2 md:bottom-[118px] md:left-6 ${
         isDrawerOpen ? 'max-md:hidden' : ''
-      }`}
+      } ${busesOn ? 'max-md:hidden md:!left-[352px]' : ''}`}
     >
       {building && (
         <div className="glass pointer-events-auto rounded-2xl px-4 py-3 text-[12.5px] leading-snug" role="status">

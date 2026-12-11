@@ -122,6 +122,7 @@ export function DataPanel() {
         <li>Building heights: Google Open Buildings 2.5D Temporal, 2023 (CC BY 4.0)</li>
         <li>Terrain: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the EU and ESA</li>
         {routingVia && <li>Routes and places: © openrouteservice.org by HeiGIT, map data © OpenStreetMap contributors</li>}
+        <li>Bus timetables and stops: reclaim.city, github.com/reclaimchennai/apsrtc (ODbL), from APSRTC’s Live Track app; paths and route numbers © OpenStreetMap contributors</li>
         <li>Imagery and ion layers: credited at the bottom of the map</li>
       </ul>
     </div>

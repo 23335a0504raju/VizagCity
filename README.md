@@ -6,7 +6,8 @@ An interactive 3D map of real Visakhapatnam (Vizag). It shows:
 - the **OpenStreetMap road network**;
 - optional aerial imagery;
 - walking, cycling and driving routes;
-- place search.
+- place search;
+- scheduled city buses (positions from the timetable, not live).
 
 Click any of the 13 landmarks to fly to it and read its history, facts and sources. Click any building to see its height and where that height came from.
 
@@ -130,6 +131,7 @@ The function forwards only the app's two calls (routes and place search), only f
   - landmarks match as you type;
   - press Enter, or choose "Search places", to geocode any place in Vizag (openrouteservice / Pelias);
   - the place gets a pin, a card with its elevation, and directions.
+- **City buses (scheduled):** the bus button on the control rail shows every city bus due on the road at the current time in India, or at a time set with the slider. Dots from far away, bus-sized 3D models up close; click one for its destination and next stop. Pick a route to see its path and stops. **These are timetable positions, not GPS**, and the panel says so. Deep link: `?buses`.
 - **Elevation:** each landmark and place shows its height above sea level from the bundled Copernicus DEM, without an API call. Kailasagiri reads ≈173 m, which matches its published height.
 - **Landmarks:**
   - 13 pins clamped to the terrain;
@@ -267,6 +269,7 @@ All `highway` ways from motorways to footpaths: 26,058 ways, about 5,230 km (ext
 | Optional imagery and terrain | Cesium ion (Bing Maps, Cesium World Terrain, Cesium OSM Buildings, NASA Black Marble) | Cesium ion terms, credited on screen |
 | Optional imagery | Esri World Imagery via ArcGIS Location Platform | Esri terms, credited on screen |
 | Offline imagery | Natural Earth II (bundled with CesiumJS) | Public domain |
+| Bus timetables and stops | [reclaim.city APSRTC GTFS](https://github.com/reclaimchennai/apsrtc), collected from APSRTC’s Live Track app; paths and route numbers checked against OpenStreetMap | ODbL 1.0; the derived file in `public/data/buses/` is offered under ODbL too |
 | Facts | Wikipedia, Wikidata, Indian Navy, Ministry of Commerce SEZ notifications, DGLL, Incredible India, APTDC, Visakhapatnam Port Authority (see each landmark's Sources) | Cited per fact |
 | Photos | Wikimedia Commons | CC BY / CC BY-SA. Author and licence are shown on every photo. |
 
@@ -291,6 +294,7 @@ Every service below was checked on 2026-12-10 for:
 | **Google Maps Platform** (Map Tiles, Photorealistic 3D, Places, Geocoding, Routes, Elevation) | Monthly free calls per SKU (e.g. 10k Essentials, 1k Photorealistic 3D, 5k Elevation) | Billing account required | **No photorealistic 3D for India** in Google's coverage table | **Not used.** The terms (§3.2.3(e), "No Use With Non-Google Maps") forbid showing Places, Geocoding or Routes results on a non-Google map such as this Cesium scene. The Elevation API terms forbid building terrain models from it. 2D tiles add nothing over Bing or Esri here. |
 | **Google Open Buildings 2.5D Temporal** (dataset, not an API) | Free download, no key | None | Yes, India | **Used** for building heights. |
 | **openrouteservice** (HeiGIT) | Standard plan: directions 2,000/day and 40/minute. Geocoding has a separate daily quota, shown on your dashboard. | No card | Global OSM, good in Vizag | **Used** for routing and place search, through a proxy. Commercial use needs HeiGIT's approval. The old `api.openrouteservice.org` host is deprecated, so this app uses `api.heigit.org`. |
+| **reclaim.city APSRTC feed** (dataset, checked 2026-12-11) | Free download from GitHub, no key | None | Yes | **Used** for scheduled buses. Unofficial: collected from APSRTC’s Live Track app, and APSRTC’s own terms for that data are unclear. Its live GTFS-Realtime feed is **not** used. |
 | **Microsoft Global ML Building Footprints** | Free download | None | Yes (no heights for India) | **Used** for footprints. |
 | **Copernicus DEM GLO-30** | Free download (AWS open data) | None | Yes | **Used** for terrain. |
 | **Cesium ion** | Community plan, free with usage limits (see cesium.com/pricing) | No card | Bing imagery and World Terrain cover Vizag. OSM Buildings covers it with default heights. | **Optional.** Kept for aerial imagery and comparison. |
@@ -361,6 +365,12 @@ Every landmark stores `[lon, lat]`, the OSM element it came from, and an access 
 - **The model map is drawn, not photographed.** Since 2026-12-10 the default base is a drawn "model map": the OSM coastline and land use over Copernicus hill shading, drawn in the browser so it is sharp at every zoom. Its detail is only as good as OSM's land-use mapping in Vizag, which is patchy outside the centre. Buildings are coloured by use: from their own OSM tags (5 %) or the land use around them (41 %); the rest (54 %) are a neutral cream. Bing aerial imagery is still in the Map data panel.
 - **Most trees are decoration on real land use.** Apart from the 918 trees mapped in OSM, tree positions are a scatter inside mapped woods, scrub, parks and the Kambalakonda sanctuary. Densities are chosen for the look, not measured.
 - **The data is a snapshot:** OSM from 2026-12-10, Google heights from June 2023, the Microsoft release in the index at download time. Re-run the pipeline to refresh it.
+- **Buses are scheduled, not live.**
+  - A late or cancelled bus still shows on time.
+  - The feed has a single “daily” calendar, so services that skip some days show every day.
+  - Only routes the feed classes as City are included, and a trip that leaves the map is cut at the edge.
+  - Between stops, positions are interpolated; where the timetable implies an impossible speed, the stretch is evened out, and trips impossible over their whole length are left out.
+  - Public route numbers show only where an OpenStreetMap bus route runs along the same path (9 of 221 routes on 2026-12-11).
 - **Routing and place search depend on openrouteservice's OpenStreetMap data.** Routes and search results are only as complete as OSM is in Vizag; if a request fails, the error appears in the panel. Commercial use of openrouteservice needs HeiGIT's approval.
 - **No photorealistic 3D city mesh exists for Vizag** from any free source. Google Photorealistic 3D Tiles, which Cesium ion also offers, don't cover India.
 - **Landmark models are stylised.** Positions, headings and footprint sizes come from OSM outlines, but the shapes are simple solids, not surveyed models. The statue's height (12.2 m, "40 ft") is from the national tourism portal; the lighthouse uses its OSM levels × 3.2 m. Crane heights are estimated. Tank heights come from Google 2.5D heights or the building under them; 2 of 128 are estimated from their diameter. No licensed detailed models were found; see §9.

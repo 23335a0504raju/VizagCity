@@ -1,6 +1,6 @@
 import type { ComponentType, SVGProps } from 'react';
 import { useCityStore } from '../../store/useCityStore';
-import { BuildingIcon, LayersIcon, LensIcon, OrbitIcon, ResetIcon, ZoomInIcon, ZoomOutIcon } from './icons';
+import { BuildingIcon, BusIcon, LayersIcon, LensIcon, OrbitIcon, ResetIcon, ZoomInIcon, ZoomOutIcon } from './icons';
 
 interface RailButton {
   title: string;
@@ -20,6 +20,8 @@ export function ControlRail() {
   const buildingData = useCityStore((s) => s.buildingData);
   const toggleBuildingData = useCityStore((s) => s.toggleBuildingData);
   const zoom = useCityStore((s) => s.zoom);
+  const busesOn = useCityStore((s) => s.busesOn);
+  const toggleBuses = useCityStore((s) => s.toggleBuses);
   const resetView = useCityStore((s) => s.resetView);
   const toggleAutoRotate = useCityStore((s) => s.toggleAutoRotate);
   const toggleLens = useCityStore((s) => s.toggleLens);
@@ -34,6 +36,7 @@ export function ControlRail() {
       { title: 'Auto-rotate', Icon: OrbitIcon, onClick: toggleAutoRotate, active: autoRotate },
     ],
     [
+      { title: 'Show scheduled buses', Icon: BusIcon, onClick: toggleBuses, active: busesOn },
       { title: 'Map data: terrain, buildings, imagery, roads', Icon: LayersIcon, onClick: () => setDataPanelOpen(!dataPanelOpen), active: dataPanelOpen },
       { title: 'Building height data', Icon: BuildingIcon, onClick: toggleBuildingData, active: buildingData },
       { title: 'Tilt-shift lens (close views)', Icon: LensIcon, onClick: toggleLens, active: lens },

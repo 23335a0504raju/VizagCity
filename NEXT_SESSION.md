@@ -30,7 +30,8 @@ Updated 2026-12-11, fifth session. Read this first, then `README.md` (architectu
   - Touchpad pinch (Ctrl+wheel) zooms the map; wheel zoom factor 9.
   - Remaining: one-off shader compiles (up to ~0.5 s per new object type, cached by Chrome after the first visit).
 - **Building tiles Draco-compressed** (2026-12-11): 107 → 19.7 MB (33 → 10.5 MB gzipped). The 64 tiles fetched at start: 15.2 → 4.8 MB gzipped, 8.4 MB with no gzip. Same 2,595,807 triangles, positions exact, normals within 0.5°. Production, 1920×1080, cold cache: load at 5 Mbps 31.5 → 20 s; on localhost unchanged (median 9.0 vs 9.4 s of 5 runs); frame rate unchanged. Pre-Draco tiles are in `.data-work/buildings-uncompressed/`.
-- `npm run build` passes (main chunk 304 kB; Cesium chunk 4.0 MB, 1.07 MB gzipped).
+- **Scheduled city buses** (2026-12-11; user chose the reclaim.city data, scheduled only): `scripts/data/build_buses.py` → `public/data/buses/` (ODbL), `src/services/buses.ts`, `src/geo/busLayer.ts`, `src/components/ui/BusPanel.tsx`; off by default, `?buses`. Frame rate with buses on matches off (1440×900, ~80–85 fps uncapped). Live positions (the feed’s GTFS-Realtime) were deliberately left out.
+- `npm run build` passes (main chunk 314 kB; Cesium chunk 4.0 MB, 1.07 MB gzipped).
 
 ## Next, in order
 
@@ -48,14 +49,10 @@ Updated 2026-12-11, fifth session. Read this first, then `README.md` (architectu
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) is up to date with local `main` (pushed by the user after `ab8cd5c`). Push only when the user says so: `git push origin main`.
+Origin (https://github.com/23335a0504raju/VizagCity.git) is **behind** local `main` since the Draco commit. Pushing as the active `gh` account (`rajuspotmies`) is refused (403); `gh` also holds the owner account `23335a0504raju`. Ask before switching accounts. Push only when the user says so.
 
 ## Waiting on the user
 
-- **Bus routes feature** (requested "at last"): two sources reviewed.
-  - `reclaimchennai/apsrtc`: ODbL GTFS for all APSRTC (5,095 routes, 11,156 stops with coordinates, road-following shapes, timetables) plus a public GTFS-Realtime feed (maps.reclaim.city, CORS open, ~15 s updates). Collected from APSRTC's Live Track app; collectors unpublished; APSRTC's own terms unclear.
-  - `SAMIHZS/VizagBus`: MIT code, but data extracted from an APK with no licence and only coarse stop lists. Recommended: don't use.
-  - Open questions: (1) use the apsrtc data with ODbL attribution and the origin caveat? (2) scheduled buses only, or live positions too? Cross-check with OSM bus-route relations (one Overpass extract).
 - **About the builder:** name, short bio, links, photo yes/no.
 
 ## Rules to keep (from the user)

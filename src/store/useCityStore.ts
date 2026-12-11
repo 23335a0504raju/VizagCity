@@ -78,6 +78,14 @@ interface CityState {
   /** Stylised 3D trees in OSM woods, parks and scrub, plus OSM-mapped trees. */
   trees: boolean;
   dataPanelOpen: boolean;
+  /** Scheduled city buses: layer and panel. */
+  busesOn: boolean;
+  /** Minutes added to the current time in India for the bus positions (0 = now). */
+  busOffset: number;
+  busRoute: number | null;
+  busTrip: number | null;
+  /** Changes when the camera should frame the selected route. */
+  busFocus: number;
   /** A place picked from search (not a landmark): shown with a pin. */
   place: Place | null;
   routing: RouteState;
@@ -116,6 +124,12 @@ interface CityState {
   toggleRoads: () => void;
   toggleTrees: () => void;
   setDataPanelOpen: (open: boolean) => void;
+  toggleBuses: () => void;
+  setBusOffset: (minutes: number) => void;
+  /** Select a route and frame it (null: all routes). */
+  selectBusRoute: (route: number | null) => void;
+  /** Select a bus, and its route without moving the camera. */
+  selectBusTrip: (trip: number | null, route?: number) => void;
   showPlace: (place: Place | null) => void;
   setRouteEnds: (ends: Partial<Pick<RouteState, 'from' | 'to' | 'mode'>>) => void;
   setRouteResult: (r: Pick<RouteState, 'status' | 'route' | 'error'>) => void;
@@ -129,7 +143,7 @@ interface CityState {
 
 const TIMES: readonly TimeOfDay[] = ['morning', 'sunset', 'night'];
 
-/** Deep links: ?time=night&landmark=kailasagiri&explore */
+/** Deep links: ?time=night&landmark=kailasagiri&explore&buses */
 function initialFromUrl() {
   const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
   const time = params.get('time');
@@ -138,7 +152,8 @@ function initialFromUrl() {
     timeOfDay: TIMES.includes(time as TimeOfDay) ? (time as TimeOfDay) : 'morning',
     selectedLandmarkId: landmark?.id ?? null,
     isDrawerOpen: Boolean(landmark),
-    isExploring: Boolean(landmark) || params.has('explore'),
+    isExploring: Boolean(landmark) || params.has('explore') || params.has('buses'),
+    busesOn: params.has('buses'),
     cameraRequest: (landmark ? { kind: 'landmark', id: landmark.id, key: 0 } : { kind: 'overview', key: 0 }) as CameraRequest,
   };
 }
@@ -156,6 +171,10 @@ export const useCityStore = create<CityState>((set, get) => ({
   roads: DEFAULT_SOURCES.imagery === 'open-relief' || DEFAULT_SOURCES.imagery === 'natural-earth',
   trees: true,
   dataPanelOpen: false,
+  busOffset: 0,
+  busRoute: null,
+  busTrip: null,
+  busFocus: 0,
   place: null,
   routing: { status: 'idle', from: null, to: null, mode: 'walk' },
   pickedBuilding: null,
@@ -234,6 +253,11 @@ export const useCityStore = create<CityState>((set, get) => ({
   toggleTrees: () => set((s) => ({ trees: !s.trees })),
 
   setDataPanelOpen: (dataPanelOpen) => set({ dataPanelOpen }),
+  toggleBuses: () => set((s) => ({ busesOn: !s.busesOn, busRoute: null, busTrip: null, busOffset: 0 })),
+  setBusOffset: (busOffset) => set({ busOffset }),
+  selectBusRoute: (busRoute) =>
+    set((s) => ({ busRoute, busTrip: null, ...(busRoute === null ? {} : { autoRotate: false, busFocus: s.busFocus + 1 }) })),
+  selectBusTrip: (busTrip, route) => set((s) => ({ busTrip, busRoute: route ?? s.busRoute })),
 
   showPlace: (place) =>
     set((s) =>
