@@ -27,6 +27,14 @@ import { loadLanduse } from './landuse';
  */
 
 const SAMPLES = 33;
+/**
+ * The water drops from the shore's height to sea level over this distance (metres). A sheer step at the
+ * coastline followed the mesh grid, so the surf line painted on it zig-zagged. Land heights are left alone:
+ * trees, buildings and models stand on them.
+ */
+const SHORE_RAMP = 25;
+/** Highest the ramp starts, in metres above sea level (harbour noise in the surface model reads higher). */
+const SHORE_RAMP_HEIGHT = 8;
 const WATER_CLASSES = ['sea', 'water'] as const;
 
 export async function createCopernicusTerrain(): Promise<{ provider: TerrainProvider; dem: LocalDem }> {
@@ -65,11 +73,17 @@ export async function createCopernicusTerrain(): Promise<{ provider: TerrainProv
         const sea = classes.indexOf('sea');
         const water = classes.indexOf('water');
         if (sea >= 0 || water >= 0) {
+          // Only where the mesh is fine enough for the ramp to show (samples under 100 m apart).
+          const spacing = ((north - south) * 110_650) / (SAMPLES - 1);
+          const offshore = sea >= 0 && spacing < 4 * SHORE_RAMP ? landuse.coastDistance(west, south, east, north, SAMPLES, SAMPLES, SHORE_RAMP) : undefined;
           for (let k = 0; k < out.length; k++) {
             const c = grid[k];
             const h = out[k];
             if (h - seaLevel >= 40 || c < 0) continue;
-            if (c === sea || (c === water && h - seaLevel < LOW_WATER)) out[k] = Math.min(h, seaLevel);
+            if (c === sea) {
+              const near = offshore ? 1 - offshore[k] / SHORE_RAMP : 0;
+              out[k] = Math.min(h, seaLevel + Math.min(Math.max(h - seaLevel, 0), SHORE_RAMP_HEIGHT) * near);
+            } else if (c === water && h - seaLevel < LOW_WATER) out[k] = Math.min(h, seaLevel);
           }
         }
       }

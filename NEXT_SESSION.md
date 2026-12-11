@@ -31,6 +31,7 @@ Updated 2026-12-11, fifth session. Read this first, then `README.md` (architectu
   - Remaining: one-off shader compiles (up to ~0.5 s per new object type, cached by Chrome after the first visit).
 - **Building tiles Draco-compressed** (2026-12-11): 107 → 19.7 MB (33 → 10.5 MB gzipped). The 64 tiles fetched at start: 15.2 → 4.8 MB gzipped, 8.4 MB with no gzip. Same 2,595,807 triangles, positions exact, normals within 0.5°. Production, 1920×1080, cold cache: load at 5 Mbps 31.5 → 20 s; on localhost unchanged (median 9.0 vs 9.4 s of 5 runs); frame rate unchanged. Pre-Draco tiles are in `.data-work/buildings-uncompressed/`.
 - **Scheduled city buses** (2026-12-11; user chose the reclaim.city data, scheduled only): `scripts/data/build_buses.py` → `public/data/buses/` (ODbL), `src/services/buses.ts`, `src/geo/busLayer.ts`, `src/components/ui/BusPanel.tsx`; off by default, `?buses`. Frame rate with buses on matches off (1440×900, ~80–85 fps uncapped). Live positions (the feed’s GTFS-Realtime) were deliberately left out.
+- **Shoreline sawtooth fixed** (2026-12-11): the sheer step from shore to sea level followed the mesh grid. `terrain.ts` now ramps the first 25 m of water down to sea level (`LanduseIndex.coastDistance`); land heights are unchanged, so nothing placed on the DEM floats. About +0.05 ms per terrain tile.
 - `npm run build` passes (main chunk 314 kB; Cesium chunk 4.0 MB, 1.07 MB gzipped).
 
 ## Next, in order
@@ -39,7 +40,6 @@ Updated 2026-12-11, fifth session. Read this first, then `README.md` (architectu
 2. **Vercel (step 4): checked 2026-12-11** at https://vizagcity.vercel.app (commit `4fbf4ce`): routing and place search work through `api/ors.js` (another origin gets 403); data tiles, `.b3dm` and `.cmpt` included, arrive Brotli-compressed; no failed requests or console errors; buses work. The build uses the user's ion token: **they still need to restrict it** to the Vercel URL in the ion dashboard (not verifiable from here). A second Vercel project, `vizag`, also builds on every push; ask whether it is wanted.
 3. **Smaller items still open:**
    - At Night, far hills beyond a sharp line are black (the night-lights setting needs those short fade distances). Acceptable in the dark scene; revisit if the user minds.
-   - Shoreline sawtooth at very close range at RK Beach (terrain flattening at 33 samples per tile); a finer sample or a blended edge would fix it.
    - Phones render at CSS resolution (low-power mode), so the hero looks soft on a 2× screen; a deliberate frame-rate trade-off.
    - Labels drawn in the scene get slightly blurred near the top edge when the tilt-shift lens is strong.
    - 29 % of buildings still use the 3 m default height (see README §8 for possible licensed gap-fillers).

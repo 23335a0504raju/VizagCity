@@ -177,6 +177,49 @@ export class LanduseIndex {
     return { grid, classes };
   }
 
+  /**
+   * Distance in metres from each point of a regular grid (laid out as in `classGrid`) to the OSM coastline,
+   * up to `max`; points further away read `max`. Edges where the study area cuts the sea are not coast.
+   */
+  coastDistance(west: number, south: number, east: number, north: number, nx: number, ny: number, max: number): Float32Array {
+    const out = new Float32Array(nx * ny).fill(max);
+    const mx = 111_320 * Math.cos((17.73 * Math.PI) / 180);
+    const my = 110_650;
+    const dx = (east - west) / (nx - 1);
+    const dy = (north - south) / (ny - 1);
+    const padX = max / mx;
+    const padY = max / my;
+    const onCut = (x: number, y: number) =>
+      Math.abs(x - this.seaWest) < 1e-6 || Math.abs(x - this.seaEast) < 1e-6 || Math.abs(y - this.seaSouth) < 1e-6 || Math.abs(y - this.seaNorth) < 1e-6;
+    for (const p of this.query(west - padX, south - padY, east + padX, north + padY)) {
+      if (p.cls !== 'sea') continue;
+      for (const ring of p.rings) {
+        for (let k = 0, m = ring.length - 2; k < ring.length; m = k, k += 2) {
+          const x1 = ring[m], y1 = ring[m + 1], x2 = ring[k], y2 = ring[k + 1];
+          // Only the points within `max` of this edge's bounding box can be nearer than they already are.
+          const i0 = Math.max(0, Math.ceil((Math.min(x1, x2) - padX - west) / dx));
+          const i1 = Math.min(nx - 1, Math.floor((Math.max(x1, x2) + padX - west) / dx));
+          const j0 = Math.max(0, Math.ceil((north - Math.max(y1, y2) - padY) / dy));
+          const j1 = Math.min(ny - 1, Math.floor((north - Math.min(y1, y2) + padY) / dy));
+          if (i0 > i1 || j0 > j1 || (onCut(x1, y1) && onCut(x2, y2))) continue;
+          const ex = (x2 - x1) * mx;
+          const ey = (y2 - y1) * my;
+          const len2 = ex * ex + ey * ey || 1;
+          for (let j = j0; j <= j1; j++) {
+            const py = (north - dy * j - y1) * my;
+            for (let i = i0; i <= i1; i++) {
+              const px = (west + dx * i - x1) * mx;
+              const t = Math.min(1, Math.max(0, (px * ex + py * ey) / len2));
+              const d = Math.hypot(px - ex * t, py - ey * t);
+              if (d < out[j * nx + i]) out[j * nx + i] = d;
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
+
   seaFromData(lon: number, lat: number) {
     return lon >= this.seaWest && lon <= this.seaEast && lat >= this.seaSouth && lat <= this.seaNorth;
   }

@@ -120,7 +120,7 @@ The function forwards only the app's two calls (routes and place search), only f
   - Sources that need a key are shown disabled with the reason.
   - It also holds the roads, landmark-outline and height-colour toggles, service status, today's usage counters and the full attribution list.
 - **Roads:** the OSM road network, draped on the terrain and thinned by zoom level. Major roads show from far away; footpaths only close up.
-- **Water:** the sea and harbour basins are flat at sea level (the terrain is flattened where OSM maps the sea), with stylised shallows: lighter bands along the shore, a surf line, and a lighter rim inside lakes. The bands are decoration, not depth data.
+- **Water:** the sea and harbour basins are flat at sea level (the terrain is flattened where OSM maps the sea; the first 25 m of water slope down from the shore’s height, so the coastline stays smooth), with stylised shallows: lighter bands along the shore, a surf line, and a lighter rim inside lakes. The bands are decoration, not depth data.
 - **Trees:** low-poly 3D trees within about 3 km of the camera: OSM-mapped trees at their positions, and a stylised scatter inside mapped woods, scrub, parks and the Kambalakonda sanctuary. Toggle in the Map data panel.
 - **Landmark models:** simple 3D models, built in code, of the INS Kursura submarine, the TU-142 aircraft, the Victory at Sea memorial, the Tenneti Park shipwreck, the Dolphin's Nose lighthouse, the Simhachalam temple, the Kailasagiri Shiva–Parvati statue, and the port's 128 storage tanks and 12 cranes. Each stands at its OSM position, turned and sized from its OSM outline. Clicking one opens its landmark.
 - **Routes** (openrouteservice):
