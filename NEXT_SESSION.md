@@ -36,10 +36,7 @@ Updated 2026-12-11, fifth session. Read this first, then `README.md` (architectu
 ## Next, in order
 
 1. **"About the builder" section (step 3): ask the user** for the name to show, a short bio, links (GitHub, LinkedIn, website) and whether to include a photo. Don't use their account email or invent anything. Place it at the end of the About section (`src/components/sections/AboutSection.tsx`) or as a footer block, in the existing style.
-2. **After the user deploys to Vercel (step 4):**
-   - check routing and search on the live URL;
-   - check that `.b3dm` (and `.cmpt`, `.glb`) tiles are served compressed (Vercel may not gzip `application/octet-stream`; less critical since Draco);
-   - remind the user to restrict the Cesium ion token to the Vercel URL.
+2. **Vercel (step 4): checked 2026-12-11** at https://vizagcity.vercel.app (commit `4fbf4ce`): routing and place search work through `api/ors.js` (another origin gets 403); data tiles, `.b3dm` and `.cmpt` included, arrive Brotli-compressed; no failed requests or console errors; buses work. The build uses the user's ion token: **they still need to restrict it** to the Vercel URL in the ion dashboard (not verifiable from here). A second Vercel project, `vizag`, also builds on every push; ask whether it is wanted.
 3. **Smaller items still open:**
    - At Night, far hills beyond a sharp line are black (the night-lights setting needs those short fade distances). Acceptable in the dark scene; revisit if the user minds.
    - Shoreline sawtooth at very close range at RK Beach (terrain flattening at 33 samples per tile); a finer sample or a blended edge would fix it.
@@ -49,7 +46,7 @@ Updated 2026-12-11, fifth session. Read this first, then `README.md` (architectu
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) is **behind** local `main` since the Draco commit. Pushing as the active `gh` account (`rajuspotmies`) is refused (403); `gh` also holds the owner account `23335a0504raju`. Ask before switching accounts. Push only when the user says so.
+Origin (https://github.com/23335a0504raju/VizagCity.git) was pushed up to `4fbf4ce` on 2026-12-11. The active `gh` account (`rajuspotmies`) has no write access (403); with the user's OK, push by switching to the owner account `23335a0504raju` (`gh auth switch`), then switch back. Every push deploys to Vercel. Push only when the user says so.
 
 ## Waiting on the user
 
