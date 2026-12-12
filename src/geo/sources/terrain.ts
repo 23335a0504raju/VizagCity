@@ -32,9 +32,9 @@ const SAMPLES = 33;
  * coastline followed the mesh grid, so the surf line painted on it zig-zagged. Land heights are left alone:
  * trees, buildings and models stand on them.
  */
-const SHORE_RAMP = 25;
+export const SHORE_RAMP = 25;
 /** Highest the ramp starts, in metres above sea level (harbour noise in the surface model reads higher). */
-const SHORE_RAMP_HEIGHT = 8;
+export const SHORE_RAMP_HEIGHT = 8;
 const WATER_CLASSES = ['sea', 'water'] as const;
 
 export async function createCopernicusTerrain(): Promise<{ provider: TerrainProvider; dem: LocalDem }> {

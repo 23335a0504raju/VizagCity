@@ -28,6 +28,7 @@ import { OverlayLayer } from './overlays';
 import { PlaceMarker } from './placeMarker';
 import { RoadsLayer } from './roadsLayer';
 import { RouteLayer } from './routeLayer';
+import { SurfLayer } from './surfLayer';
 import { TreesLayer } from './treesLayer';
 import { buildingStyle, createBuildings, OPEN_BUILDINGS_CREDIT } from './sources/buildings';
 import { createTerrain } from './sources/terrain';
@@ -59,6 +60,7 @@ export class GeoEngine {
   private readonly roads: RoadsLayer;
   private readonly trees: TreesLayer;
   private readonly buses: BusLayer;
+  private readonly surf: SurfLayer;
   private readonly models: LandmarkModels;
   private modelsLoaded = false;
   private readonly routeLayer: RouteLayer;
@@ -126,6 +128,8 @@ export class GeoEngine {
     this.routeLayer = new RouteLayer(this.widget);
     this.buses = new BusLayer(this.widget, (lon, lat) => this.heightAt(lon, lat));
     this.placeMarker = new PlaceMarker(this.widget);
+    // 30 frames a second while surf is in view (20 on low-power devices).
+    this.surf = new SurfLayer(this.widget, this.lowPower ? 50 : 33, () => this.dem, useCityStore.getState().timeOfDay);
     this.landmarks = new LandmarkLayer(this.widget, {
       hover: (id) => useCityStore.getState().setHoveredLandmark(id),
       select: (id) => useCityStore.getState().selectLandmark(id),
@@ -251,6 +255,7 @@ export class GeoEngine {
         if (candidate === id) this.notice('terrain', 'error', `Terrain could not be loaded (${describeIonError(e)}).`);
       }
     }
+    this.syncSurf();
     this.widget.scene.requestRender();
   }
 
@@ -277,7 +282,12 @@ export class GeoEngine {
     }
     this.lighting.refreshImagery(this.active.imagery === 'bing-aerial' || this.active.imagery === 'arcgis-imagery');
     if (this.initialised) this.syncRoads();
+    this.syncSurf();
     this.widget.scene.requestRender();
+  }
+
+  private syncSurf() {
+    void this.surf.setEnabled(this.active.imagery === 'open-relief' && this.active.terrain === 'copernicus');
   }
 
   /**
@@ -494,7 +504,10 @@ export class GeoEngine {
       this.camera.setAutoRotate(s.autoRotate || !s.isExploring);
       return;
     }
-    if (s.timeOfDay !== prev.timeOfDay) this.lighting.apply(s.timeOfDay, true);
+    if (s.timeOfDay !== prev.timeOfDay) {
+      this.lighting.apply(s.timeOfDay, true);
+      this.surf.setTime(s.timeOfDay);
+    }
     if (s.cameraRequest.key !== prev.cameraRequest.key) this.applyCamera(s.cameraRequest, s, !this.initialised);
     if (s.zoomRequest.key !== prev.zoomRequest.key) this.camera.zoom(s.zoomRequest.factor);
     if (s.autoRotate !== prev.autoRotate || s.isExploring !== prev.isExploring) {
@@ -540,6 +553,7 @@ export class GeoEngine {
     this.models.destroy();
     this.routeLayer.destroy();
     this.buses.destroy();
+    this.surf.destroy();
     this.placeMarker.destroy();
     this.camera.destroy();
     this.lighting.destroy();

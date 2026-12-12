@@ -39,7 +39,7 @@ const ROAD_CASING = 'rgba(120,96,60,0.22)';
 
 type RGB = [number, number, number];
 const SEA: RGB = [150, 199, 204];
-const SEA_EDGE = 'rgba(255,255,255,0.8)';
+const SEA_EDGE = 'rgba(255,255,255,0.65)';
 /** Lakes and reservoirs: a lighter rim inside the shore. */
 const LAKE_RIM: [number, string][] = [
   [14, '#acd3d8'],
@@ -393,7 +393,7 @@ class DrawnMapProvider {
           traceShore(p);
           ctx.lineJoin = 'round';
           ctx.strokeStyle = SEA_EDGE;
-          ctx.lineWidth = Math.max(1.2, 5 / metresPerPx);
+          ctx.lineWidth = Math.max(1.2, 2.5 / metresPerPx);
           ctx.stroke();
           ctx.restore();
         }
