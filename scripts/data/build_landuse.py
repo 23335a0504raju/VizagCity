@@ -30,7 +30,7 @@ SIMPLIFY = 0.000008  # ~0.9 m
 # Drawing order: earlier classes are painted first (underneath).
 CLASSES = [
     'sea', 'residential', 'commercial', 'industrial', 'institutional', 'farmland', 'aerodrome', 'forest', 'scrub',
-    'grass', 'park', 'cemetery', 'pitch', 'beach', 'wetland', 'water', 'parking', 'pier',
+    'grass', 'park', 'cemetery', 'pitch', 'beach', 'bunker', 'wetland', 'water', 'parking', 'pier',
 ]
 
 
@@ -40,6 +40,8 @@ def classify(t):
         return 'water'
     if nat in ('wetland', 'mud'):
         return 'wetland'
+    if t.get('golf') == 'bunker':
+        return 'bunker'  # sand traps on the golf course: sand, but not a beach
     if nat in ('beach', 'sand'):
         return 'beach'
     if t.get('man_made') in ('pier', 'breakwater', 'groyne'):

@@ -1,6 +1,6 @@
 import { Credit, Event, GeographicTilingScheme, ImageryLayer, Rectangle, type ImageryProvider } from 'cesium';
 import type { LocalDem } from '../../services/elevation/localDem';
-import { coastLattice, paintBeaches, paintSea } from './beachPaint';
+import { coastLattice, paintBeaches, paintBunker, paintSea } from './beachPaint';
 import { loadLanduse, type LanduseIndex, type Poly } from './landuse';
 import { loadRoads, type RoadsIndex } from './roadsData';
 
@@ -374,6 +374,10 @@ class DrawnMapProvider {
     for (const p of polys) {
       if (OVER_BEACH.has(p.cls)) beaches();
       if (p.cls === 'beach' || (p.east - p.west) * (p.north - p.south) < minArea) continue;
+      if (p.cls === 'bunker') {
+        paintBunker(ctx, tile, p);
+        continue;
+      }
       if (p.cls === 'sea') {
         trace(p);
         ctx.globalAlpha = 1;

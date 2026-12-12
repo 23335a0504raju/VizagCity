@@ -254,3 +254,58 @@ export function paintBeaches(
   ctx.drawImage(out.canvas, 0, 0);
   ctx.globalAlpha = 1;
 }
+
+const BUNKER: RGB = [243, 233, 196];
+const BUNKER_LIP = 'rgba(128, 100, 56, 0.42)';
+
+/**
+ * A golf bunker (OSM golf=bunker): pale raked sand in a shallow bowl, so a darker lip inside its edge, and
+ * from close up the faint lines of the rake. Position and outline are mapped; the sand tone, lip and rake
+ * lines are decoration.
+ */
+export function paintBunker(ctx: CanvasRenderingContext2D, t: Tile, p: Poly) {
+  const sx = TILE / (t.east - t.west);
+  const sy = TILE / (t.north - t.south);
+  const mpp = ((t.east - t.west) * MX) / TILE;
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  for (const ring of p.rings) {
+    ctx.moveTo((ring[0] - t.west) * sx, (t.north - ring[1]) * sy);
+    for (let k = 2; k < ring.length; k += 2) ctx.lineTo((ring[k] - t.west) * sx, (t.north - ring[k + 1]) * sy);
+    ctx.closePath();
+  }
+  ctx.fillStyle = `rgb(${BUNKER.join(',')})`;
+  ctx.fill('evenodd');
+  ctx.clip('evenodd');
+  // The bowl: a lip that is dark just inside the edge and fades towards the middle.
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = BUNKER_LIP;
+  ctx.lineWidth = Math.max(1.2, 1.6 / mpp);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(128, 100, 56, 0.16)';
+  ctx.lineWidth = Math.max(2.4, 3.6 / mpp);
+  ctx.stroke();
+  // Rake lines, in a direction that is fixed per bunker (from its position), only when they are a few pixels apart.
+  const gap = 0.55;
+  if (gap / mpp >= 3.5) {
+    const a = hash(Math.round(p.west * 1e5), Math.round(p.south * 1e5)) * Math.PI;
+    const ux = Math.cos(a);
+    const uy = Math.sin(a);
+    const reach = Math.hypot((p.east - p.west) * sx, (p.north - p.south) * sy);
+    const cx = ((p.west + p.east) / 2 - t.west) * sx;
+    const cy = (t.north - (p.south + p.north) / 2) * sy;
+    const step = gap / mpp;
+    ctx.beginPath();
+    for (let o = -reach; o <= reach; o += step) {
+      const bx = cx - uy * o;
+      const by = cy + ux * o;
+      ctx.moveTo(bx - ux * reach, by - uy * reach);
+      ctx.lineTo(bx + ux * reach, by + uy * reach);
+    }
+    ctx.strokeStyle = 'rgba(150, 120, 70, 0.12)';
+    ctx.lineWidth = Math.max(0.6, 0.12 / mpp);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
