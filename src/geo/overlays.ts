@@ -3,8 +3,9 @@ import { CATEGORIES } from '../data/categories';
 
 /**
  * Real outlines from OpenStreetMap (extracted once to public/data, ODbL):
- * Kambalakonda Wildlife Sanctuary, RK, Rushikonda and Yarada beaches, Tenneti Park.
- * They are draped on the terrain and coloured by category.
+ * Kambalakonda Wildlife Sanctuary and Tenneti Park, draped on the terrain and coloured by category.
+ * The file also holds three beach outlines; they are not drawn, because the drawn map paints the sand
+ * itself and a line around it spoiled the shore.
  */
 const URL = `${import.meta.env.BASE_URL}data/vizag-overlays.geojson`;
 
@@ -14,8 +15,7 @@ interface Feature {
   geometry: { type: 'Polygon'; coordinates: Ring[] } | { type: 'MultiPolygon'; coordinates: Ring[][] };
 }
 
-const colourFor = (kind: string) =>
-  Color.fromCssColorString(kind === 'beach' ? CATEGORIES.beach.color : CATEGORIES.nature.color);
+const COLOUR = Color.fromCssColorString(CATEGORIES.nature.color);
 
 export class OverlayLayer {
   private entities: Entity[] = [];
@@ -29,8 +29,8 @@ export class OverlayLayer {
     const data = (await res.json()) as { features: Feature[] };
     if (this.widget.isDestroyed()) return;
     for (const f of data.features) {
+      if (f.properties.kind === 'beach') continue;
       const polygons = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
-      const colour = colourFor(f.properties.kind);
       for (const rings of polygons) {
         const outer = Cartesian3.fromDegreesArray(rings[0].flat());
         this.entities.push(
@@ -38,14 +38,13 @@ export class OverlayLayer {
             name: f.properties.name,
             polygon: {
               hierarchy: new PolygonHierarchy(outer),
-              // Beaches: outline only. The drawn map paints the sand itself, and a tint over it read as green.
-              material: colour.withAlpha(f.properties.kind === 'nature_reserve' ? 0.08 : f.properties.kind === 'beach' ? 0 : 0.22),
+              material: COLOUR.withAlpha(f.properties.kind === 'nature_reserve' ? 0.08 : 0.22),
               classificationType: ClassificationType.TERRAIN,
             },
             polyline: {
               positions: outer,
               width: f.properties.kind === 'nature_reserve' ? 2.5 : 1.5,
-              material: colour.withAlpha(0.9),
+              material: COLOUR.withAlpha(0.9),
               clampToGround: true,
             },
           }),

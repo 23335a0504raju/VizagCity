@@ -1,5 +1,6 @@
 import { Credit, Event, GeographicTilingScheme, ImageryLayer, Rectangle, type ImageryProvider } from 'cesium';
 import type { LocalDem } from '../../services/elevation/localDem';
+import { coastLattice, paintBeaches, paintSea } from './beachPaint';
 import { loadLanduse, type LanduseIndex, type Poly } from './landuse';
 import { loadRoads, type RoadsIndex } from './roadsData';
 
@@ -12,7 +13,8 @@ import { loadRoads, type RoadsIndex } from './roadsData';
  * 2. sea from the OpenStreetMap coastline (inside the study area) or from the
  *    DEM's 0 m line (outside it);
  * 3. land-use fills from OpenStreetMap (./landuse.ts), with soft edges at close range;
- * 4. stylised shallows: lighter bands along the shore, and a lighter rim inside lakes;
+ * 4. the shore (./beachPaint.ts): stylised shallows that lighten towards the coast, beaches with wet sand,
+ *    grain and ripples, and a lighter rim inside lakes;
  * 5. the OpenStreetMap roads (optional). Painting them into the tiles costs nothing per frame; draping
  *    26,000 roads as ground polylines cut the frame rate from about 53 to 16 fps.
  * Nothing is fetched at runtime beyond the site's own files.
@@ -38,23 +40,13 @@ const ROAD_CASING = 'rgba(120,96,60,0.22)';
 type RGB = [number, number, number];
 const SEA: RGB = [150, 199, 204];
 const SEA_EDGE = 'rgba(255,255,255,0.8)';
-/**
- * Stylised shallows: stepped bands that lighten towards the shore, like a painted model's water.
- * [distance from the coastline in metres, colour]; drawn widest first. They are decoration, not depth data.
- */
-const SHALLOWS: [number, string][] = [
-  [260, '#9dccd0'],
-  [150, '#a6d2d3'],
-  [80, '#b1d9d7'],
-  [36, '#bfe1da'],
-];
 /** Lakes and reservoirs: a lighter rim inside the shore. */
 const LAKE_RIM: [number, string][] = [
   [14, '#acd3d8'],
   [5, '#c2e0df'],
 ];
 
-/** Fill colour and opacity of each land-use class (over the shaded relief). */
+/** Fill colour and opacity of each land-use class (over the shaded relief). Sea and beaches: ./beachPaint.ts. */
 const FILL: Record<string, [string, number]> = {
   residential: ['#efe4d2', 0.75],
   commercial: ['#f0d8c6', 0.8],
@@ -68,12 +60,14 @@ const FILL: Record<string, [string, number]> = {
   park: ['#a3cf8a', 0.9],
   cemetery: ['#bcd0a5', 0.85],
   pitch: ['#98cf84', 0.95],
-  beach: ['#f2e0ae', 0.95],
   wetland: ['#b2d0c0', 0.85],
   water: ['#9cc9d3', 1],
   parking: ['#dedad4', 0.85],
   pier: ['#d3ccbf', 1],
 };
+
+/** Classes drawn over the beaches (they follow 'beach' in the land-use file's drawing order). */
+const OVER_BEACH = new Set(['wetland', 'water', 'parking', 'pier']);
 
 const TINTS: [number, RGB][] = [
   [0, [239, 232, 216]],
@@ -363,15 +357,34 @@ class DrawnMapProvider {
       ctx.restore();
     };
     const polys = lu.query(west, south, east, north);
+    const tile = { west, south, east, north };
+    let lattice: Float32Array | undefined;
+    const coast = () => (lattice ??= coastLattice(lu, tile));
+    // Beaches are painted together, including any just outside the tile whose sand reaches into it.
+    let beachesDone = false;
+    const beaches = () => {
+      if (beachesDone) return;
+      beachesDone = true;
+      const pad = 40 / 110_650;
+      const near = lu.query(west - pad, south - pad, east + pad, north + pad);
+      const sand = near.filter((p) => p.cls === 'beach' && (p.east - p.west) * (p.north - p.south) >= minArea);
+      if (sand.length) paintBeaches(ctx, tile, sand, near.filter((p) => p.cls === 'sea'), coast());
+    };
     // Shaded land shows through the fills a little, so hills keep their relief.
     for (const p of polys) {
-      if ((p.east - p.west) * (p.north - p.south) < minArea) continue;
+      if (OVER_BEACH.has(p.cls)) beaches();
+      if (p.cls === 'beach' || (p.east - p.west) * (p.north - p.south) < minArea) continue;
       if (p.cls === 'sea') {
         trace(p);
         ctx.globalAlpha = 1;
         ctx.fillStyle = `rgb(${SEA.join(',')})`;
         ctx.fill('evenodd');
-        if (metresPerPx < 80) bands(p, SHALLOWS);
+        if (metresPerPx < 60) {
+          ctx.save();
+          ctx.clip('evenodd');
+          paintSea(ctx, coast());
+          ctx.restore();
+        }
         if (metresPerPx < 20) {
           // Surf: a bright line along the shore.
           ctx.save();
@@ -399,6 +412,7 @@ class DrawnMapProvider {
         ctx.stroke();
       }
     }
+    beaches();
     ctx.globalAlpha = 1;
   }
 }

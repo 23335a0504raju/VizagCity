@@ -73,7 +73,7 @@ export function DataPanel() {
       <h4 className="mt-4 mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/55 uppercase">Overlays</h4>
       <Toggle label="Roads (OpenStreetMap)" on={roads} onClick={toggleRoads} />
       <Toggle label="Trees (stylised, in mapped woods and parks)" on={trees} onClick={toggleTrees} />
-      <Toggle label="Beach, park and sanctuary outlines" on={outlines} onClick={toggleOutlines} />
+      <Toggle label="Park and sanctuary outlines" on={outlines} onClick={toggleOutlines} />
       <Toggle label="Colour buildings by height source" on={buildingData} onClick={toggleBuildingData} />
 
       <h4 className="mt-4 mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/55 uppercase">Services</h4>

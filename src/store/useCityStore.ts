@@ -96,7 +96,7 @@ interface CityState {
   autoRotate: boolean;
   /** Tilt-shift "miniature" lens for close views (visual only). */
   lens: boolean;
-  /** Show the OpenStreetMap outlines (sanctuary boundary, beaches, parks). */
+  /** Show the OpenStreetMap outlines (sanctuary boundary, parks). */
   outlines: boolean;
   /** Colour buildings by where their height comes from (recorded, levels, estimated). */
   buildingData: boolean;
