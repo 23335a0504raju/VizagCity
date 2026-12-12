@@ -2,6 +2,43 @@
 
 Updated 2026-12-12, sixth session. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
 
+## Prompt for the next chat (paste this)
+
+```
+Continue the Vizag 3D project (c:\projects\VizagCity). Read NEXT_SESSION.md, then README.md and
+scripts/data/README.md, before changing anything. Follow the "Rules to keep" in NEXT_SESSION.md.
+
+Goal this session: make the beaches look good, using three.js.
+
+Where things stand:
+- The map is CesiumJS (src/geo/engine.ts). The ground is the "drawn map": imagery tiles painted in the
+  browser (src/geo/sources/drawnMap.ts) from OSM land use and coastline over Copernicus hill shading.
+  Beaches today are only a flat sand colour (LANDUSE_STYLE.beach, #f2e0ae) plus stepped "shallows"
+  bands and a bright surf line painted into those tiles. The sea is flattened to sea level from the OSM
+  coastline in src/geo/sources/terrain.ts, with a 25 m ramp at the shore. Palms and other trees are
+  instanced 3D Tiles (src/geo/treesLayer.ts, scripts/data/build_trees.py).
+- Beach polygons come from OSM (natural=beach) in public/data/landuse/vizag-landuse.json
+  (src/geo/sources/landuse.ts reads it). Beach landmarks: RK Beach, Rushikonda, Yarada
+  (src/data/landmarks.ts).
+- three.js is NOT in the project yet. Decide first how it joins Cesium, and test before building on it:
+  (a) a three.js canvas over Cesium's, with its camera synced each frame from Cesium's camera
+  (the known Cesium + three.js pattern; depth doesn't mix, so 3D objects won't hide behind
+  Cesium buildings or hills), or (b) using three.js only to build geometry and export glTF that
+  Cesium renders as models or 3D Tiles (depth, lighting and picking stay correct). Recommend one,
+  with the trade-offs, and ask me before committing to it.
+- Ideas to explore for the beaches: animated waves and foam along the surf line, wet-sand band,
+  sand texture or ripples, beach details (umbrellas, boats, fishing catamarans at the right
+  places only if mapped in OSM), water that shimmers. Keep positions real: "geographic accuracy
+  matters more than decoration".
+- Keep frame rate: measure before and after (puppeteer scripts; Chrome is cached under
+  ~/.cache/puppeteer/chrome/). Show me screenshots of visual changes. Commit after each piece;
+  push only when I say.
+
+Parked for later (don't do now): buildings don't blend with the ground: there is a hard edge
+where walls meet the ground (no contact shadow or ambient occlusion), and roofs/walls read a bit
+flat against the pale ground.
+```
+
 ## Direction (decided by the user)
 
 **Hybrid:** a miniature 3D-model look on accurate data. Real positions, heights, roads, routes and search stay; only the look is stylised. Geographic accuracy matters more than decoration.
@@ -37,6 +74,8 @@ Updated 2026-12-12, sixth session. Read this first, then `README.md` (architectu
 - `npm run build` passes (main chunk 314 kB; Cesium chunk 4.0 MB, 1.07 MB gzipped).
 
 ## Next, in order
+
+0. **Beaches with three.js (next, chosen by the user 2026-12-12):** see the prompt above. **Parked:** buildings don't blend with the ground (hard wall-to-ground edge, no contact shadow).
 
 1. **"About the builder" section (step 3): ask the user** for the name to show, a short bio, links (GitHub, LinkedIn, website) and whether to include a photo. Don't use their account email or invent anything. Place it at the end of the About section (`src/components/sections/AboutSection.tsx`) or as a footer block, in the existing style.
 2. **Vercel (step 4): checked 2026-12-11** at https://vizagcity.vercel.app (commit `4fbf4ce`): routing and place search work through `api/ors.js` (another origin gets 403); data tiles, `.b3dm` and `.cmpt` included, arrive Brotli-compressed; no failed requests or console errors; buses work. The build uses the user's ion token: **they still need to restrict it** to the Vercel URL in the ion dashboard (not verifiable from here). A second Vercel project, `vizag`, also builds on every push; ask whether it is wanted.
