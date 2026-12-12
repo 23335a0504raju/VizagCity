@@ -31,58 +31,118 @@ float vnoise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-// 1 inside lo…hi, with edges at least a pixel wide.
-float span(float v, float lo, float hi, float aa) {
-  return smoothstep(lo - aa, lo + aa, v) * (1.0 - smoothstep(hi - aa, hi + aa, v));
+float fbm(vec2 p) {
+  return vnoise(p) * 0.5 + vnoise(p * 2.03 + 7.1) * 0.3 + vnoise(p * 4.1 + 3.7) * 0.2;
+}
+// Puts a colour of opacity sa over the premultiplied colour c / opacity a.
+void over(inout vec3 c, inout float a, vec3 src, float sa) {
+  c = src * sa + c * (1.0 - sa);
+  a = sa + a * (1.0 - sa);
+}
+
+// Wave cycle: three waves, each in turn approaches (0 to 0.82 of its cycle), breaks, runs up the sand and drains.
+const float PERIOD = 21.0;
+const float ARRIVE = 0.82;
+const float OBLIQUE = 0.0016;
+
+// How far up the sand (m) the wave of cycle id reaches at x.
+float runup(float id, float i, float x) {
+  return 1.4 + 3.4 * vnoise(vec2(x * 0.025 + id * 5.3, i * 1.7 + 0.5));
 }
 
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   float x = fsInput.attributes.texCoord_0.x;
   float d = fsInput.attributes.texCoord_0.y;
-  float aa = max(fwidth(d), 0.15);
   float t = u_time;
-  // Lumpy lines, and holes in the foam.
-  float wobble = (vnoise(vec2(x * 0.045, t * 0.11)) - 0.5) * 5.0 + (vnoise(vec2(x * 0.19, t * 0.23)) - 0.5) * 1.6;
-  float lace = vnoise(vec2(x * 0.9, d * 1.3 - t * 0.35)) * 0.65 + vnoise(vec2(x * 2.6, d * 2.9 + t * 0.2)) * 0.35;
-  lace = mix(0.5, lace, clamp(2.0 - aa, 0.0, 1.0));
+  float pix = length(vec2(fwidth(x), fwidth(d)));
+  // 1 while a metre-scale detail is several pixels wide, 0 once it would shimmer.
+  float detail = 1.0 - smoothstep(0.3, 1.1, pix);
+  float lum = smoothstep(0.15, 0.7, dot(u_tint, vec3(0.3333)));
+
+  vec3 c = vec3(0.0);
+  float a = 0.0;
+
+  // Wet sand: darker where a wave has reached, drying slowly until the next one.
+  float wet = 0.55 * smoothstep(-2.2, -0.3, d);
+  for (int i = 0; i < 3; i++) {
+    float ph = t / PERIOD + float(i) / 3.0 + x * OBLIQUE - ARRIVE;
+    float id = floor(ph);
+    float since = ph - id;
+    float reach = runup(id, float(i), x) + (fbm(vec2(x * 0.35, id * 3.0)) - 0.5) * 1.6;
+    float dry = 1.0 - smoothstep(0.1, 0.55, since);
+    reach *= smoothstep(0.0, 0.07, since);
+    wet = max(wet, smoothstep(-reach - 0.4, -reach + 0.4, d) * dry);
+  }
+  wet *= 1.0 - smoothstep(0.2, 1.5, d);
+  over(c, a, vec3(0.36, 0.27, 0.16), 0.36 * wet);
 
   float foam = 0.0;
-  float shade = 0.0;
-  // Three breakers on their way in, a third of a period apart.
+  float film = 0.0;
+  float swell = 0.0;
+  float trough = 0.0;
   for (int i = 0; i < 3; i++) {
-    float phase = t / 9.0 + float(i) / 3.0;
-    float p = fract(phase);
-    // Each wave breaks more strongly on some stretches than on others.
-    float strength = smoothstep(0.2, 0.62, vnoise(vec2(x * 0.016 + floor(phase) * 7.3, float(i) * 3.1)));
-    float front = 30.0 * (1.0 - p) * (1.0 - 0.3 * p) + wobble;
-    float wash = d - front;
-    float life = smoothstep(0.0, 0.22, p) * (1.0 - smoothstep(0.9, 1.0, p));
-    // The crest, a trail of foam behind it, and darker water just ahead of it.
-    float crest = span(wash, 0.0, 0.5 + 1.3 * p, aa);
-    float trail = span(wash, 0.5 + 1.3 * p, 6.5, aa) * smoothstep(0.4, 0.75, lace) * (1.0 - clamp((wash - 0.5) / 6.0, 0.0, 1.0));
-    foam = max(foam, (crest * (0.7 + 0.3 * lace) + trail * 0.75 * p) * life * mix(0.25, 1.0, strength));
-    shade = max(shade, span(wash, -3.2, -0.2, 1.2) * life * strength);
+    float ph = t / PERIOD + float(i) / 3.0 + x * OBLIQUE;
+    float id = floor(ph);
+    float p = fract(ph);
+    // Bigger and smaller waves in turn, and each stretch of shore catches a different one.
+    float size = 0.45 + 0.55 * vnoise(vec2(x * 0.012 + id * 3.1, float(i) * 5.7));
+    float front;
+    float life;
+    if (p < ARRIVE) {
+      float u = p / ARRIVE;
+      front = 62.0 * pow(1.0 - u, 1.35);
+      life = smoothstep(0.0, 0.12, u);
+    } else {
+      float q = (p - ARRIVE) / (1.0 - ARRIVE);
+      front = -runup(id, float(i), x) * sin(3.14159 * pow(q, 0.6));
+      life = 1.0 - smoothstep(0.5, 1.0, q);
+    }
+    // 0 while a swell, 1 once it is breaking.
+    float brk = smoothstep(32.0, 15.0, front) * size;
+    float wob = (fbm(vec2(x * 0.3, t * 0.2 + id)) - 0.5) * 2.2 + (vnoise(vec2(x * 0.06, id * 2.0)) - 0.5) * 4.0;
+    float wash = d - front - wob;
+    float width = mix(1.5, 9.0, brk);
+    float w = wash / width;
+
+    // Foam travels with the wave: its pattern is anchored to (x, wash).
+    vec2 np = vec2(x * 0.75, wash * 0.9 + id * 11.0);
+    float n = fbm(np + vec2(0.0, t * 0.05));
+    float thr = mix(0.2, 0.72, clamp(w, 0.0, 1.0));
+    float lacy = smoothstep(thr, thr + 0.14, n);
+    lacy = mix(0.55 * (1.0 - w), lacy, detail);
+    float inside = smoothstep(0.0, 0.3, wash) * (1.0 - smoothstep(0.75, 1.0, w));
+    float edge = (1.0 - smoothstep(0.0, 1.1 + 0.8 * brk, wash)) * smoothstep(-0.25, 0.1, wash);
+    float f = inside * (edge * 0.95 + lacy * pow(max(1.0 - w, 0.0), 0.7) * 0.9);
+    foam = max(foam, f * brk * life);
+
+    // Before it breaks the wave shows only as a soft ridge with a hollow in front of it.
+    float calm = (1.0 - brk) * life * size;
+    swell = max(swell, exp(-pow((wash - 1.5) / 3.2, 2.0)) * calm);
+    trough = max(trough, exp(-pow((wash + 4.5) / 3.8, 2.0)) * calm);
+
+    // Water sheeting up the sand.
+    float sheet = smoothstep(-0.2, 0.3, d - front) * (1.0 - smoothstep(0.6, 1.8, d)) * smoothstep(0.6, -0.4, front);
+    film = max(film, sheet * life);
   }
+  over(c, a, vec3(0.75, 0.88, 0.84), 0.45 * film);
+  over(c, a, vec3(0.2, 0.52, 0.55), 0.16 * trough * smoothstep(0.0, 4.0, d));
+  over(c, a, vec3(0.93, 0.99, 0.98), 0.3 * swell * smoothstep(0.0, 3.0, d));
 
-  // The swash: a sheet of water that runs up the wet sand and slides back.
-  float swash = 0.5 - 0.5 * cos(t * 2.094 + vnoise(vec2(x * 0.022, 0.0)) * 5.0);
-  float edge = 0.8 - 4.2 * swash + wobble * 0.45;
-  float sheet = span(d, edge, 2.5, aa) * (1.0 - smoothstep(-0.5, 2.5, d));
-  float rim = span(d, edge, edge + 0.7, aa) * (0.65 + 0.35 * lace);
-  foam = max(foam, rim);
+  // Light playing on the shallows, and glints on the open water.
+  float shallow = smoothstep(0.5, 2.0, d) * (1.0 - smoothstep(6.0, 34.0, d));
+  vec2 cp = vec2(x, d) * 0.9;
+  float ridge = 1.0 - abs(vnoise(cp + vec2(t * 0.12, t * 0.07)) * 2.0 - 1.0);
+  float ridge2 = 1.0 - abs(vnoise(cp * 1.7 + vec2(-t * 0.09, t * 0.11) + 4.0) * 2.0 - 1.0);
+  float caustic = smoothstep(0.86, 1.0, ridge * 0.5 + ridge2 * 0.5 + 0.04) * shallow * detail;
+  over(c, a, vec3(1.0), 0.2 * caustic * lum);
+  float sparkle = smoothstep(0.97, 1.07, vnoise(vec2(x, d) * 1.4 + vec2(t * 0.45, -t * 0.3)) * 0.7 + vnoise(vec2(x, d) * 3.1 - vec2(t * 0.3, t * 0.6)) * 0.3 + 0.12);
+  over(c, a, vec3(1.0), 0.4 * sparkle * smoothstep(2.0, 8.0, d) * (1.0 - 0.5 * smoothstep(30.0, 60.0, d)) * detail * lum);
 
-  vec3 colour = vec3(0.985, 0.995, 0.98);
-  float alpha = foam * 0.95;
-  // Water under the foam: the thin film on the sand, and the shadow ahead of each crest (only off the sand).
-  float film = sheet * 0.34;
-  float dark = shade * 0.3 * smoothstep(0.0, 3.0, d);
-  float under = max(film, dark);
-  vec3 underColour = film > dark ? vec3(0.66, 0.84, 0.82) : vec3(0.30, 0.60, 0.62);
-  float total = alpha + under * (1.0 - alpha);
-  colour = (colour * alpha + underColour * under * (1.0 - alpha)) / max(total, 0.001);
+  over(c, a, mix(vec3(0.9, 0.97, 0.96), vec3(1.0), foam), clamp(foam, 0.0, 1.0));
 
+  vec3 colour = c / max(a, 0.001);
   material.diffuse = czm_srgbToLinear(colour) * u_tint;
-  material.alpha = total * fsInput.attributes.texCoord_1.x * (1.0 - smoothstep(30.0, 36.0, d));
+  material.alpha = a * fsInput.attributes.texCoord_1.x * (1.0 - smoothstep(52.0, 68.0, d));
 }
 `;
 

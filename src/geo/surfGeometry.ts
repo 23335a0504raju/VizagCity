@@ -16,7 +16,7 @@ const NEAR_BEACH = 60;
 const STEP = 6;
 const CHUNK = 80;
 /** Rows across the strip, in metres out from the coastline (negative: up the sand). */
-const ROWS = [-6, -3, 0, 3, 7, 12, 18, 25, 30, 36];
+const ROWS = [-9, -6, -3, 0, 3, 7, 12, 18, 25, 33, 42, 52, 62, 70];
 /** Height above the ground or water (m). */
 const LIFT = 0.4;
 /** The strip fades out over this distance (m) at each end of a stretch. */
@@ -156,7 +156,7 @@ export async function buildSurfStrips(lu: LanduseIndex, dem: LocalDem, beaches: 
           const ground = Math.max((dem.ellipsoidal(x / MX, y / MY) ?? seaLevel) - seaLevel, 0);
           const h = off <= 0 ? ground : Math.min(ground, SHORE_RAMP_HEIGHT) * Math.max(0, 1 - off / SHORE_RAMP);
           position.push((x - mid.x) * kx, y - mid.y, h + LIFT);
-          uv.push(s.along, off);
+          uv.push(s.along - run[0].along, off);
           fade.push(onPier(x, y) ? 0 : f, 0);
         }
         if (i > start) {

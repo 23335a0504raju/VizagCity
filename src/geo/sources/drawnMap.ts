@@ -31,7 +31,7 @@ const ROAD_STYLE: { colour: string; metres: number; minPx: number; maxMpp: numbe
   { colour: 'rgba(232,178,79,0.92)', metres: 14, minPx: 1.6, maxMpp: Infinity },
   { colour: 'rgba(255,250,240,0.95)', metres: 10, minPx: 1.3, maxMpp: Infinity },
   { colour: 'rgba(255,255,255,0.85)', metres: 6, minPx: 0.9, maxMpp: 7 },
-  { colour: 'rgba(255,255,255,0.65)', metres: 4, minPx: 0.8, maxMpp: 3.5 },
+  { colour: 'rgba(255,255,255,0.4)', metres: 4, minPx: 0.8, maxMpp: 3.5 },
   { colour: 'rgba(122,154,106,0.75)', metres: 2, minPx: 0.8, maxMpp: 3 },
 ];
 /** A soft darker edge under major and secondary roads at close range, so they read against pale ground. */
@@ -39,7 +39,7 @@ const ROAD_CASING = 'rgba(120,96,60,0.22)';
 
 type RGB = [number, number, number];
 const SEA: RGB = [150, 199, 204];
-const SEA_EDGE = 'rgba(255,255,255,0.65)';
+const SEA_EDGE = 'rgba(255,255,255,0.4)';
 /** Lakes and reservoirs: a lighter rim inside the shore. */
 const LAKE_RIM: [number, string][] = [
   [14, '#acd3d8'],
