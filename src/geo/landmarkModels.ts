@@ -26,6 +26,7 @@ import {
  * figures) are stylised. The building footprints these models stand in for are hidden in the tiles.
  */
 const URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-landmark-objects.json`;
+const STATUES_URL = `${import.meta.env.BASE_URL}data/beach/vizag-beach-statues.json`;
 
 export const MODELS_CREDIT = new Credit('Landmark models: stylised, built in code; positions, outlines and headings from OpenStreetMap (ODbL)');
 
@@ -226,6 +227,23 @@ function statue(o: ObjectDoc): Part[] {
   ];
 }
 
+/**
+ * A statue mapped beside a beach (OSM gives the position only): a generic standing figure on a plinth. Its
+ * size, pose and material are not known, and neither is which way it faces (the data points it at the sea).
+ */
+function beachStatue(): Part[] {
+  const stone = '#b9b1a1';
+  const figure = '#d9d2c0';
+  const plinth = 2.2;
+  return [
+    { shape: { box: [2.6, 2.6, plinth] }, at: [0, 0, plinth / 2], color: stone },
+    { shape: { box: [3.0, 3.0, 0.3] }, at: [0, 0, 0.15], color: stone },
+    { shape: { cyl: { length: 1.7, top: 0.38, bottom: 0.45, slices: 10 } }, at: [0, 0, plinth + 0.85], color: figure },
+    { shape: { ell: [0.62, 0.38, 1.0] }, at: [0, 0, plinth + 2.5], color: figure },
+    { shape: { ell: [0.34, 0.32, 0.4] }, at: [0, 0.03, plinth + 3.7], color: figure },
+  ];
+}
+
 function tank(d: number, h: number): Part[] {
   const r = d / 2;
   return [
@@ -290,6 +308,15 @@ export class LandmarkModels {
         o.kind === 'memorial' && o.outline ? { outline: o.outline, height: 0.5, color: '#e4dccb' }
         : undefined; // (the temple compound is on a hillside: a flat slab there reads as a block)
       this.anchors.push({ lon: o.lon, lat: o.lat, heading: o.kind === 'memorial' || o.kind === 'temple' || o.kind === 'lighthouse' ? 0 : o.heading, parts, landmark: LANDMARK_OF[o.kind], slab });
+    }
+    try {
+      const res = await fetch(STATUES_URL);
+      if (res.ok) {
+        const { statues } = (await res.json()) as { statues: { osm: string; lon: number; lat: number; heading: number }[] };
+        for (const s of statues) this.anchors.push({ lon: s.lon, lat: s.lat, heading: s.heading, parts: beachStatue(), landmark: `statue:${s.osm}` });
+      }
+    } catch (e) {
+      console.warn('[vizag] beach statues unavailable', e);
     }
     for (const t of doc.tanks) this.anchors.push({ lon: t.lon, lat: t.lat, heading: 0, parts: tank(t.diameter, t.height), landmark: LANDMARK_OF.tank });
     for (const c of doc.cranes) this.anchors.push({ lon: c.lon, lat: c.lat, heading: c.heading, parts: crane(), landmark: LANDMARK_OF.crane });

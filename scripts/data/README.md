@@ -33,6 +33,8 @@ Keep downloads in a work folder outside the repo (shown as `$W` below). Run ever
 | 17 | `fetch_osm.py bus $W/osm/bus.json $W/osm/cache` | Overpass | mapped bus route relations (cross-check and route numbers) |
 | 18 | `build_buses.py $W/apsrtc/apsrtc-gtfs.zip <feed commit> $W/osm/bus.json public/data/buses/vizag-buses.json` | the reclaim.city feed (download by hand), 17 | scheduled city buses inside the study area |
 
+| 19 | `fetch_osm.py statues $W/osm/statues.json $W/osm/cache`, then `build_beach_statues.py $W/osm/statues.json public/data/landuse/vizag-landuse.json public/data/beach/vizag-beach-statues.json` | Overpass, 11 | statues within 150 m of a beach (8 on 2026-12-12), faced at the nearest sea |
+
 Step 8 takes the uses as an optional third argument: `build_tiles.py $W/buildings.npz public/data/buildings $W/building-uses.npy`. Each building then gets a `use` property, which the model view colours by. A fourth argument, `$W/replaced-buildings.npy` from step 16, adds a `replaced` property (only in the tiles that contain one) so the app hides footprints a landmark model stands on. Step 14 takes `public/data/landmarks/vizag-landmark-objects.json` as an optional eighth argument and keeps trees clear of the models.
 
 **Land use and sea (`build_landuse.py`).** The coastline extract's bounding box is split along the OSM coastline. OSM draws coastline ways with land on the left, so each piece is classified by testing points just to either side. Land use is mapped to 17 drawing classes and clipped to the study area. The 2026-12-10 build has 1,858 polygons, 213 kB (80 kB gzipped).

@@ -78,7 +78,8 @@ flat against the pale ground.
 0. **Beaches (in progress, 2026-12-12).** The user chose: three.js builds geometry, Cesium draws it (no overlay canvas: it can't be hidden by buildings).
    - Done: wet sand, grain, tide line and a smooth sea colour in the map tiles (`sources/beachPaint.ts`); beach outlines no longer drawn.
    - Done: animated surf at coastal beaches (`surfLayer.ts`, `surfGeometry.ts` with three.js, `surfShader.ts`), 30 fps redraw only while in view. Cesium crashes on a one-line `/** */` comment inside GLSL; use `//`.
-   - Next: water shimmer; then beach objects only where OSM maps them (not yet checked what it has).
+   - Done: surf redone as breaking lacy foam, wash and wet sand (user said the first version didn't look real). Beach objects: OSM maps no boats, umbrellas or lifeguard posts, so only the 8 statues at RK Beach were added (`build_beach_statues.py`, `landmarkModels.ts`).
+   - Next (optional): water shimmer.
    - **Parked:** buildings don't blend with the ground (hard wall-to-ground edge, no contact shadow).
 
 1. **"About the builder" section (step 3): ask the user** for the name to show, a short bio, links (GitHub, LinkedIn, website) and whether to include a photo. Don't use their account email or invent anything. Place it at the end of the About section (`src/components/sections/AboutSection.tsx`) or as a footer block, in the existing style.
