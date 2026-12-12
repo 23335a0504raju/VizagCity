@@ -28,6 +28,7 @@ import { OverlayLayer } from './overlays';
 import { PlaceMarker } from './placeMarker';
 import { RoadsLayer } from './roadsLayer';
 import { RouteLayer } from './routeLayer';
+import { GroyneLayer } from './groyneLayer';
 import { SurfLayer } from './surfLayer';
 import { TreesLayer } from './treesLayer';
 import { buildingStyle, createBuildings, OPEN_BUILDINGS_CREDIT } from './sources/buildings';
@@ -61,6 +62,7 @@ export class GeoEngine {
   private readonly trees: TreesLayer;
   private readonly buses: BusLayer;
   private readonly surf: SurfLayer;
+  private readonly groynes: GroyneLayer;
   private readonly models: LandmarkModels;
   private modelsLoaded = false;
   private readonly routeLayer: RouteLayer;
@@ -129,6 +131,7 @@ export class GeoEngine {
     this.buses = new BusLayer(this.widget, (lon, lat) => this.heightAt(lon, lat));
     this.placeMarker = new PlaceMarker(this.widget);
     // 30 frames a second while surf is in view (20 on low-power devices).
+    this.groynes = new GroyneLayer(this.widget, () => this.dem);
     this.surf = new SurfLayer(this.widget, this.lowPower ? 50 : 33, () => this.dem, useCityStore.getState().timeOfDay);
     this.landmarks = new LandmarkLayer(this.widget, {
       hover: (id) => useCityStore.getState().setHoveredLandmark(id),
@@ -287,7 +290,9 @@ export class GeoEngine {
   }
 
   private syncSurf() {
-    void this.surf.setEnabled(this.active.imagery === 'open-relief' && this.active.terrain === 'copernicus');
+    const onDrawnMap = this.active.imagery === 'open-relief' && this.active.terrain === 'copernicus';
+    void this.surf.setEnabled(onDrawnMap);
+    this.groynes.setEnabled(onDrawnMap);
   }
 
   /**
@@ -554,6 +559,7 @@ export class GeoEngine {
     this.routeLayer.destroy();
     this.buses.destroy();
     this.surf.destroy();
+    this.groynes.destroy();
     this.placeMarker.destroy();
     this.camera.destroy();
     this.lighting.destroy();

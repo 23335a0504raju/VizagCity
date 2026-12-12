@@ -374,6 +374,8 @@ class DrawnMapProvider {
     for (const p of polys) {
       if (OVER_BEACH.has(p.cls)) beaches();
       if (p.cls === 'beach' || (p.east - p.west) * (p.north - p.south) < minArea) continue;
+      // Groynes are modelled in 3D (groyneLayer.ts); the sea shows around them.
+      if (p.cls === 'groyne') continue;
       if (p.cls === 'bunker') {
         paintBunker(ctx, tile, p);
         continue;

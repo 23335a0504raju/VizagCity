@@ -126,7 +126,7 @@ export async function buildSurfStrips(lu: LanduseIndex, dem: LocalDem, beaches: 
   const material = new MeshBasicMaterial();
   const strips: SurfStrip[] = [];
   // No foam on top of piers, breakwaters and groynes.
-  const piers = lu.polys.filter((p) => p.cls === 'pier');
+  const piers = lu.polys.filter((p) => p.cls === 'pier' || p.cls === 'groyne');
   const onPier = (x: number, y: number) =>
     piers.some((p) => x >= p.west * MX && x <= p.east * MX && y >= p.south * MY && y <= p.north * MY && distanceTo(p, x, y) === 0);
   for (const run of beachCoast(lu, beaches)) {

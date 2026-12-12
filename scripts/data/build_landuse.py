@@ -30,7 +30,7 @@ SIMPLIFY = 0.000008  # ~0.9 m
 # Drawing order: earlier classes are painted first (underneath).
 CLASSES = [
     'sea', 'residential', 'commercial', 'industrial', 'institutional', 'farmland', 'aerodrome', 'forest', 'scrub',
-    'grass', 'park', 'cemetery', 'pitch', 'beach', 'bunker', 'wetland', 'water', 'parking', 'pier',
+    'grass', 'park', 'cemetery', 'pitch', 'beach', 'bunker', 'wetland', 'water', 'parking', 'pier', 'groyne',
 ]
 
 
@@ -142,14 +142,16 @@ def sea_polygons(coast_path):
     return sea
 
 
-def main(landuse_path, coast_path, out_path):
+def main(landuse_path, coast_path, out_path, groynes_path=None):
     doc = json.load(open(landuse_path, encoding='utf-8'))
+    # Outlines the app models in 3D (build_breakwaters.py): kept as their own class so the map does not paint them flat.
+    modelled = {g['id'] for g in json.load(open(groynes_path, encoding='utf-8'))['groynes']} if groynes_path else set()
     by_class = {c: [] for c in CLASSES}
     for p in sea_polygons(coast_path):
         by_class['sea'] += polygons_of(p.intersection(STUDY.buffer(0.02)))
     skipped = 0
     for el in doc['elements']:
-        cls = classify(el.get('tags', {}))
+        cls = 'groyne' if el['type'] == 'way' and el['id'] in modelled else classify(el.get('tags', {}))
         if not cls:
             continue
         try:
@@ -185,4 +187,4 @@ def main(landuse_path, coast_path, out_path):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])
