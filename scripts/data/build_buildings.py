@@ -13,10 +13,14 @@ Height, in order of preference
                  4 m height pixels inside the footprint
   3 default      no data: 3 m (one storey)
 
-Ground: the 25th percentile of the Copernicus terrain under a 15 m ring around the
-footprint (the DEM is a surface model, so the footprint itself reads high).
+Ground (`ground`): the median of the Copernicus terrain sampled inside the footprint, which is the
+terrain the app draws under the building, so a roof is never buried by a slope. (Until 2026-12-12 it was
+the 25th percentile of a 15 m ring, which on a hillside put the base at the downhill end and buried
+about 8.6 % of the roofs.) Floor (`ground_lo`): the lowest terrain inside the footprint or on its edge;
+build_tiles.py drops the walls down to it so no gap shows on the downhill side.
 
 Usage:
+  python build_buildings.py --reground <buildings.npz> <terrain_dir>     (recompute ground and floor only)
   python build_buildings.py <osm_buildings.json> <ms_quadkey.csv.gz> <google_heights.npz> \
                             <terrain_dir> <out_buildings.npz> <out_report.json>
 """
@@ -133,6 +137,53 @@ class Terrain:
                 + d[y0 + 1, x0] * (1 - tx) * ty + d[y0 + 1, x0 + 1] * tx * ty)
 
 
+MXD = 111_320 * np.cos(np.radians(17.73))
+MYD = 110_650
+
+
+def ground_levels(geoms, terrain):
+    """(ground, floor) per footprint (lon/lat polygons): median and minimum terrain height inside it."""
+    ground = np.zeros(len(geoms))
+    floor = np.zeros(len(geoms))
+    for i, g in enumerate(geoms):
+        minx, miny, maxx, maxy = g.bounds
+        area = g.area * MXD * MYD
+        step = max(3.0, (area / 50) ** 0.5)
+        gx = np.arange(minx + step / MXD / 2, maxx, step / MXD)
+        gy = np.arange(miny + step / MYD / 2, maxy, step / MYD)
+        px, py = (a.ravel() for a in np.meshgrid(gx, gy)) if len(gx) and len(gy) else (np.array([]), np.array([]))
+        inside = shapely.contains_xy(g, px, py) if len(px) else np.array([], dtype=bool)
+        # Footprints too small for the grid are sampled at an interior point.
+        rp = g.representative_point()
+        px = np.concatenate([px[inside], [rp.x]])
+        py = np.concatenate([py[inside], [rp.y]])
+        inner = terrain.sample(px, py)
+        edge = np.array(g.exterior.coords)
+        edge_h = terrain.sample(edge[:, 0], edge[:, 1])
+        ground[i] = float(np.median(inner))
+        floor[i] = float(min(inner.min(), edge_h.min()))
+    return ground, floor
+
+
+def reground(npz_path, terrain_dir):
+    """Recomputes ground and ground_lo in an existing buildings.npz, from its own footprints."""
+    d = dict(np.load(npz_path))
+    rc, rl, co = d['ring_counts'], d['ring_lengths'], d['coords']
+    rs = np.concatenate([[0], np.cumsum(rc)])
+    ps = np.concatenate([[0], np.cumsum(rl)])
+    geoms = []
+    for i in range(len(rc)):
+        rings = [co[ps[r]:ps[r + 1]] for r in range(rs[i], rs[i + 1])]
+        geoms.append(Polygon(rings[0], rings[1:]))
+    old = d['ground'].copy()
+    g, lo = ground_levels(geoms, Terrain(terrain_dir))
+    d['ground'], d['ground_lo'] = g.astype(np.float32), lo.astype(np.float32)
+    np.savez_compressed(npz_path, **d)
+    delta = g - old
+    print('buildings', len(g), 'ground moved: median %.2f m, 90th pct %.2f m, max %.1f m' % (np.median(delta), np.percentile(delta, 90), delta.max()))
+    print('floor below ground: median %.2f m, 90th pct %.2f m, max %.1f m' % (np.median(g - lo), np.percentile(g - lo, 90), (g - lo).max()))
+
+
 def main(osm_path, ms_path, google_path, terrain_dir, out_path, report_path):
     osm, osm_base = osm_polygons(osm_path)
     ms = ms_polygons(ms_path)
@@ -214,12 +265,7 @@ def main(osm_path, ms_path, google_path, terrain_dir, out_path, report_path):
 
     # --- Ground height from the open terrain.
     terrain = Terrain(terrain_dir)
-    ground = np.zeros(len(blds))
-    for i, b in enumerate(blds):
-        ring = b['geom'].buffer(0.00014).exterior  # ~15 m
-        pts = np.array(ring.coords)
-        samples = terrain.sample(pts[:, 0], pts[:, 1])
-        ground[i] = float(np.percentile(samples, 25))
+    ground, ground_lo = ground_levels([b['geom'] for b in blds], terrain)
 
     # --- Save for the tile builder.
     rings, offsets = [], [0]
@@ -235,7 +281,7 @@ def main(osm_path, ms_path, google_path, terrain_dir, out_path, report_path):
         ring_lengths=np.array([len(c) for r in rings for c in r], dtype=np.int32),
         coords=np.concatenate([c for r in rings for c in r]).astype(np.float64),
         height=height.astype(np.float32), src=src, foot=np.array([b['foot'] for b in blds], dtype=np.uint8),
-        ground=ground.astype(np.float32), area=area.astype(np.float32),
+        ground=ground.astype(np.float32), ground_lo=ground_lo.astype(np.float32), area=area.astype(np.float32),
         ids=np.array([b['id'] for b in blds]), names=np.array([b['name'] for b in blds]),
         google=g_h.astype(np.float32),
     )
@@ -262,4 +308,7 @@ def main(osm_path, ms_path, google_path, terrain_dir, out_path, report_path):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:7])
+    if sys.argv[1] == '--reground':
+        reground(*sys.argv[2:4])
+    else:
+        main(*sys.argv[1:7])

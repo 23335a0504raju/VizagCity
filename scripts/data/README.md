@@ -73,7 +73,7 @@ Attribution: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-201
    2. OSM `building:levels` × 3.2 m (1–80 levels);
    3. Google 2.5D: the median of the 4 m height pixels whose centres fall inside the footprint (or the pixel under the footprint for very small buildings), used when it is at least 2.5 m, rounded to 0.5 m;
    4. default 3 m (one storey).
-4. Ground height: the 25th percentile of the DEM on a 15 m ring around the footprint. Walls are extended 4 m below that estimate (`BURY` in `build_tiles.py`) so a building never floats over terrain that differs slightly.
+4. Ground height: the median of the DEM sampled inside the footprint (a grid about every 3 m or finer, at least 50 points for big buildings), and the floor `ground_lo`, the lowest DEM value inside the footprint or on its edge. Walls go down to 4 m below the ground estimate (`BURY` in `build_tiles.py`), or to 1 m below the floor on a slope, so a building never floats. Until 2026-12-12 the ground was the 25th percentile of a 15 m ring, which on hillsides put the base at the downhill end and buried the roofs of about 8.6 % of buildings (13,360 with more than 10 % of the roof under the terrain; 265 after the change). `build_buildings.py --reground $W/buildings.npz public/data/terrain` recomputes both in an existing `buildings.npz` in about a minute, without the merge; then re-run `build_tiles.py`.
 
 The report (`buildings-report.json`) records counts, height sources, and Google-vs-OSM height agreement. The README at the repository root summarises it.
 

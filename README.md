@@ -246,7 +246,7 @@ Compared with Cesium World Terrain at 440 points across the city: median differe
 | Simhachalam | +5.1 m |
 | Kambalakonda | +3.1 m |
 
-The open buildings sit correctly on either terrain. Walls extend 4 m below the estimated ground to absorb the difference.
+The open buildings sit correctly on either terrain. Walls extend 4 m below the estimated ground to absorb the difference, or down to the lowest terrain under the footprint on a slope.
 
 ### Roads: OpenStreetMap
 
@@ -366,7 +366,7 @@ Every landmark stores `[lon, lat]`, the OSM element it came from, and an access 
 - **Microsoft footprints are machine-detected.**
   - Some are merged blocks of terraced houses, and a few are false positives.
   - Where OSM and Microsoft disagree, OSM wins.
-- **Copernicus GLO-30 is a surface model** (it includes trees and some buildings), sampled at 30 m, so small features and cliffs are smoothed. Building bases are estimated from the terrain around each footprint.
+- **Copernicus GLO-30 is a surface model** (it includes trees and some buildings), sampled at 30 m, so small features and cliffs are smoothed. A building's base is the median of the terrain under its footprint (the terrain the app draws), and its roof is flat at base + height. On a steep slope a flat roof still cannot follow the ground: the uphill side is partly buried and the downhill walls are taller (a long block on a 21 m drop is the extreme).
 - **The model map is drawn, not photographed.** Since 2026-12-10 the default base is a drawn "model map": the OSM coastline and land use over Copernicus hill shading, drawn in the browser so it is sharp at every zoom. Its detail is only as good as OSM's land-use mapping in Vizag, which is patchy outside the centre. Buildings are coloured by use: from their own OSM tags (5 %) or the land use around them (41 %); the rest (54 %) are a neutral cream. Bing aerial imagery is still in the Map data panel.
 - **Most trees are decoration on real land use.** Apart from the 918 trees mapped in OSM, tree positions are a scatter inside mapped woods, scrub, parks and the Kambalakonda sanctuary. Densities are chosen for the look, not measured.
 - **The data is a snapshot:** OSM from 2026-12-10, Google heights from June 2023, the Microsoft release in the index at download time. Re-run the pipeline to refresh it.

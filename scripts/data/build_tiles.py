@@ -38,6 +38,7 @@ USE_NAMES = ['generic', 'residential', 'commercial', 'industrial', 'civic', 'rel
 L1_DEG = 0.05
 L2_DEG = 0.01
 BURY = 4.0  # walls start below the ground estimate, so buildings never float where terrains differ by a few metres
+FLOOR_MARGIN = 1.0  # ...or, on a slope, this far below the lowest terrain under the footprint (`ground_lo`), if that is deeper
 STOREY = 3.2  # nominal storey height (m); a building's height is split into a whole number of storeys
 BAY = 3.4  # nominal window bay width (m); each wall is split into a whole number of bays
 MIN_BAY_WALL = 2.2  # walls shorter than this get no windows
@@ -71,11 +72,12 @@ def signed_area(r):
     return 0.5 * np.sum(x[:-1] * y[1:] - x[1:] * y[:-1])
 
 
-def building_mesh(rings, ground, height):
+def building_mesh(rings, ground, height, bottom=None):
     """Return (positions ECEF Nx3, normals Nx3, facade Nx2 uint16, triangle indices) for one building."""
     lon0, lat0 = rings[0][:, 0].mean(), rings[0][:, 1].mean()
     k = math.cos(math.radians(lat0))
-    top, bottom = ground + height, ground - BURY
+    top = ground + height
+    bottom = ground - BURY if bottom is None else bottom
     parapet = height >= PARAPET_MIN_HEIGHT
     roof_h = top - PARAPET if parapet else top
     storeys = max(1, round(height / STOREY))
@@ -211,11 +213,11 @@ def make_b3dm(glb, center, batch):
 
 
 def write_tile(path, sel, data):
-    rings_of, ground, height, src, foot, ids, names, uses, replaced = data
+    rings_of, ground, height, src, foot, ids, names, uses, replaced, bottoms = data
     pos, nor, fac, bid, idx = [], [], [], [], []
     nv = 0
     for k, i in enumerate(sel):
-        p, n, f, t = building_mesh(rings_of(i), float(ground[i]), float(height[i]))
+        p, n, f, t = building_mesh(rings_of(i), float(ground[i]), float(height[i]), float(bottoms[i]))
         pos.append(p); nor.append(n); fac.append(f); bid.append(np.full(len(p), k)); idx.append(t + nv)
         nv += len(p)
     pos = np.concatenate(pos)
@@ -256,7 +258,11 @@ def main(npz_path, out_dir, uses_path=None, replaced_path=None):
     area, ids, names = d['area'], d['ids'], d['names']
     uses = np.load(uses_path) if uses_path else None
     replaced = np.load(replaced_path) if replaced_path else None
-    data = (rings_of, ground, height, src, foot, ids, names, uses, replaced)
+    # Walls reach 4 m below the ground estimate, or down to the lowest terrain under the footprint on a slope.
+    bottoms = ground - BURY
+    if 'ground_lo' in d.files:
+        bottoms = np.minimum(bottoms, d['ground_lo'] - FLOOR_MARGIN)
+    data = (rings_of, ground, height, src, foot, ids, names, uses, replaced, bottoms)
     n = len(height)
     cx = np.array([coords[pt_start[ring_start[i]]:pt_start[ring_start[i] + 1]][:-1, 0].mean() for i in range(n)])
     cy = np.array([coords[pt_start[ring_start[i]]:pt_start[ring_start[i] + 1]][:-1, 1].mean() for i in range(n)])
@@ -289,13 +295,13 @@ def main(npz_path, out_dir, uses_path=None, replaced_path=None):
                 sub.append({
                     'boundingVolume': {'region': region(
                         [lo[sel].min(), hi[sel].max()], [so[sel].min(), no[sel].max()],
-                        float((ground[sel] - BURY).min()), float((ground[sel] + height[sel]).max()))},
+                        float(bottoms[sel].min()), float((ground[sel] + height[sel]).max()))},
                     'geometricError': 0, 'content': {'uri': name},
                 })
         coarse = in1[big[in1]]
         node = {
             'boundingVolume': {'region': region([lo[in1].min(), hi[in1].max()], [so[in1].min(), no[in1].max()],
-                                                float((ground[in1] - BURY).min()), float((ground[in1] + height[in1]).max()))},
+                                                float(bottoms[in1].min()), float((ground[in1] + height[in1]).max()))},
             'geometricError': 60, 'refine': 'REPLACE', 'children': sub,
         }
         if len(coarse):
@@ -307,11 +313,11 @@ def main(npz_path, out_dir, uses_path=None, replaced_path=None):
         print('L1', gx, gy, 'buildings', len(in1), 'coarse', len(coarse), 'L2 tiles', len(sub), flush=True)
 
     tileset = {
-        'asset': {'version': '1.0', 'tilesetVersion': 'vizag-open-buildings-3'},
+        'asset': {'version': '1.0', 'tilesetVersion': 'vizag-open-buildings-4'},
         'properties': {'height': {'minimum': float(height.min()), 'maximum': float(height.max())}},
         'geometricError': 600,
         'root': {
-            'boundingVolume': {'region': region([lo.min(), hi.max()], [so.min(), no.max()], float((ground - BURY).min()), float((ground + height).max()))},
+            'boundingVolume': {'region': region([lo.min(), hi.max()], [so.min(), no.max()], float(bottoms.min()), float((ground + height).max()))},
             'geometricError': 600, 'refine': 'REPLACE', 'children': children,
         },
     }
