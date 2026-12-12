@@ -75,7 +75,11 @@ flat against the pale ground.
 
 ## Next, in order
 
-0. **Beaches with three.js (next, chosen by the user 2026-12-12):** see the prompt above. **Parked:** buildings don't blend with the ground (hard wall-to-ground edge, no contact shadow).
+0. **Beaches (in progress, 2026-12-12).** The user chose: three.js builds geometry, Cesium draws it (no overlay canvas: it can't be hidden by buildings).
+   - Done: wet sand, grain, tide line and a smooth sea colour in the map tiles (`sources/beachPaint.ts`); beach outlines no longer drawn.
+   - Done: animated surf at coastal beaches (`surfLayer.ts`, `surfGeometry.ts` with three.js, `surfShader.ts`), 30 fps redraw only while in view. Cesium crashes on a one-line `/** */` comment inside GLSL; use `//`.
+   - Next: water shimmer; then beach objects only where OSM maps them (not yet checked what it has).
+   - **Parked:** buildings don't blend with the ground (hard wall-to-ground edge, no contact shadow).
 
 1. **"About the builder" section (step 3): ask the user** for the name to show, a short bio, links (GitHub, LinkedIn, website) and whether to include a photo. Don't use their account email or invent anything. Place it at the end of the About section (`src/components/sections/AboutSection.tsx`) or as a footer block, in the existing style.
 2. **Vercel (step 4): checked 2026-12-11** at https://vizagcity.vercel.app (commit `4fbf4ce`): routing and place search work through `api/ors.js` (another origin gets 403); data tiles, `.b3dm` and `.cmpt` included, arrive Brotli-compressed; no failed requests or console errors; buses work. The build uses the user's ion token: **they still need to restrict it** to the Vercel URL in the ion dashboard (not verifiable from here). A second Vercel project, `vizag`, also builds on every push; ask whether it is wanted.
