@@ -84,7 +84,7 @@ For a quick look without an account, `VITE_CESIUM_ALLOW_EVAL_TOKEN=true` uses Ce
 
 | Folder | Raw | Gzipped |
 |---|---|---|
-| `dist/data/buildings` | ≈20 MB | ≈10.5 MB |
+| `dist/data/buildings` | ≈25 MB | ≈15.4 MB |
 | `dist/data/terrain` | 3.2 MB | 1.4 MB |
 | `dist/data/roads` | 1.2 MB | 0.38 MB |
 

@@ -79,6 +79,8 @@ The report (`buildings-report.json`) records counts, height sources, and Google-
 - `l1/`: 0.05° cells holding only large buildings (≥ 250 m² or ≥ 15 m tall), shown from far away;
 - `l2/`: 0.01° cells with every building, which replace `l1`.
 
+Each vertex also carries `_FACADE` (two uint16): its position on the building's facade grid, in window bays along the wall and storeys above the ground. Each wall gets a whole number of bays about 3.4 m wide and each building a whole number of storeys about 3.2 m tall, so windows fit their wall exactly; roofs are flagged. The app's facade shader (`src/geo/sources/buildings.ts`) draws windows, floor lines and lit windows at Night from it, so the detail costs no extra triangles. Buildings 15 m and taller also get a parapet (the roof 0.8 m below the wall tops, with inward-facing walls).
+
 Each building is one batch feature with `height`, `heightSource`, `footprint`, `osmId` and `name`, which the app uses for the info card and the height-source colouring.
 
-The full tileset is about 20 MB, about 10.5 MB gzipped (it was 107 MB and 33 MB before Draco, 2026-12-11). gzip or Brotli on the host still helps with the batch tables; see the root README. When the tile contents change, raise `tilesetVersion` in `build_tiles.py`: Cesium adds it to each tile URL, so cached tiles aren't reused.
+The full tileset is about 25 MB, about 15.4 MB gzipped (2026-12-12, with the facade grid; 20 MB and 10.5 MB without it, 107 MB and 33 MB before Draco). Draco compresses `_FACADE` poorly: it adds about 40 % per tile, and parapets on every two-storey building would have added another 25 %. gzip or Brotli on the host still helps with the batch tables; see the root README. When the tile contents change, raise `tilesetVersion` in `build_tiles.py`: Cesium adds it to each tile URL, so cached tiles aren't reused.

@@ -5,7 +5,10 @@ Output: <out_dir>/tileset.json, <out_dir>/l1/*.b3dm (large buildings, seen from 
         <out_dir>/l2/*.b3dm (every building, ~1.1 km cells)
 
 Each building is a flat-roofed extrusion: walls from 4 m below the ground estimate to
-ground + height, roof triangulated with earcut (holes kept). Geometry is Draco-compressed
+ground + height, roof triangulated with earcut (holes kept). Buildings of PARAPET_MIN_HEIGHT
+or more get a parapet: the roof sits PARAPET m below the top of the walls, with inward-facing
+walls round its edge. Every vertex carries _FACADE (uint16 x2), the facade grid the app draws
+windows and floor lines from (see FACADE_* below and src/geo/sources/buildings.ts). Geometry is Draco-compressed
 (KHR_draco_mesh_compression). Each building is a feature with these batch-table properties:
   height        metres above ground
   heightSource  osm-height | osm-levels | google-2.5d | default
@@ -35,6 +38,18 @@ USE_NAMES = ['generic', 'residential', 'commercial', 'industrial', 'civic', 'rel
 L1_DEG = 0.05
 L2_DEG = 0.01
 BURY = 4.0  # walls start below the ground estimate, so buildings never float where terrains differ by a few metres
+STOREY = 3.2  # nominal storey height (m); a building's height is split into a whole number of storeys
+BAY = 3.4  # nominal window bay width (m); each wall is split into a whole number of bays
+MIN_BAY_WALL = 2.2  # walls shorter than this get no windows
+PARAPET = 0.8  # roof drop below the wall tops (m)
+# Only tall buildings get one: a parapet adds a wall per edge, and on every building of two storeys it added 25 % to the tiles.
+PARAPET_MIN_HEIGHT = 15.0
+# _FACADE = (bays along the wall x FACADE_U, (storeys above ground + FACADE_V0) x FACADE_V);
+# FACADE_FLAT in x marks roofs and parapet insides (no windows).
+FACADE_U = 64
+FACADE_V = 256
+FACADE_V0 = 4
+FACADE_FLAT = 65535
 
 A = 6378137.0
 E2 = 6.69437999014e-3
@@ -57,20 +72,28 @@ def signed_area(r):
 
 
 def building_mesh(rings, ground, height):
-    """Return (positions ECEF Nx3, normals Nx3, triangle indices) for one building."""
+    """Return (positions ECEF Nx3, normals Nx3, facade Nx2 uint16, triangle indices) for one building."""
     lon0, lat0 = rings[0][:, 0].mean(), rings[0][:, 1].mean()
     k = math.cos(math.radians(lat0))
     top, bottom = ground + height, ground - BURY
+    parapet = height >= PARAPET_MIN_HEIGHT
+    roof_h = top - PARAPET if parapet else top
+    storeys = max(1, round(height / STOREY))
+    storey = height / storeys
     u = up(lon0, lat0)
-    pos, nor, idx = [], [], []
+    pos, nor, fac, idx = [], [], [], []
     n0 = 0
+
+    def fv(h):  # facade v of an absolute height
+        return int(round((max((h - ground) / storey, -FACADE_V0 + 0.01) + FACADE_V0) * FACADE_V))
+
     # Roof: earcut over all rings (exterior first, closing point dropped).
     flat = [r[:-1] for r in rings]
     pts2 = np.concatenate([np.column_stack([(r[:, 0] - lon0) * k, r[:, 1] - lat0]) for r in flat])
     ends = np.cumsum([len(r) for r in flat]).astype(np.uint32)
     tri = mapbox_earcut.triangulate_float64(pts2, ends)
     allpts = np.concatenate(flat)
-    roof = ecef(allpts[:, 0], allpts[:, 1], np.full(len(allpts), top))
+    roof = ecef(allpts[:, 0], allpts[:, 1], np.full(len(allpts), roof_h))
     # earcut winding depends on input; make roof triangles face up.
     t = tri.reshape(-1, 3)
     if len(t):
@@ -79,8 +102,10 @@ def building_mesh(rings, ground, height):
             t = t[:, [0, 2, 1]]
     pos.append(roof)
     nor.append(np.repeat(u[None, :], len(roof), axis=0))
+    fac.append(np.tile([FACADE_FLAT, fv(roof_h)], (len(roof), 1)))
     idx.append(t.reshape(-1) + n0)
     n0 += len(roof)
+    vb, vt, vr = fv(bottom), fv(top), fv(roof_h)
     # Walls: exterior counter-clockwise, holes clockwise, so outward = edge x up.
     for ri, r in enumerate(rings):
         ccw = signed_area(np.column_stack([(r[:, 0] - lon0) * k, r[:, 1]])) > 0
@@ -89,6 +114,7 @@ def building_mesh(rings, ground, height):
         lo, la = r[:, 0], r[:, 1]
         topp = ecef(lo, la, np.full(len(r), top))
         botp = ecef(lo, la, np.full(len(r), bottom))
+        roofp = ecef(lo, la, np.full(len(r), roof_h)) if parapet else None
         for j in range(len(r) - 1):
             p0, p1, p2, p3 = botp[j], botp[j + 1], topp[j + 1], topp[j]
             e = p1 - p0
@@ -97,18 +123,30 @@ def building_mesh(rings, ground, height):
             if ln < 1e-9:
                 continue
             nrm /= ln
+            wall = float(np.linalg.norm(e))
+            bays = 0 if wall < MIN_BAY_WALL else max(1, round(wall / BAY))
+            ue = min(bays, 1023) * FACADE_U
             pos.append(np.stack([p0, p1, p2, p3]))
             nor.append(np.repeat(nrm[None, :], 4, axis=0))
+            fac.append(np.array([[0, vb], [ue, vb], [ue, vt], [0, vt]]))
             idx.append(np.array([0, 1, 2, 0, 2, 3]) + n0)
             n0 += 4
-    return np.concatenate(pos), np.concatenate(nor), np.concatenate(idx)
+            if parapet:
+                # Inside face of the parapet: same edge, reversed, facing the roof.
+                q0, q1, q2, q3 = roofp[j + 1], roofp[j], topp[j], topp[j + 1]
+                pos.append(np.stack([q0, q1, q2, q3]))
+                nor.append(np.repeat(-nrm[None, :], 4, axis=0))
+                fac.append(np.array([[FACADE_FLAT, vr], [FACADE_FLAT, vr], [FACADE_FLAT, vt], [FACADE_FLAT, vt]]))
+                idx.append(np.array([0, 1, 2, 0, 2, 3]) + n0)
+                n0 += 4
+    return np.concatenate(pos), np.concatenate(nor), np.concatenate(fac).astype(np.uint16), np.concatenate(idx)
 
 
 def pad(b, n=8, fill=b' '):
     return b + fill * ((n - len(b) % n) % n)
 
 
-def make_glb(pos, nor, bid, idx):
+def make_glb(pos, nor, fac, bid, idx):
     """pos: positions relative to RTC centre in Cesium's frame (z-up ECEF offset).
 
     The mesh is one KHR_draco_mesh_compression primitive. Positions are snapped to a
@@ -128,11 +166,12 @@ def make_glb(pos, nor, bid, idx):
         q.astype(np.float32), idx.reshape(-1, 3).astype(np.uint32),
         quantization_bits=16, quantization_range=65535, quantization_origin=[0, 0, 0],
         compression_level=7, normals=n.astype(float), normal_quantization_bits=10,
-        generic_attributes={2: bid.reshape(-1, 1).astype(np.uint16)})
+        generic_attributes={2: bid.reshape(-1, 1).astype(np.uint16), 3: fac.astype(np.uint16)})
     # Draco merges identical points and may drop degenerate triangles: take the counts from the result.
     mesh = DracoPy.decode(draco)
     n_pts, n_idx = len(mesh.points), mesh.faces.size
-    ids = {a['attribute_type']: a['unique_id'] for a in mesh.attributes}  # 0 position, 1 normal, 4 generic
+    ids = {a['attribute_type']: a['unique_id'] for a in mesh.attributes if a['attribute_type'] != 4}  # 0 position, 1 normal
+    assert {a['unique_id'] for a in mesh.attributes if a['attribute_type'] == 4} == {2, 3}  # generic: 2 batch id, 3 facade
     blob = pad(draco, 4, b'\0')
     gltf = {
         'asset': {'version': '2.0', 'generator': 'vizag-3d build_tiles.py'},
@@ -141,9 +180,9 @@ def make_glb(pos, nor, bid, idx):
         'scene': 0, 'scenes': [{'nodes': [0]}],
         'nodes': [{'mesh': 0, 'translation': pmin.tolist(), 'scale': [ext / 65535] * 3}],
         'meshes': [{'primitives': [{
-            'attributes': {'POSITION': 0, 'NORMAL': 1, '_BATCHID': 2}, 'indices': 3, 'material': 0, 'mode': 4,
+            'attributes': {'POSITION': 0, 'NORMAL': 1, '_BATCHID': 2, '_FACADE': 3}, 'indices': 4, 'material': 0, 'mode': 4,
             'extensions': {'KHR_draco_mesh_compression': {
-                'bufferView': 0, 'attributes': {'POSITION': ids[0], 'NORMAL': ids[1], '_BATCHID': ids[4]}}},
+                'bufferView': 0, 'attributes': {'POSITION': ids[0], 'NORMAL': ids[1], '_BATCHID': 2, '_FACADE': 3}}},
         }]}],
         'materials': [{'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, 1], 'metallicFactor': 0, 'roughnessFactor': 1}}],
         'buffers': [{'byteLength': len(blob)}],
@@ -153,6 +192,7 @@ def make_glb(pos, nor, bid, idx):
              'min': mesh.points.min(axis=0).tolist(), 'max': mesh.points.max(axis=0).tolist()},
             {'componentType': 5126, 'count': n_pts, 'type': 'VEC3'},
             {'componentType': 5123, 'count': n_pts, 'type': 'SCALAR'},
+            {'componentType': 5123, 'count': n_pts, 'type': 'VEC2'},
             {'componentType': 5125 if n_pts > 65535 else 5123, 'count': n_idx, 'type': 'SCALAR'},
         ],
     }
@@ -172,15 +212,15 @@ def make_b3dm(glb, center, batch):
 
 def write_tile(path, sel, data):
     rings_of, ground, height, src, foot, ids, names, uses, replaced = data
-    pos, nor, bid, idx = [], [], [], []
+    pos, nor, fac, bid, idx = [], [], [], [], []
     nv = 0
     for k, i in enumerate(sel):
-        p, n, t = building_mesh(rings_of(i), float(ground[i]), float(height[i]))
-        pos.append(p); nor.append(n); bid.append(np.full(len(p), k)); idx.append(t + nv)
+        p, n, f, t = building_mesh(rings_of(i), float(ground[i]), float(height[i]))
+        pos.append(p); nor.append(n); fac.append(f); bid.append(np.full(len(p), k)); idx.append(t + nv)
         nv += len(p)
     pos = np.concatenate(pos)
     center = ((pos.min(axis=0) + pos.max(axis=0)) / 2).round(2)
-    glb = make_glb(pos - center, np.concatenate(nor), np.concatenate(bid), np.concatenate(idx))
+    glb = make_glb(pos - center, np.concatenate(nor), np.concatenate(fac), np.concatenate(bid), np.concatenate(idx))
     batch = {
         'height': [round(float(height[i]), 1) for i in sel],
         'heightSource': [SRC_NAMES[src[i]] for i in sel],
@@ -267,7 +307,7 @@ def main(npz_path, out_dir, uses_path=None, replaced_path=None):
         print('L1', gx, gy, 'buildings', len(in1), 'coarse', len(coarse), 'L2 tiles', len(sub), flush=True)
 
     tileset = {
-        'asset': {'version': '1.0', 'tilesetVersion': 'vizag-open-buildings-2'},
+        'asset': {'version': '1.0', 'tilesetVersion': 'vizag-open-buildings-3'},
         'properties': {'height': {'minimum': float(height.min()), 'maximum': float(height.max())}},
         'geometricError': 600,
         'root': {

@@ -1,4 +1,4 @@
-import { Cesium3DTileset, Cesium3DTileStyle, createOsmBuildingsAsync, Credit } from 'cesium';
+import { Cartesian3, Cesium3DTileset, Cesium3DTileStyle, createOsmBuildingsAsync, Credit, CustomShader, CustomShaderMode, UniformType } from 'cesium';
 import { HEIGHT_DATA_COLORS, type BuildingSourceId } from '../config';
 
 /**
@@ -71,12 +71,74 @@ export function buildingStyle(id: BuildingSourceId, dataView: boolean): Cesium3D
   return dataView ? STYLES[id].data : STYLES[id].plain;
 }
 
+/**
+ * Facade detail for the open buildings, drawn in the fragment shader so it costs no geometry or download:
+ * window bays and storeys from each vertex's _FACADE grid (build_tiles.py fits a whole number of bays to
+ * each wall and of storeys to the building's height), a darker band at the foot of each wall, and a
+ * concrete roof tone that varies a little between buildings. Windows fade to their average tone once they
+ * are only a few pixels wide, so distant views don't shimmer. At Night some windows are lit.
+ * The style's colour multiplies the result afterwards, so the use colours still apply.
+ * Tiles built before the facade grid have no _FACADE attribute; Cesium then reads it as (0, 0): plain walls.
+ */
+export const FACADE_SHADER = new CustomShader({
+  mode: CustomShaderMode.MODIFY_MATERIAL,
+  uniforms: {
+    u_night: { type: UniformType.FLOAT, value: 0 },
+    /** Warm bounce light on every surface (share of its colour), so walls in shade read as warm stucco, not slate. */
+    u_fill: { type: UniformType.VEC3, value: new Cartesian3(0.3, 0.27, 0.22) },
+  },
+  fragmentShaderText: /* glsl */ `
+    float facadeHash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    }
+    void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+      vec2 f = fsInput.attributes.facade;
+      float id = float(fsInput.featureIds.featureId_0);
+      if (f.x > 65000.0) {
+        // Roof and parapet insides: weathered concrete, a little different on each building.
+        float tone = mix(0.80, 0.93, facadeHash(vec2(id, 7.0)));
+        material.diffuse *= vec3(tone, tone * 0.985, tone * 0.96);
+        material.emissive += material.diffuse * u_fill * 0.6;
+        return;
+      }
+      if (f.y < 1.0) {
+        material.emissive += material.diffuse * u_fill; // tiles without the facade grid
+        return;
+      }
+      vec2 g = vec2(f.x / 64.0, f.y / 256.0 - 4.0); // (bays along the wall, storeys above ground)
+      vec2 w = max(fwidth(g), vec2(1e-4));
+      vec2 r = fract(g);
+      float mu = smoothstep(0.24 - w.x, 0.24 + w.x, r.x) * (1.0 - smoothstep(0.76 - w.x, 0.76 + w.x, r.x));
+      float mv = smoothstep(0.30 - w.y, 0.30 + w.y, r.y) * (1.0 - smoothstep(0.76 - w.y, 0.76 + w.y, r.y));
+      float win = mu * mv * step(0.0, g.y) * step(0.5, f.x);
+      // Average window cover (0.52 x 0.46) once a bay is under about 4 px.
+      float detail = 1.0 - smoothstep(0.18, 0.35, max(w.x, w.y));
+      float avgWin = 0.24 * step(0.0, g.y) * step(0.5, f.x);
+      win = mix(avgWin, win, detail);
+      // Thin slab line at each floor, and a darker foot where walls meet the ground.
+      float slab = (1.0 - smoothstep(0.0, 0.06 + w.y, r.y)) * step(1.0, g.y) * detail;
+      float foot = mix(0.72, 1.0, smoothstep(-0.15, 0.85, g.y));
+      vec3 glass = vec3(0.36, 0.42, 0.48);
+      material.diffuse = mix(material.diffuse, glass, win * 0.78) * foot * (1.0 - 0.10 * slab);
+      material.roughness = mix(material.roughness, 0.35, win);
+      material.emissive += material.diffuse * u_fill;
+      if (u_night > 0.0) {
+        // About a third of the windows lit, warm, chosen per window.
+        float lit = step(0.64, facadeHash(floor(g) + vec2(id * 3.1, id * 1.7)));
+        material.emissive += vec3(1.0, 0.72, 0.38) * lit * win * detail * u_night
+          + vec3(1.0, 0.72, 0.38) * 0.30 * (1.0 - detail) * avgWin * u_night;
+      }
+    }
+  `,
+});
+
 export async function createBuildings(id: Exclude<BuildingSourceId, 'none'>, lowPower: boolean): Promise<Cesium3DTileset> {
   let tileset: Cesium3DTileset;
   if (id === 'cesium-osm') {
     tileset = await createOsmBuildingsAsync();
   } else {
     tileset = await Cesium3DTileset.fromUrl(`${import.meta.env.BASE_URL}data/buildings/tileset.json`);
+    tileset.customShader = FACADE_SHADER;
   }
   tileset.maximumScreenSpaceError = lowPower ? 24 : 16;
   return tileset;

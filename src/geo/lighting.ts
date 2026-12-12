@@ -1,5 +1,6 @@
 import { Cartesian3, Color, DirectionalLight, ImageBasedLighting, JulianDate, SunLight, type Cesium3DTileset, type CesiumWidget, type ImageryLayer } from 'cesium';
 import type { TimeOfDay } from '../types';
+import { FACADE_SHADER } from './sources/buildings';
 
 /**
  * Visual lighting presets. Each one sets the scene clock to a fixed local time
@@ -33,13 +34,15 @@ interface Preset {
    * leaves most walls in shade, lit only by a blue sky, so they read cool grey against a golden ground.
    */
   ambient?: [number, number, number];
+  /** Warm bounce light on the building walls (RGB share of their colour), mostly for walls in shade. */
+  fill: [number, number, number];
   /** Use a soft "moonlight" directional light so buildings stay readable. */
   moonlight?: boolean;
 }
 
 export const PRESETS: Record<TimeOfDay, Preset> = {
   // 09:00 IST
-  morning: { utc: '2026-01-15T03:30:00Z', label: 'Morning', lightColor: Color.WHITE, lightIntensity: 1.0, brightness: 1.02, saturation: 0.95, buildingLight: [2.1, 2.02, 1.9] },
+  morning: { utc: '2026-01-15T03:30:00Z', label: 'Morning', lightColor: Color.WHITE, lightIntensity: 1.0, brightness: 1.02, saturation: 0.95, buildingLight: [2.1, 2.02, 1.9], fill: [0.27, 0.23, 0.17] },
   // 16:45 IST, about an hour before sunset (later, the camera-facing slopes are fully backlit)
   sunset: {
     utc: '2026-01-15T11:15:00Z',
@@ -53,6 +56,7 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     map: { brightness: 1.15, saturation: 0.85 },
     buildingLight: [2.25, 1.75, 1.3],
     ambient: [0.11, 0.07, 0.045],
+    fill: [0.24, 0.17, 0.11],
   },
   // 21:00 IST
   night: {
@@ -63,6 +67,7 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     brightness: 0.9,
     saturation: 0.7,
     buildingLight: [0.6, 0.68, 0.88],
+    fill: [0.03, 0.035, 0.05],
     moonlight: true,
   },
 };
@@ -153,6 +158,8 @@ export class LightingController {
       this.buildings.lightColor = new Cartesian3(r, g, b);
       setAmbient(this.buildings, preset.ambient, 1);
     }
+    FACADE_SHADER.setUniform('u_night', this.current === 'night' ? 1.4 : 0);
+    FACADE_SHADER.setUniform('u_fill', new Cartesian3(...preset.fill));
     if (this.trees) {
       this.trees.lightColor = new Cartesian3(r * TREE_LIGHT, g * TREE_LIGHT, b * TREE_LIGHT);
       setAmbient(this.trees, preset.ambient, TREE_LIGHT);
