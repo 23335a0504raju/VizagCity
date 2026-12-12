@@ -28,13 +28,14 @@ const SEA_STOPS: [number, RGB][] = [
   [260, [156, 203, 208]],
   [COAST_MAX, [150, 199, 204]],
 ];
-const DRY: RGB = [242, 224, 174];
-const WET: RGB = [208, 186, 138];
+/** Sand, from the water up the beach: soaked, damp, dry (bleached by the sun), and the warmer backshore. */
+const WET: RGB = [172, 144, 100];
+const DAMP: RGB = [212, 189, 140];
+const DRY: RGB = [239, 223, 177];
+const BACK: RGB = [224, 199, 147];
+const WINDBLOWN: RGB = [246, 235, 198];
 /** The film of water right at the edge. */
 const SHEEN: RGB = [214, 205, 170];
-/** Sand is fully wet up to the first distance (m) from the coast, and dry beyond the second. */
-const WET_TO = 7;
-const DRY_FROM = 14;
 const TIDE_LINE = 15;
 
 const MX = 111_320 * Math.cos((17.73 * Math.PI) / 180);
@@ -156,9 +157,11 @@ export function paintBeaches(
   const out = scratch(TILE, TILE);
   const img = out.ctx.createImageData(TILE, TILE);
   const data = img.data;
+  const fine = visible(0.3, mpp);
   const grain = visible(0.7, mpp);
+  const flecks = visible(0.45, mpp);
   const clumps = visible(3, mpp);
-  const mottle = visible(18, mpp);
+  const dunes = visible(11, mpp);
   const ripple = visible(1, mpp);
   const line = visible(2.5, mpp);
   const cell = TILE / (N - 1);
@@ -185,25 +188,59 @@ export function paintBeaches(
 
       // The wet edge wanders a little, as the last waves leave it.
       const reach = d + noise(x, y, 22) * 2.5 + noise(x, y, 6) * 1;
-      const dry = smooth(WET_TO, DRY_FROM, reach);
-      const sheen = 1 - smooth(0.5, 3, reach);
-      let r = WET[0] + (DRY[0] - WET[0]) * dry;
-      let g = WET[1] + (DRY[1] - WET[1]) * dry;
-      let b = WET[2] + (DRY[2] - WET[2]) * dry;
-      r += (SHEEN[0] - r) * sheen;
-      g += (SHEEN[1] - g) * sheen;
-      b += (SHEEN[2] - b) * sheen;
+      // Backshore: patchier and warmer the further it is from the water.
+      const back = smooth(50, 150, d);
+      let r = WET[0], g = WET[1], b = WET[2];
+      const mix = (c: RGB, k: number) => {
+        r += (c[0] - r) * k;
+        g += (c[1] - g) * k;
+        b += (c[2] - b) * k;
+      };
+      mix(DAMP, smooth(2, 9, reach));
+      mix(DRY, smooth(9, 26, reach));
+      const dry = smooth(9, 18, reach);
+      if (back > 0) {
+        mix(BACK, back * smooth(-0.3, 0.45, noise(x, y, 55)));
+        mix(WINDBLOWN, back * 0.55 * smooth(0.3, 0.8, noise(x + 500, y, 34)));
+      }
+      mix(SHEEN, 1 - smooth(0.5, 3, reach));
 
+      // Soft dunes: shade the ground as if lit from the north-west.
       let light = 0;
-      if (grain) light += noise(x, y, 0.7) * 7 * grain;
-      if (clumps) light += noise(x, y, 3) * 4 * clumps;
-      if (mottle) light += noise(x, y, 18) * 4 * mottle;
-      // Ripples run along the shore on the dry sand.
-      if (ripple && dry > 0.5) light += Math.sin((d / 3.2) * 2 * Math.PI + noise(x, y, 9) * 3) * 3 * ripple * (dry * 2 - 1);
+      if (dunes) {
+        const h0 = noise(x, y, 32) + 0.5 * noise(x, y, 11);
+        const h1 = noise(x - 2.2, y + 2.2, 32) + 0.5 * noise(x - 2.2, y + 2.2, 11);
+        light += (h1 - h0) * 9 * dunes;
+      }
+      if (clumps) light += noise(x, y, 3) * 3 * clumps;
+      if (grain) light += noise(x, y, 0.7) * 5 * grain;
+      if (fine) light += (hash(Math.floor(x / 0.3), Math.floor(y / 0.3)) - 0.5) * 9 * fine;
+      // Wind ripples: crescent-shaped crests in patches on the dry sand, not an even stripe pattern.
+      if (ripple && dry > 0.5) {
+        const patch = smooth(-0.1, 0.5, noise(x, y, 40)) * smooth(12, 30, reach) * (1 - 0.4 * back);
+        if (patch > 0) {
+          const warp = noise(x, y, 14) * 4 + noise(x, y, 5) * 1.3;
+          light += Math.sin(((d + warp) / 2.4) * 2 * Math.PI) * 3.4 * ripple * patch;
+        }
+      }
       // The tide line: a thin broken band of darker debris above the wet sand.
       if (line) {
         const off = Math.abs(reach - TIDE_LINE);
-        if (off < 1.2) light -= (1 - off / 1.2) * 22 * line * smooth(-0.2, 0.5, noise(x, y, 4));
+        if (off < 1.4) light -= (1 - off / 1.4) * 20 * line * smooth(-0.2, 0.5, noise(x, y, 4));
+      }
+      // Shells, pebbles and weed: sparse dark and pale flecks, most of them near the tide line.
+      if (flecks) {
+        // One possible speck per 1.2 m cell, at a random spot in it, about 0.3 m across.
+        const cx = Math.floor(x / 1.2);
+        const cy = Math.floor(y / 1.2);
+        const h = hash(cx, cy);
+        const near = 1 - smooth(0, 6, Math.abs(reach - TIDE_LINE));
+        const dark = h > 0.9 - 0.08 * near;
+        if (dark || h < 0.04) {
+          const dx = x - (cx + hash(cx + 7, cy)) * 1.2;
+          const dy = y - (cy + hash(cx, cy + 7)) * 1.2;
+          if (dx * dx + dy * dy < 0.022) light += (dark ? -26 : 16) * flecks;
+        }
       }
       data[o] = r + light;
       data[o + 1] = g + light;
