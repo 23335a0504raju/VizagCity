@@ -4,7 +4,6 @@ import {
   Cartesian3,
   EasingFunction,
   HeadingPitchRange,
-  KeyboardEventModifier,
   Math as CMath,
   Matrix4,
   PerspectiveFrustum,
@@ -16,10 +15,17 @@ import type { CameraView, LonLat } from '../types';
 
 /** The camera never comes closer than this to the point it zooms towards (metres). */
 const MIN_ZOOM_DISTANCE = 35;
-/** Cesium's default is 5; at 5 a mouse notch moved the camera only about 2 % of the way to the ground. */
+/** Cesium's zoom speed for right-drag and touch pinch (its default is 5). The wheel has its own zoom below. */
 const ZOOM_FACTOR = 9;
 /** Touchpad pinch steps are much smaller than wheel notches; this scales them up (see the constructor). */
 const PINCH_GAIN = 5;
+/** One mouse-wheel notch (100 px of delta) brings the camera this share of the way to the point under the cursor. */
+const WHEEL_NOTCH = 0.26;
+const WHEEL_LOG_PER_PX = -Math.log(1 - WHEEL_NOTCH) / 100;
+/** Time constant of the wheel zoom's glide (ms): about 95 % of a notch is covered in three of these. */
+const WHEEL_EASE_MS = 90;
+/** Largest delta taken from one wheel event (px), so a fast free-spinning wheel can't fling the camera. */
+const WHEEL_MAX_PX = 300;
 /** Minimum height of the camera above the terrain under it (metres). */
 const GROUND_CLEARANCE = 15;
 /**
@@ -43,6 +49,12 @@ export class CameraController {
   private userActive = false;
   private flying = false;
   private zoomRaf = 0;
+  /** Wheel zoom still to cover (log of the distance factor; < 0 zooms in), its target point and screen position. */
+  private wheelLog = 0;
+  private wheelTarget: Cartesian3 | undefined;
+  private wheelScreen = new Cartesian2(-1e4, -1e4);
+  private wheelRaf = 0;
+  private wheelLast = 0;
   private readonly removeTick: () => void;
   private readonly cleanupPointer: () => void;
 
@@ -53,49 +65,53 @@ export class CameraController {
     ctl.maximumZoomDistance = 160_000;
     ctl.enableCollisionDetection = true; // never below terrain or buildings' ground
     ctl.zoomFactor = ZOOM_FACTOR;
-    // A touchpad pinch arrives as a wheel event with Ctrl held. Cesium ignores Ctrl+wheel by default, so the
-    // browser zoomed the whole page instead of the map. Treat it as map zoom (this also stops the page zoom).
-    ctl.zoomEventTypes = [
-      CameraEventType.RIGHT_DRAG,
-      CameraEventType.WHEEL,
-      CameraEventType.PINCH,
-      { eventType: CameraEventType.WHEEL, modifier: KeyboardEventModifier.CTRL },
-    ];
+    // The mouse wheel and touchpad pinch (a wheel event with Ctrl held) are handled below, as a smooth glide.
+    // Cesium's own wheel zoom jumps a whole step per notch.
+    ctl.zoomEventTypes = [CameraEventType.RIGHT_DRAG, CameraEventType.PINCH];
     scene.camera.percentageChanged = 0.01;
 
     this.removeTick = scene.preRender.addEventListener(() => this.tick());
 
     const canvas = widget.canvas;
-    const down = () => (this.userActive = true);
+    const down = () => {
+      this.userActive = true;
+      this.stopWheel();
+    };
     const up = () => (this.userActive = false);
     canvas.addEventListener('pointerdown', down);
     window.addEventListener('pointerup', up);
-    // Touchpad pinch: Ctrl+wheel with small steps (a whole pinch is worth less than one mouse notch).
-    // Re-send it to Cesium as a plain wheel event, scaled up, so pinching zooms the map at a useful rate.
+    // Wheel and touchpad pinch zoom towards the point under the cursor, gliding rather than jumping. Captured on
+    // the widget so Cesium never sees them; preventDefault also stops the browser's page zoom on Ctrl+wheel.
     const parent = canvas.parentElement ?? canvas;
-    const pinch = (e: WheelEvent) => {
-      if (!e.ctrlKey || e.target !== canvas) return;
+    const wheel = (e: WheelEvent) => {
+      if (e.target !== canvas) return;
       e.preventDefault();
       e.stopPropagation();
-      canvas.dispatchEvent(
-        new WheelEvent('wheel', {
-          deltaX: e.deltaX,
-          deltaY: e.deltaY * PINCH_GAIN,
-          deltaMode: e.deltaMode,
-          clientX: e.clientX,
-          clientY: e.clientY,
-          screenX: e.screenX,
-          screenY: e.screenY,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      // A touchpad pinch's steps are much smaller than a mouse notch (a whole pinch is worth less than one).
+      const px = Math.max(-WHEEL_MAX_PX, Math.min(WHEEL_MAX_PX, e.deltaY * unit * (e.ctrlKey ? PINCH_GAIN : 1)));
+      if (!px) return;
+      const rect = canvas.getBoundingClientRect();
+      const pos = new Cartesian2(e.clientX - rect.left, e.clientY - rect.top);
+      // Keep aiming at the same ground point while the cursor stays put and the direction doesn't change.
+      const reversed = this.wheelLog !== 0 && Math.sign(this.wheelLog) !== Math.sign(px);
+      if (reversed || Cartesian2.distance(pos, this.wheelScreen) > 6 || !this.wheelTarget) {
+        if (reversed) this.wheelLog = 0;
+        this.wheelScreen = pos;
+        this.wheelTarget = this.pickAt(pos);
+      }
+      this.wheelLog += px * WHEEL_LOG_PER_PX;
+      if (this.flying) this.widget.camera.cancelFlight();
+      if (!this.wheelRaf) {
+        this.wheelLast = performance.now();
+        this.wheelRaf = requestAnimationFrame(this.wheelStep);
+      }
     };
-    parent.addEventListener('wheel', pinch, { capture: true, passive: false });
+    parent.addEventListener('wheel', wheel, { capture: true, passive: false });
     this.cleanupPointer = () => {
       canvas.removeEventListener('pointerdown', down);
       window.removeEventListener('pointerup', up);
-      parent.removeEventListener('wheel', pinch, { capture: true });
+      parent.removeEventListener('wheel', wheel, { capture: true });
     };
   }
 
@@ -214,6 +230,49 @@ export class CameraController {
     this.zoomRaf = requestAnimationFrame(step);
   }
 
+  /** One frame of the wheel zoom's glide: covers a share of what is left, then asks for the next frame. */
+  private readonly wheelStep = (now: number) => {
+    this.wheelRaf = 0;
+    const { scene } = this.widget;
+    const camera = scene.camera;
+    const dt = Math.min(50, Math.max(1, now - this.wheelLast));
+    this.wheelLast = now;
+    let step = this.wheelLog * (1 - Math.exp(-dt / WHEEL_EASE_MS));
+    if (Math.abs(this.wheelLog - step) < 0.003) step = this.wheelLog;
+    this.wheelLog -= step;
+    const height = camera.positionCartographic.height;
+    if (step > 0 && height > scene.screenSpaceCameraController.maximumZoomDistance) {
+      this.stopWheel();
+      return;
+    }
+    const target = this.wheelTarget;
+    if (target) {
+      const distance = Cartesian3.distance(camera.positionWC, target);
+      const next = Math.max(Math.min(distance, MIN_ZOOM_DISTANCE), distance * Math.exp(step));
+      const dir = Cartesian3.normalize(Cartesian3.subtract(target, camera.positionWC, new Cartesian3()), new Cartesian3());
+      camera.move(dir, distance - next);
+      if (next <= MIN_ZOOM_DISTANCE && step < 0) this.wheelLog = 0;
+    } else {
+      // Nothing under the cursor (sky): move along the view direction by the same share of the height.
+      camera.moveForward(Math.max(0, height) * (1 - Math.exp(step)));
+    }
+    scene.requestRender();
+    if (this.wheelLog !== 0) this.wheelRaf = requestAnimationFrame(this.wheelStep);
+  };
+
+  private stopWheel() {
+    this.wheelLog = 0;
+    cancelAnimationFrame(this.wheelRaf);
+    this.wheelRaf = 0;
+  }
+
+  /** The terrain point under a screen position (CSS pixels), if any. */
+  private pickAt(pos: Cartesian2): Cartesian3 | undefined {
+    const { scene } = this.widget;
+    const ray = scene.camera.getPickRay(pos);
+    return (ray && scene.globe.pick(ray, scene)) || scene.camera.pickEllipsoid(pos) || undefined;
+  }
+
   setAutoRotate(on: boolean) {
     this.rotating = on;
     this.lastTick = performance.now();
@@ -235,7 +294,7 @@ export class CameraController {
     const dt = Math.min(0.1, (now - this.lastTick) / 1000);
     this.lastTick = now;
     const { scene } = this.widget;
-    if (this.userActive || this.flying) return;
+    if (this.userActive || this.flying || this.wheelRaf) return;
     const centre = this.pickCentre();
     if (centre) {
       const camera = scene.camera;
@@ -265,6 +324,7 @@ export class CameraController {
     const floor = ground + GROUND_CLEARANCE;
     if (carto.height >= floor) return;
     cancelAnimationFrame(this.zoomRaf);
+    if (this.wheelLog < 0) this.stopWheel();
     camera.setView({
       destination: Cartesian3.fromRadians(carto.longitude, carto.latitude, floor),
       orientation: { heading: camera.heading, pitch: camera.pitch, roll: camera.roll },
@@ -273,6 +333,7 @@ export class CameraController {
 
   destroy() {
     cancelAnimationFrame(this.zoomRaf);
+    this.stopWheel();
     this.removeTick();
     this.cleanupPointer();
   }

@@ -1,6 +1,6 @@
 # Handoff: next session
 
-Updated 2026-12-11, fifth session. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
+Updated 2026-12-12, sixth session. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
 
 ## Direction (decided by the user)
 
@@ -32,6 +32,8 @@ Updated 2026-12-11, fifth session. Read this first, then `README.md` (architectu
 - **Building tiles Draco-compressed** (2026-12-11): 107 → 19.7 MB (33 → 10.5 MB gzipped). The 64 tiles fetched at start: 15.2 → 4.8 MB gzipped, 8.4 MB with no gzip. Same 2,595,807 triangles, positions exact, normals within 0.5°. Production, 1920×1080, cold cache: load at 5 Mbps 31.5 → 20 s; on localhost unchanged (median 9.0 vs 9.4 s of 5 runs); frame rate unchanged. Pre-Draco tiles are in `.data-work/buildings-uncompressed/`.
 - **Scheduled city buses** (2026-12-11; user chose the reclaim.city data, scheduled only): `scripts/data/build_buses.py` → `public/data/buses/` (ODbL), `src/services/buses.ts`, `src/geo/busLayer.ts`, `src/components/ui/BusPanel.tsx`; off by default, `?buses`. Frame rate with buses on matches off (1440×900, ~80–85 fps uncapped). Live positions (the feed’s GTFS-Realtime) were deliberately left out.
 - **Shoreline sawtooth fixed** (2026-12-11): the sheer step from shore to sea level followed the mesh grid. `terrain.ts` now ramps the first 25 m of water down to sea level (`LanduseIndex.coastDistance`); land heights are unchanged, so nothing placed on the DEM floats. About +0.05 ms per terrain tile.
+- **Facade detail on the buildings** (2026-12-12; the user said the buildings were still plain boxes): `build_tiles.py` adds a per-vertex `_FACADE` grid (whole window bays per wall, whole storeys per building) and parapets on buildings ≥ 15 m; `FACADE_SHADER` in `sources/buildings.ts` draws windows, floor lines, a darker wall foot and varied concrete roofs, fades the windows to their average tone at a distance, and lights about a third of them at Night. A warm fill (`fill` per preset in `lighting.ts`) replaced the near-black shaded walls. Tiles 20 → 25 MB (10.5 → 15.4 MB gzipped); pre-facade tiles are in `.data-work/buildings-tiles-draco/`.
+- **Smoother wheel zoom** (same day; the user asked for smoother scrolling): the wheel and touchpad pinch now glide towards the point under the cursor (`camera.ts`, `WHEEL_*`) instead of Cesium's one jump per notch, and drawn-map tiles are painted from a queue between frames (`queuePaint` in `drawnMap.ts`, 8 ms slices, newest first) instead of all inside the frame that asks for them. Measured side by side with the previous commit, frame times are similar (the machine was noisy, 2–3× between identical runs); what changes is the motion itself. Page scrolling measured smooth before and after (median frame ~1 ms). The remaining one-off stall (0.3–0.5 s, first visit only) is the 12 tree shader variants compiling when trees first come into range.
 - `npm run build` passes (main chunk 314 kB; Cesium chunk 4.0 MB, 1.07 MB gzipped).
 
 ## Next, in order

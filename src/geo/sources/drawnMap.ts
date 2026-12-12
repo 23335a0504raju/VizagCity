@@ -111,6 +111,40 @@ const TINT_LUT = (() => {
 })();
 const TINT_MAX = TINT_LUT.length / 3 - 1;
 
+/**
+ * Tiles are painted on the main thread (a few ms to a few tens of ms each). Cesium asks for many at once when
+ * the view changes, and painting them all inside one frame stalled zooming. Instead each request joins a queue
+ * that is worked through between frames, PAINT_BUDGET_MS at a time, newest first (the tiles for where the
+ * camera is now, rather than where it was a moment ago).
+ */
+const PAINT_BUDGET_MS = 8;
+const paintJobs: (() => void)[] = [];
+let paintPending = false;
+const paintChannel = new MessageChannel();
+paintChannel.port1.onmessage = () => {
+  paintPending = false;
+  const start = performance.now();
+  while (paintJobs.length && performance.now() - start < PAINT_BUDGET_MS) paintJobs.pop()!();
+  if (paintJobs.length) schedulePaint();
+};
+function schedulePaint() {
+  if (paintPending) return;
+  paintPending = true;
+  paintChannel.port2.postMessage(0);
+}
+function queuePaint<T>(job: () => T): Promise<T> {
+  return new Promise((resolve, reject) => {
+    paintJobs.push(() => {
+      try {
+        resolve(job());
+      } catch (e) {
+        reject(e);
+      }
+    });
+    schedulePaint();
+  });
+}
+
 class DrawnMapProvider {
   readonly tilingScheme = new GeographicTilingScheme();
   readonly tileWidth = TILE;
@@ -148,7 +182,7 @@ class DrawnMapProvider {
   requestImage(x: number, y: number, level: number): Promise<HTMLCanvasElement> {
     const r = this.tilingScheme.tileXYToRectangle(x, y, level);
     const deg = 180 / Math.PI;
-    return Promise.resolve(this.paint(r.west * deg, r.south * deg, r.east * deg, r.north * deg));
+    return queuePaint(() => this.paint(r.west * deg, r.south * deg, r.east * deg, r.north * deg));
   }
 
   private paint(west: number, south: number, east: number, north: number): HTMLCanvasElement {
