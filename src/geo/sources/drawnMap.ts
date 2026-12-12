@@ -144,7 +144,7 @@ class DrawnMapProvider {
   readonly tileWidth = TILE;
   readonly tileHeight = TILE;
   readonly minimumLevel = 0;
-  readonly maximumLevel = 19;
+  readonly maximumLevel = 20;
   readonly tileDiscardPolicy = undefined;
   readonly errorEvent = new Event();
   readonly hasAlphaChannel = false;

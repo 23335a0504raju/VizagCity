@@ -164,6 +164,10 @@ export function paintBeaches(
   const dunes = visible(11, mpp);
   const ripple = visible(1, mpp);
   const line = visible(2.5, mpp);
+  // Close-up only (the camera is within about 100 m): ripple marks and the texture of the grains themselves.
+  const rills = visible(0.5, mpp);
+  const micro = visible(0.16, mpp);
+  const fineGrain = visible(0.09, mpp);
   const cell = TILE / (N - 1);
   let any = false;
   for (let py = 0; py < TILE; py++) {
@@ -223,6 +227,24 @@ export function paintBeaches(
           light += Math.sin(((d + warp) / 2.4) * 2 * Math.PI) * 3.4 * ripple * patch;
         }
       }
+      // Ripple marks left by the water on soaked and damp sand: fine, close, running along the shore.
+      if (rills && reach > 0.5 && reach < 16) {
+        const patch = smooth(-0.4, 0.3, noise(x + 90, y, 9)) * (1 - smooth(8, 16, reach));
+        if (patch > 0) {
+          const warp = noise(x, y, 3.5) * 0.35 + noise(x, y, 1.2) * 0.08;
+          light += Math.sin(((d + warp) / 0.42) * 2 * Math.PI) * 3.2 * rills * patch;
+        }
+      }
+      // Tiny wind ripples across the dry sand, in patches.
+      if (micro && dry > 0.5) {
+        const patch = smooth(0, 0.6, noise(x + 33, y - 17, 5)) * (1 - 0.5 * back);
+        if (patch > 0) {
+          const warp = noise(x, y, 2.2) * 0.22;
+          light += Math.sin(((d + warp) / 0.27) * 2 * Math.PI) * 1.9 * micro * patch;
+        }
+      }
+      if (micro) light += noise(x, y, 0.2) * 2.6 * micro;
+      if (fineGrain) light += (hash(Math.floor(x / 0.08), Math.floor(y / 0.08)) - 0.5) * 8 * fineGrain;
       // The tide line: a thin broken band of darker debris above the wet sand.
       if (line) {
         const off = Math.abs(reach - TIDE_LINE);
