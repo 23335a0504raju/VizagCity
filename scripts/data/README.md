@@ -21,6 +21,7 @@ Keep downloads in a work folder outside the repo (shown as `$W` below). Run ever
 | 6 | `fetch_google_heights.py $W/google_heights_2023.npz` | Google Open Buildings 2.5D Temporal (public COGs, read by HTTP range) | 4 m height raster |
 | 7 | `build_buildings.py $W/osm/buildings.json $W/ms/123310330.csv.gz $W/google_heights_2023.npz public/data/terrain $W/buildings.npz $W/buildings-report.json` | 1, 3, 5, 6 | merged footprints + heights + report |
 | 8 | `build_tiles.py $W/buildings.npz public/data/buildings` | 7 | 3D Tiles 1.0 (b3dm) tileset |
+| 8b | `build_pads.py $W/buildings.npz public/data/buildings-pads.json` | 7 | footprints on uneven ground (`ground_hi - ground_lo` >= 1 m) with their `ground` height; the app levels the terrain under them (`src/geo/sources/pads.ts`). `buildings.npz` carries `ground`, `ground_lo`, `ground_hi` |
 | 9 | `build_roads.py $W/osm/roads.json public/data/roads/vizag-roads.json` | 2 | compact road network |
 | 10 | `fetch_osm.py landuse $W/osm/landuse.json $W/osm/cache` and `fetch_osm.py coast $W/osm/coast.json $W/osm/cache` | Overpass | land use, water, parks, beaches; coastline (wider area) |
 | 11 | `build_landuse.py $W/osm/landuse.json $W/osm/coast.json public/data/landuse/vizag-landuse.json` | 10 | sea polygon + land-use polygons for the drawn model map |

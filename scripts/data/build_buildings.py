@@ -142,9 +142,10 @@ MYD = 110_650
 
 
 def ground_levels(geoms, terrain):
-    """(ground, floor) per footprint (lon/lat polygons): median and minimum terrain height inside it."""
+    """(ground, floor, ceiling) per footprint (lon/lat polygons): median, minimum and maximum terrain inside it."""
     ground = np.zeros(len(geoms))
     floor = np.zeros(len(geoms))
+    ceil = np.zeros(len(geoms))
     for i, g in enumerate(geoms):
         minx, miny, maxx, maxy = g.bounds
         area = g.area * MXD * MYD
@@ -162,7 +163,8 @@ def ground_levels(geoms, terrain):
         edge_h = terrain.sample(edge[:, 0], edge[:, 1])
         ground[i] = float(np.median(inner))
         floor[i] = float(min(inner.min(), edge_h.min()))
-    return ground, floor
+        ceil[i] = float(max(inner.max(), edge_h.max()))
+    return ground, floor, ceil
 
 
 def reground(npz_path, terrain_dir):
@@ -176,8 +178,8 @@ def reground(npz_path, terrain_dir):
         rings = [co[ps[r]:ps[r + 1]] for r in range(rs[i], rs[i + 1])]
         geoms.append(Polygon(rings[0], rings[1:]))
     old = d['ground'].copy()
-    g, lo = ground_levels(geoms, Terrain(terrain_dir))
-    d['ground'], d['ground_lo'] = g.astype(np.float32), lo.astype(np.float32)
+    g, lo, hi = ground_levels(geoms, Terrain(terrain_dir))
+    d['ground'], d['ground_lo'], d['ground_hi'] = g.astype(np.float32), lo.astype(np.float32), hi.astype(np.float32)
     np.savez_compressed(npz_path, **d)
     delta = g - old
     print('buildings', len(g), 'ground moved: median %.2f m, 90th pct %.2f m, max %.1f m' % (np.median(delta), np.percentile(delta, 90), delta.max()))
@@ -265,7 +267,7 @@ def main(osm_path, ms_path, google_path, terrain_dir, out_path, report_path):
 
     # --- Ground height from the open terrain.
     terrain = Terrain(terrain_dir)
-    ground, ground_lo = ground_levels([b['geom'] for b in blds], terrain)
+    ground, ground_lo, ground_hi = ground_levels([b['geom'] for b in blds], terrain)
 
     # --- Save for the tile builder.
     rings, offsets = [], [0]
@@ -281,7 +283,7 @@ def main(osm_path, ms_path, google_path, terrain_dir, out_path, report_path):
         ring_lengths=np.array([len(c) for r in rings for c in r], dtype=np.int32),
         coords=np.concatenate([c for r in rings for c in r]).astype(np.float64),
         height=height.astype(np.float32), src=src, foot=np.array([b['foot'] for b in blds], dtype=np.uint8),
-        ground=ground.astype(np.float32), ground_lo=ground_lo.astype(np.float32), area=area.astype(np.float32),
+        ground=ground.astype(np.float32), ground_lo=ground_lo.astype(np.float32), ground_hi=ground_hi.astype(np.float32), area=area.astype(np.float32),
         ids=np.array([b['id'] for b in blds]), names=np.array([b['name'] for b in blds]),
         google=g_h.astype(np.float32),
     )

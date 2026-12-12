@@ -10,6 +10,7 @@ import {
 import type { TerrainSourceId } from '../config';
 import { loadLocalDem, type LocalDem } from '../../services/elevation/localDem';
 import { loadLanduse } from './landuse';
+import { loadPads } from './pads';
 
 /**
  * Terrain sources. The rendering engine only sees a Cesium TerrainProvider, so
@@ -38,7 +39,7 @@ export const SHORE_RAMP_HEIGHT = 8;
 const WATER_CLASSES = ['sea', 'water'] as const;
 
 export async function createCopernicusTerrain(): Promise<{ provider: TerrainProvider; dem: LocalDem }> {
-  const [dem, landuse] = await Promise.all([loadLocalDem(), loadLanduse()]);
+  const [dem, landuse, pads] = await Promise.all([loadLocalDem(), loadLanduse(), loadPads()]);
   /** Water below this height above sea level (m) counts as connected to the sea and is flattened. */
   const LOW_WATER = 4;
   const tilingScheme = new GeographicTilingScheme();
@@ -87,6 +88,8 @@ export async function createCopernicusTerrain(): Promise<{ provider: TerrainProv
           }
         }
       }
+      // Level the ground under buildings on uneven sites (fine tiles only; see pads.ts).
+      pads?.apply(out, west, south, east, north, SAMPLES);
       return out;
     },
   });
