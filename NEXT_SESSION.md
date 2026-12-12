@@ -1,6 +1,6 @@
 # Handoff: next session
 
-Updated 2026-12-12, sixth session. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
+Updated 2026-12-12, seventh session (beaches). Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
 
 ## Prompt for the next chat (paste this)
 
@@ -8,35 +8,23 @@ Updated 2026-12-12, sixth session. Read this first, then `README.md` (architectu
 Continue the Vizag 3D project (c:\projects\VizagCity). Read NEXT_SESSION.md, then README.md and
 scripts/data/README.md, before changing anything. Follow the "Rules to keep" in NEXT_SESSION.md.
 
-Goal this session: make the beaches look good, using three.js.
+Goal this session: proper detailing of specific places. I will name the places and say what is wrong or
+missing at each one; do not start on a place until I have named it. For each place:
+- First look at it in the running app (puppeteer, screenshots; recipes in NEXT_SESSION.md, "How to test")
+  and say what you see and what data exists (OSM, DEM, our own files) before changing anything.
+- Keep positions real: "geographic accuracy matters more than decoration". Use only mapped facts for
+  objects (OSM or another licensed source, checked); style and decoration may be invented but say which is
+  which, in the app's credits/README and in your reply.
+- Measure frame rate before and after (same machine, alternate old and new runs: it is noisy). Show me
+  screenshots. Commit after each place; push only when I say.
 
-Where things stand:
-- The map is CesiumJS (src/geo/engine.ts). The ground is the "drawn map": imagery tiles painted in the
-  browser (src/geo/sources/drawnMap.ts) from OSM land use and coastline over Copernicus hill shading.
-  Beaches today are only a flat sand colour (LANDUSE_STYLE.beach, #f2e0ae) plus stepped "shallows"
-  bands and a bright surf line painted into those tiles. The sea is flattened to sea level from the OSM
-  coastline in src/geo/sources/terrain.ts, with a 25 m ramp at the shore. Palms and other trees are
-  instanced 3D Tiles (src/geo/treesLayer.ts, scripts/data/build_trees.py).
-- Beach polygons come from OSM (natural=beach) in public/data/landuse/vizag-landuse.json
-  (src/geo/sources/landuse.ts reads it). Beach landmarks: RK Beach, Rushikonda, Yarada
-  (src/data/landmarks.ts).
-- three.js is NOT in the project yet. Decide first how it joins Cesium, and test before building on it:
-  (a) a three.js canvas over Cesium's, with its camera synced each frame from Cesium's camera
-  (the known Cesium + three.js pattern; depth doesn't mix, so 3D objects won't hide behind
-  Cesium buildings or hills), or (b) using three.js only to build geometry and export glTF that
-  Cesium renders as models or 3D Tiles (depth, lighting and picking stay correct). Recommend one,
-  with the trade-offs, and ask me before committing to it.
-- Ideas to explore for the beaches: animated waves and foam along the surf line, wet-sand band,
-  sand texture or ripples, beach details (umbrellas, boats, fishing catamarans at the right
-  places only if mapped in OSM), water that shimmers. Keep positions real: "geographic accuracy
-  matters more than decoration".
-- Keep frame rate: measure before and after (puppeteer scripts; Chrome is cached under
-  ~/.cache/puppeteer/chrome/). Show me screenshots of visual changes. Commit after each piece;
-  push only when I say.
+Where things stand (all pushed except the last two commits, see "Done" below): beaches have painted wet
+sand, dunes and ripples; animated surf (three.js builds the strips, Cesium draws them); 8 statues at RK
+Beach. three.js is now in the project and is used only to BUILD geometry that Cesium renders (decided with
+me: an overlay canvas can't be hidden behind buildings and hills).
 
-Parked for later (don't do now): buildings don't blend with the ground: there is a hard edge
-where walls meet the ground (no contact shadow or ambient occlusion), and roofs/walls read a bit
-flat against the pale ground.
+Parked for later (don't do unless I ask): buildings don't blend with the ground (hard edge where walls
+meet the ground, no contact shadow or ambient occlusion; roofs/walls read flat against the pale ground).
 ```
 
 ## Direction (decided by the user)
@@ -71,16 +59,16 @@ flat against the pale ground.
 - **Shoreline sawtooth fixed** (2026-12-11): the sheer step from shore to sea level followed the mesh grid. `terrain.ts` now ramps the first 25 m of water down to sea level (`LanduseIndex.coastDistance`); land heights are unchanged, so nothing placed on the DEM floats. About +0.05 ms per terrain tile.
 - **Facade detail on the buildings** (2026-12-12; the user said the buildings were still plain boxes): `build_tiles.py` adds a per-vertex `_FACADE` grid (whole window bays per wall, whole storeys per building) and parapets on buildings ≥ 15 m; `FACADE_SHADER` in `sources/buildings.ts` draws windows, floor lines, a darker wall foot and varied concrete roofs, fades the windows to their average tone at a distance, and lights about a third of them at Night. A warm fill (`fill` per preset in `lighting.ts`) replaced the near-black shaded walls. Tiles 20 → 25 MB (10.5 → 15.4 MB gzipped); pre-facade tiles are in `.data-work/buildings-tiles-draco/`.
 - **Smoother wheel zoom** (same day; the user asked for smoother scrolling): the wheel and touchpad pinch now glide towards the point under the cursor (`camera.ts`, `WHEEL_*`) instead of Cesium's one jump per notch, and drawn-map tiles are painted from a queue between frames (`queuePaint` in `drawnMap.ts`, 8 ms slices, newest first) instead of all inside the frame that asks for them. Measured side by side with the previous commit, frame times are similar (the machine was noisy, 2–3× between identical runs); what changes is the motion itself. Page scrolling measured smooth before and after (median frame ~1 ms). The remaining one-off stall (0.3–0.5 s, first visit only) is the 12 tree shader variants compiling when trees first come into range.
+- **Beaches (2026-12-12, seventh session; user chose "three.js builds geometry, Cesium draws it")**:
+  - Sand and sea painted in the map tiles (`src/geo/sources/beachPaint.ts`, called from `drawnMap.ts`): sea colour is a gradient by distance from the OSM coastline (replaced the stepped shallows); sand goes wet, damp, dry, then a warmer patchy backshore by distance from the coast, with soft dunes (shading), patchy wind ripples, grain, a tide line and sparse specks. Anchored to ground metres, so it is continuous across tiles. Beach polygons that stop short of the coast are extended up to 45 m to the coastline (decoration beyond the mapped outline). The dashed beach outlines are no longer drawn (`overlays.ts`). Cost: painting a tile at Yarada at the closest zoom is about 30 ms (was 14 ms, one tile, only at the widest beach).
+  - Animated surf (`surfLayer.ts`, `surfGeometry.ts`, `surfShader.ts`): three.js (lazy chunk, 50 kB gzipped) builds 27 strips along the OSM coastline beside beach polygons and exports glTF in the browser (about 200 ms, once, when a beach first comes within 2.5 km); Cesium draws them with a `CustomShader`, so buildings and hills hide them. The shader draws three waves in turn (21 s cycle): a swell, breaking lacy foam, a sheet of water up the sand, wet sand that dries, light patterns in the shallows and a few glints. Redraws at 30 fps (20 on low power) only while a beach is on screen, otherwise none; `prefers-reduced-motion` keeps it still. The first version looked like contour lines to the user ("not like a beach"); the rewrite is the one in the code. Motion is decoration, not tide or swell data.
+  - 8 statues beside RK Beach from OSM (`artwork_type=statue` within 150 m of a beach; `scripts/data/build_beach_statues.py` -> `public/data/beach/vizag-beach-statues.json`; drawn by `landmarkModels.ts` as generic figures on plinths facing the nearest sea). Size, pose and facing are not mapped. OSM maps **no** boats, umbrellas, sunbeds, lifeguard posts or catamarans at any Vizag beach (checked 2026-12-12), so none were drawn. Other mapped artwork near RK Beach (installations "Dinosaur", "Mermaids", sculptures) was left out: the user said statues only.
+  - Gotchas: Cesium's shader preprocessor crashes on a one-line `/** */` comment inside GLSL (use `//`); a vertex pulled a few metres towards the eye stops the strips z-fighting with the terrain; Vite hot reload mid-run detaches puppeteer's page (edit, wait, then run).
 - `npm run build` passes (main chunk 314 kB; Cesium chunk 4.0 MB, 1.07 MB gzipped).
 
 ## Next, in order
 
-0. **Beaches (in progress, 2026-12-12).** The user chose: three.js builds geometry, Cesium draws it (no overlay canvas: it can't be hidden by buildings).
-   - Done: wet sand, grain, tide line and a smooth sea colour in the map tiles (`sources/beachPaint.ts`); beach outlines no longer drawn.
-   - Done: animated surf at coastal beaches (`surfLayer.ts`, `surfGeometry.ts` with three.js, `surfShader.ts`), 30 fps redraw only while in view. Cesium crashes on a one-line `/** */` comment inside GLSL; use `//`.
-   - Done: surf redone as breaking lacy foam, wash and wet sand (user said the first version didn't look real). Beach objects: OSM maps no boats, umbrellas or lifeguard posts, so only the 8 statues at RK Beach were added (`build_beach_statues.py`, `landmarkModels.ts`).
-   - Next (optional): water shimmer.
-   - **Parked:** buildings don't blend with the ground (hard wall-to-ground edge, no contact shadow).
+0. **Detailing of specific places (next, chosen by the user 2026-12-12):** the user will name the places; see the prompt above. Ideas not done for beaches: water shimmer beyond the current glints, beach objects (nothing mapped in OSM to place), sand at Rushikonda/Yarada at ground level. **Parked:** buildings don't blend with the ground (hard wall-to-ground edge, no contact shadow).
 
 1. **"About the builder" section (step 3): ask the user** for the name to show, a short bio, links (GitHub, LinkedIn, website) and whether to include a photo. Don't use their account email or invent anything. Place it at the end of the About section (`src/components/sections/AboutSection.tsx`) or as a footer block, in the existing style.
 2. **Vercel (step 4): checked 2026-12-11** at https://vizagcity.vercel.app (commit `4fbf4ce`): routing and place search work through `api/ors.js` (another origin gets 403); data tiles, `.b3dm` and `.cmpt` included, arrive Brotli-compressed; no failed requests or console errors; buses work. The build uses the user's ion token: **they still need to restrict it** to the Vercel URL in the ion dashboard (not verifiable from here). A second Vercel project, `vizag`, also builds on every push; ask whether it is wanted.
@@ -92,11 +80,18 @@ flat against the pale ground.
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) was pushed up to `4fbf4ce` on 2026-12-11. The active `gh` account (`rajuspotmies`) has no write access (403); with the user's OK, push by switching to the owner account `23335a0504raju` (`gh auth switch`), then switch back. Every push deploys to Vercel. Push only when the user says so.
+Origin (https://github.com/23335a0504raju/VizagCity.git) was pushed up to `7f4d3ea` on 2026-12-12 (the statues). The sand commit (`632bfdc`) and this handoff are local only. The active `gh` account (`rajuspotmies`) has no write access (403); with the user's OK, push by switching to the owner account `23335a0504raju` (`gh auth switch`), then switch back. Every push deploys to Vercel. Push only when the user says so.
 
 ## Waiting on the user
 
 - **About the builder:** name, short bio, links, photo yes/no.
+
+## How to test (what worked this session)
+
+- Test server: `VITE_CESIUM_ION_TOKEN=" " npx vite --port 5195 --strictPort --bypass-lock` (started in the background; stop it by its port's process id, not the user's 5173).
+- Puppeteer: `puppeteer-core` with the cached Chrome (`~/.cache/puppeteer/chrome/win64-*/chrome-win64/chrome.exe`), launched with `--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist --disable-frame-rate-limit --disable-gpu-vsync`, 1600x900. Open `http://localhost:5195/?explore`, wait for `window.__vizagEngine.initialised`, then `window.__vizag` is the CesiumWidget. Place the camera with `camera.lookAt(Cartesian3.fromDegrees(lon, lat, __vizagEngine.heightAt(lon, lat)), new HeadingPitchRange(h, p, range))` then `lookAtTransform(IDENTITY)` (import Cesium from the page's `/deps/cesium.js` URL). Wait until `globe.tilesLoaded` and the buildings and trees tilesets have loaded before the screenshot.
+- Frame rate: count `scene.postRender` over 3-4 s while calling `requestRender()`. The machine is noisy: alternate old and new code (`git stash`) two or three times. Painting a drawn-map tile can be timed with `imageryProvider.paint(w, s, e, n)`.
+- Good view spots (lon, lat, heading, pitch, range m): RK close 83.3211 17.7122 320 -28 450; RK shore 83.3228 17.71345 320 -55 160; Rushikonda 83.3853 17.7808 290 -30 600; Yarada 83.2648 17.6534 300 -30 900.
 
 ## Rules to keep (from the user)
 
