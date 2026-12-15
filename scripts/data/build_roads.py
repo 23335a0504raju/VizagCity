@@ -5,8 +5,13 @@ Output: public/data/roads/vizag-roads.json
   {
     "attribution": "...", "osmTimestamp": "...",
     "classes": ["major", "secondary", "local", "service", "path"],
-    "roads": [[classIndex, name, [lon0*1e5, lat0*1e5, dlon, dlat, ...]], ...]
+    "roads": [[classIndex, name, [lon0*1e5, lat0*1e5, dlon, dlat, ...], flags], ...]
   }
+flags (the app paints carriageway widths and road markings from them):
+  bits 0-3  OSM `lanes` (0 = not mapped, capped at 15)
+  bit 4     one-way (one carriageway of a divided road, or a one-way street)
+  bit 5     bridge (flyovers, bridges)
+  bit 6     marked pedestrian crossing (a footway tagged `footway=crossing` that is not `crossing=unmarked`)
 Coordinates are integers in 1e-5 degrees (~1 m), delta-encoded after the first
 point, and simplified with a 1.5 m tolerance.
 
@@ -27,6 +32,21 @@ CLASS_OF = {
 CLASSES = ['major', 'secondary', 'local', 'service', 'path']
 
 
+def flags_of(tags):
+    try:
+        lanes = min(15, max(0, int(str(tags.get('lanes', '0')).split(';')[0])))
+    except ValueError:
+        lanes = 0
+    f = lanes
+    if tags.get('oneway') in ('yes', '-1', '1') or tags.get('junction') == 'roundabout':
+        f |= 16
+    if tags.get('bridge') not in (None, 'no'):
+        f |= 32
+    if tags.get('footway') == 'crossing' and tags.get('crossing') not in ('unmarked', 'no'):
+        f |= 64
+    return f
+
+
 def main(src, out):
     data = json.load(open(src, encoding='utf-8'))
     roads, counts, km = [], [0] * 5, [0.0] * 5
@@ -43,7 +63,7 @@ def main(src, out):
                 flat += [x1 - x0, y1 - y0]
         if len(flat) < 4:
             continue
-        roads.append([c, tags.get('name:en') or tags.get('name') or '', flat])
+        roads.append([c, tags.get('name:en') or tags.get('name') or '', flat, flags_of(tags)])
         counts[c] += 1
         km[c] += line.length * 111.0
     roads.sort(key=lambda r: r[0])

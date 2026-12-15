@@ -10,14 +10,20 @@ interface RoadsDoc {
   attribution: string;
   osmTimestamp?: string;
   classes: string[];
-  roads: [number, string, number[]][];
+  roads: [number, string, number[], number?][];
 }
 
 /** Road classes in the file: 0 major, 1 secondary, 2 local, 3 service, 4 path. */
 export const ROAD_CLASSES = 5;
 
+/** Flag bits from build_roads.py: lanes in bits 0-3 (0 = not mapped), then these. */
+export const ROAD_ONEWAY = 16;
+export const ROAD_BRIDGE = 32;
+export const ROAD_ZEBRA = 64;
+
 export interface Road {
   cls: number;
+  flags: number;
   coords: Float64Array; // [lon, lat, lon, lat, ...]
   west: number;
   south: number;
@@ -37,7 +43,7 @@ export class RoadsIndex {
   private cellN = -Infinity;
 
   constructor(doc: RoadsDoc) {
-    for (const [cls, , flat] of doc.roads) {
+    for (const [cls, , flat, flags = 0] of doc.roads) {
       const coords = new Float64Array(flat.length);
       let x = 0;
       let y = 0;
@@ -54,7 +60,7 @@ export class RoadsIndex {
         if (lat < south) south = lat;
         if (lat > north) north = lat;
       }
-      const idx = this.roads.push({ cls, coords, west, south, east, north }) - 1;
+      const idx = this.roads.push({ cls, flags, coords, west, south, east, north }) - 1;
       this.cellW = Math.min(this.cellW, Math.floor(west / CELL));
       this.cellE = Math.max(this.cellE, Math.floor(east / CELL));
       this.cellS = Math.min(this.cellS, Math.floor(south / CELL));

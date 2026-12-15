@@ -3,7 +3,7 @@ import type { LocalDem } from '../../services/elevation/localDem';
 import { coastLattice, paintBeaches, paintBunker, paintSea } from './beachPaint';
 import { loadLanduse, type LanduseIndex, type Poly } from './landuse';
 import { COVER_CREDIT, loadCover, type CoverIndex } from './cover';
-import { loadRoads, type RoadsIndex } from './roadsData';
+import { loadRoads, ROAD_BRIDGE, ROAD_ONEWAY, ROAD_ZEBRA, type Road, type RoadsIndex } from './roadsData';
 
 /**
  * "Drawn map": the miniature-model ground. Each imagery tile is painted in the
@@ -25,19 +25,81 @@ import { loadRoads, type RoadsIndex } from './roadsData';
 const TILE = 256;
 
 /**
- * Road style per class (major, secondary, local, service, path): colour, a nominal width in metres (drawn at
- * least `minPx` wide), and the coarsest tile (metres per pixel) at which the class is drawn, so minor roads
- * appear only as the camera comes closer. Warm gold arterials and white streets, like painted roads on a model.
+ * Road style per class (major, secondary, local, service, path): asphalt colour, carriageway width in metres
+ * for a two-way road and for one carriageway of a one-way or divided road (used when OSM maps no `lanes`),
+ * the narrowest it is drawn in pixels, and the coarsest tile (metres per pixel) at which the class is drawn.
+ * Roads look like real ones: grey asphalt, light footpath kerbs on the main roads, and close up white edge
+ * lines, dashed centre and lane lines, zebra crossings where OSM maps them, and flyovers with a shadow.
+ * Widths follow OSM `lanes` (3.4 m a lane) where mapped (582 ways), otherwise the class default; markings
+ * follow the lanes and one-way tags, so they are a likely layout, not a survey of the paint on the road.
  */
-const ROAD_STYLE: { colour: string; metres: number; minPx: number; maxMpp: number }[] = [
-  { colour: 'rgba(232,178,79,0.92)', metres: 14, minPx: 1.6, maxMpp: Infinity },
-  { colour: 'rgba(255,250,240,0.95)', metres: 10, minPx: 1.3, maxMpp: Infinity },
-  { colour: 'rgba(255,255,255,0.85)', metres: 6, minPx: 0.9, maxMpp: 7 },
-  { colour: 'rgba(255,255,255,0.4)', metres: 4, minPx: 0.8, maxMpp: 3.5 },
-  { colour: 'rgba(122,154,106,0.75)', metres: 2, minPx: 0.8, maxMpp: 3 },
+const ROAD_STYLE: { colour: string; metres: number; oneway: number; minPx: number; maxMpp: number }[] = [
+  { colour: '#74777b', metres: 14, oneway: 7.5, minPx: 1.6, maxMpp: Infinity },
+  { colour: '#7e8084', metres: 10, oneway: 6.5, minPx: 1.3, maxMpp: Infinity },
+  { colour: '#96989a', metres: 6, oneway: 5, minPx: 0.9, maxMpp: 7 },
+  { colour: '#abacaa', metres: 4, oneway: 3.5, minPx: 0.8, maxMpp: 3.5 },
+  { colour: 'rgba(176,156,120,0.75)', metres: 2, oneway: 2, minPx: 0.8, maxMpp: 3 },
 ];
-/** A soft darker edge under major and secondary roads at close range, so they read against pale ground. */
-const ROAD_CASING = 'rgba(120,96,60,0.22)';
+const LANE_M = 3.4;
+/** Footpath and kerb either side of major and secondary roads (decoration: OSM maps few sidewalks here). */
+const KERB = '#ddd7cb';
+const KERB_M = 1.8;
+const MARK = 'rgb(248,247,240)';
+/** Road markings are painted on tiles finer than this (metres per pixel: zoom levels 18 to 20). */
+const MARK_MPP = 0.8;
+
+interface RoadPx {
+  r: Road;
+  metres: number;
+  w: number;
+  px: Float32Array;
+}
+
+/** Carriageway width in metres: from OSM `lanes` where mapped, else the class default. */
+function roadMetres(r: Road): number {
+  const s = ROAD_STYLE[r.cls];
+  if (r.cls >= 4) return s.metres;
+  const lanes = r.flags & 15;
+  const oneway = (r.flags & ROAD_ONEWAY) !== 0;
+  if (lanes) return Math.max(lanes * LANE_M, oneway ? 3 : 5.5);
+  return oneway ? s.oneway : s.metres;
+}
+
+/** Traces a polyline (pixel pairs) shifted sideways by `d` pixels (left of travel for d > 0). */
+function traceOffset(ctx: CanvasRenderingContext2D, p: Float32Array, d: number) {
+  const n = p.length / 2;
+  for (let i = 0; i < n; i++) {
+    let nx = 0;
+    let ny = 0;
+    let ax = 0;
+    let ay = 0;
+    if (i > 0) {
+      const dx = p[2 * i] - p[2 * i - 2];
+      const dy = p[2 * i + 1] - p[2 * i - 1];
+      const l = Math.hypot(dx, dy) || 1;
+      nx += dy / l;
+      ny -= dx / l;
+    }
+    if (i < n - 1) {
+      const dx = p[2 * i + 2] - p[2 * i];
+      const dy = p[2 * i + 3] - p[2 * i + 1];
+      const l = Math.hypot(dx, dy) || 1;
+      ax = dy / l;
+      ay = -dx / l;
+      nx += ax;
+      ny += ay;
+    }
+    const l = Math.hypot(nx, ny) || 1;
+    nx /= l;
+    ny /= l;
+    // Keep the offset line parallel through bends (miter), limited on sharp turns.
+    const k = i > 0 && i < n - 1 ? 1 / Math.max(0.5, nx * ax + ny * ay) : 1;
+    const x = p[2 * i] + nx * d * k;
+    const y = p[2 * i + 1] + ny * d * k;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+}
 
 type RGB = [number, number, number];
 const SEA: RGB = [150, 199, 204];
@@ -301,51 +363,133 @@ class DrawnMapProvider {
   private paintRoads(ctx: CanvasRenderingContext2D, west: number, south: number, east: number, north: number) {
     const sx = TILE / (east - west);
     const sy = TILE / (north - south);
-    const metresPerPx = ((east - west) * 111_320 * Math.cos((((south + north) / 2) * Math.PI) / 180)) / TILE;
-    const widthPx = (c: number) => Math.max(ROAD_STYLE[c].minPx, ROAD_STYLE[c].metres / metresPerPx);
-    // Look a little beyond the tile so a road just outside it still paints its edge.
-    const pad = (Math.max(widthPx(0), widthPx(1)) + 2) / sx;
+    const m = ((east - west) * 111_320 * Math.cos((((south + north) / 2) * Math.PI) / 180)) / TILE;
+    // Look a little beyond the tile so a road just outside it still paints its edge (widest roads ~30 m).
+    const pad = (Math.max(3, (30 + 2 * KERB_M) / m) + 3) / sx;
     const found = this.roads!.query(west - pad, south - pad, east + pad, north + pad);
     if (!found.length) return;
-    const byClass: (typeof found)[] = ROAD_STYLE.map(() => []);
-    for (const r of found) if (metresPerPx < ROAD_STYLE[r.cls].maxMpp) byClass[r.cls].push(r);
-    const trace = (list: typeof found) => {
-      ctx.beginPath();
-      for (const r of list) {
-        const c = r.coords;
-        let px = (c[0] - west) * sx;
-        let py = (north - c[1]) * sy;
-        ctx.moveTo(px, py);
-        for (let k = 2; k < c.length; k += 2) {
-          const x = (c[k] - west) * sx;
-          const y = (north - c[k + 1]) * sy;
-          // Skip vertices under half a pixel apart (keep the last one so the line ends where it should).
-          if (Math.abs(x - px) + Math.abs(y - py) < 0.5 && k < c.length - 2) continue;
-          ctx.lineTo(x, y);
-          px = x;
-          py = y;
-        }
+
+    const items: RoadPx[] = [];
+    for (const r of found) {
+      const s = ROAD_STYLE[r.cls];
+      if (m >= s.maxMpp) continue;
+      const c = r.coords;
+      const px: number[] = [];
+      let lx = Infinity;
+      let ly = Infinity;
+      for (let k = 0; k < c.length; k += 2) {
+        const x = (c[k] - west) * sx;
+        const y = (north - c[k + 1]) * sy;
+        // Skip vertices under half a pixel apart (keep the last one so the line ends where it should).
+        if (Math.abs(x - lx) + Math.abs(y - ly) < 0.5 && k < c.length - 2) continue;
+        px.push(x, y);
+        lx = x;
+        ly = y;
+      }
+      if (px.length < 4) continue;
+      const metres = roadMetres(r);
+      items.push({ r, metres, w: Math.max(s.minPx, metres / m), px: Float32Array.from(px) });
+    }
+
+    const trace = (p: Float32Array) => {
+      ctx.moveTo(p[0], p[1]);
+      for (let k = 2; k < p.length; k += 2) ctx.lineTo(p[k], p[k + 1]);
+    };
+    /** Strokes the roads in one colour, batched by width. */
+    const stroke = (list: RoadPx[], width: (it: RoadPx) => number, colour: string) => {
+      const groups = new Map<number, RoadPx[]>();
+      for (const it of list) {
+        const w = Math.round(width(it) * 4) / 4;
+        const g = groups.get(w);
+        if (g) g.push(it);
+        else groups.set(w, [it]);
+      }
+      ctx.strokeStyle = colour;
+      for (const [w, g] of groups) {
+        ctx.beginPath();
+        for (const it of g) trace(it.px);
+        ctx.lineWidth = w;
+        ctx.stroke();
       }
     };
+
+    const marks = m < MARK_MPP;
+    const markPx = Math.max(0.6, 0.15 / m);
+    const markAlpha = Math.min(1, 0.15 / m / 0.6 + 0.35);
+    const dash = [3 / m, 4.5 / m];
+    /** Edge lines, centre line and lane lines on major and secondary roads (and any road with lanes mapped). */
+    const markings = (list: RoadPx[]) => {
+      ctx.save();
+      ctx.lineCap = 'butt';
+      ctx.strokeStyle = MARK;
+      ctx.globalAlpha = markAlpha;
+      ctx.lineWidth = markPx;
+      const solid: [Float32Array, number][] = [];
+      const dashed: [Float32Array, number][] = [];
+      for (const it of list) {
+        const { r, metres } = it;
+        if (r.cls > 2 || metres < 5.5 || (r.cls === 2 && !(r.flags & 15))) continue;
+        const half = (metres / 2 - 0.35) / m;
+        const oneway = (r.flags & ROAD_ONEWAY) !== 0;
+        if (r.cls <= 1) {
+          solid.push([it.px, half], [it.px, -half]);
+        }
+        const lanes = Math.max(oneway ? 1 : 2, (r.flags & 15) || Math.round(metres / LANE_M));
+        // Lane lines across the carriageway; a two-way road's centre line is one of them.
+        for (let k = 1; k < lanes; k++) dashed.push([it.px, (-metres / 2 + (k * metres) / lanes) / m]);
+      }
+      ctx.beginPath();
+      for (const [p, d] of solid) traceOffset(ctx, p, d);
+      ctx.stroke();
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      for (const [p, d] of dashed) traceOffset(ctx, p, d);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    /** Footpath kerbs (close up), then asphalt, minor classes first so major roads sit on top. */
+    const surface = (list: RoadPx[]) => {
+      if (m < 6) {
+        const kerbed = list.filter((it) => it.r.cls <= 1);
+        stroke(kerbed, (it) => it.w + Math.max(1.4, (2 * KERB_M) / m), KERB);
+      }
+      for (let c = ROAD_STYLE.length - 1; c >= 0; c--) {
+        const list2 = list.filter((it) => it.r.cls === c);
+        if (list2.length) stroke(list2, (it) => it.w, ROAD_STYLE[c].colour);
+      }
+    };
+
     ctx.save();
     ctx.globalAlpha = 1;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    // Minor classes first so major roads sit on top.
-    for (let c = ROAD_STYLE.length - 1; c >= 0; c--) {
-      const list = byClass[c];
-      if (!list.length) continue;
-      const w = widthPx(c);
-      if (c <= 1 && metresPerPx < 6) {
-        trace(list);
-        ctx.strokeStyle = ROAD_CASING;
-        ctx.lineWidth = w + 1.6;
-        ctx.stroke();
+    const ground = items.filter((it) => !(it.r.flags & ROAD_BRIDGE));
+    const bridges = items.filter((it) => it.r.flags & ROAD_BRIDGE && it.r.cls <= 3);
+    surface(ground);
+    if (marks) {
+      markings(ground);
+      // Zebra crossings: a 3 m band of 0.5 m stripes along the mapped crossing.
+      const zebras = items.filter((it) => it.r.flags & ROAD_ZEBRA);
+      if (zebras.length) {
+        ctx.save();
+        ctx.lineCap = 'butt';
+        ctx.setLineDash([0.5 / m, 0.5 / m]);
+        ctx.globalAlpha = markAlpha;
+        stroke(zebras, () => 3 / m, MARK);
+        ctx.restore();
       }
-      trace(list);
-      ctx.strokeStyle = ROAD_STYLE[c].colour;
-      ctx.lineWidth = w;
-      ctx.stroke();
+    }
+    if (bridges.length) {
+      // Flyovers and bridges on top, with a soft shadow to the south-east and a light parapet edge.
+      const off = Math.min(6, Math.max(1, 3 / m));
+      ctx.save();
+      ctx.translate(off * 0.6, off);
+      stroke(bridges, (it) => it.w + 1, 'rgba(45,35,25,0.28)');
+      ctx.restore();
+      stroke(bridges, (it) => it.w + Math.max(1, 1.2 / m), '#e8e3d8');
+      surface(bridges.map((it) => it));
+      if (marks) markings(bridges);
     }
     ctx.restore();
   }
