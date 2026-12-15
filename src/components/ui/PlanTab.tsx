@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { LANDMARKS } from '../../data/landmarks';
 import { BUS_TYPE_COLORS } from '../../geo/busColors';
 import { formatClock, type BusSchedule } from '../../services/buses';
+import { whereAmI } from '../../services/busLinks';
 import { plan, pointEndpoint, stopEndpoint, walkMinutes, type Endpoint, type Journey, type Leg } from '../../services/planner';
 import { loadTimetable, type Timetable } from '../../services/timetable';
 import { useCityStore } from '../../store/useCityStore';
@@ -126,6 +127,7 @@ function LegRow({ leg, schedule, change }: { leg: Leg; schedule: BusSchedule; ch
 function Picker({ label, value, onChange, schedule }: { label: string; value: Endpoint | null; onChange: (e: Endpoint | null) => void; schedule: BusSchedule }) {
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
+  const [locating, setLocating] = useState<string>();
   const q = text.trim().toLowerCase();
   const options = useMemo(() => {
     if (!q) return [];
@@ -167,6 +169,34 @@ function Picker({ label, value, onChange, schedule }: { label: string; value: En
             aria-label={`${label}: bus stop or landmark`}
             className="w-full rounded-xl border border-ink/15 bg-card px-3 py-1.5 text-[13px]"
           />
+          {locating && <p className="mt-1 text-[12px] text-laterite">{locating}</p>}
+          {open && !q && (
+            <ul className="glass-dark absolute top-full right-0 left-0 z-10 mt-1 max-h-[220px] overflow-auto rounded-xl p-1">
+              {!q && (
+                <li>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setOpen(false);
+                      setLocating('Finding you…');
+                      whereAmI().then(
+                        (here) => {
+                          setLocating(undefined);
+                          onChange(pointEndpoint('My location', here, schedule));
+                        },
+                        (e) => setLocating(e instanceof Error ? e.message : 'Your location could not be found.'),
+                      );
+                    }}
+                    className="flex w-full flex-col rounded-lg px-2 py-1.5 text-left text-[12.5px] font-semibold hover:bg-ink/[0.06]"
+                  >
+                    My location
+                    <small className="text-[11px] font-medium text-ink/55">Nearest stops within 1.2 km · stays in your browser</small>
+                  </button>
+                </li>
+              )}
+            </ul>
+          )}
           {open && options.length > 0 && (
             <ul className="glass-dark absolute top-full right-0 left-0 z-10 mt-1 max-h-[220px] overflow-auto rounded-xl p-1">
               {options.map((o) => (

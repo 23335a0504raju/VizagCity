@@ -173,7 +173,7 @@ const NO_ROUTE = { busRoute: null, busTrip: null, busDirection: null, busDepartu
 
 const TIMES: readonly TimeOfDay[] = ['morning', 'sunset', 'night'];
 
-/** Deep links: ?time=night&landmark=kailasagiri&explore&buses */
+/** Deep links: ?time=night&landmark=kailasagiri&explore&buses&route=B011&stop=RTC%20Complex */
 function initialFromUrl() {
   const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
   const time = params.get('time');
@@ -182,8 +182,8 @@ function initialFromUrl() {
     timeOfDay: TIMES.includes(time as TimeOfDay) ? (time as TimeOfDay) : 'morning',
     selectedLandmarkId: landmark?.id ?? null,
     isDrawerOpen: Boolean(landmark),
-    isExploring: Boolean(landmark) || params.has('explore') || params.has('buses'),
-    busesOn: params.has('buses'),
+    isExploring: Boolean(landmark) || params.has('explore') || params.has('buses') || params.has('route') || params.has('stop'),
+    busesOn: params.has('buses') || params.has('route') || params.has('stop'),
     cameraRequest: (landmark ? { kind: 'landmark', id: landmark.id, key: 0 } : { kind: 'overview', key: 0 }) as CameraRequest,
   };
 }

@@ -3,6 +3,7 @@ import { BUS_TYPE_COLORS } from '../../geo/busColors';
 import { busClock, formatClock, inMap, loadBuses, type BusSchedule, type BusStop } from '../../services/buses';
 import { currentTrip, loadTimetable, progress, type Direction, type Progress, type Timetable, type TimetableTrip } from '../../services/timetable';
 import { useCityStore } from '../../store/useCityStore';
+import { CopyLink } from './CopyLink';
 import { CloseIcon } from './icons';
 
 /** Height of one stop in the timeline (px); the bus marker slides by it. */
@@ -152,6 +153,9 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
               {info.osmRef && ` · APSRTC code ${info.code}`}
             </span>
           </div>
+          <span className="ml-auto flex-none">
+            <CopyLink />
+          </span>
           <button type="button" onClick={() => actions.selectBusRoute(null)} aria-label="Close route details" className="glass-edge grid h-8 w-8 flex-none place-items-center rounded-full bg-card transition-transform hover:scale-110">
             <CloseIcon className="h-4 w-4" />
           </button>

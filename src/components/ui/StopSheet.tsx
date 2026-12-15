@@ -3,6 +3,7 @@ import { BUS_TYPE_COLORS } from '../../geo/busColors';
 import { busClock, formatClock, loadBuses, type BusSchedule, type StopPlace } from '../../services/buses';
 import { loadTimetable, type Call, type Timetable } from '../../services/timetable';
 import { useCityStore } from '../../store/useCityStore';
+import { CopyLink } from './CopyLink';
 import { CloseIcon } from './icons';
 
 /** Departures listed under "Next buses". */
@@ -129,6 +130,9 @@ function Details({ place, open, schedule, timetable }: { place: StopPlace; open:
           ) : (
             <span className="rounded-full bg-turmeric/20 px-2.5 py-0.5 text-[10.5px] font-bold tracking-[0.05em] uppercase">Bus stop</span>
           )}
+          <span className="ml-auto">
+            <CopyLink />
+          </span>
           <button type="button" onClick={() => actions.selectBusStop(null)} aria-label="Close stop details" className="glass-edge grid h-8 w-8 flex-none place-items-center rounded-full bg-card transition-transform hover:scale-110">
             <CloseIcon className="h-4 w-4" />
           </button>

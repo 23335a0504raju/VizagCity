@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BUS_TYPE_COLORS } from '../../geo/busColors';
-import { busClock, formatClock, loadBuses, type BusSchedule } from '../../services/buses';
+import { busClock, formatClock, loadBuses, metresBetween, type BusSchedule } from '../../services/buses';
 import { useCityStore } from '../../store/useCityStore';
 import { CloseIcon } from './icons';
 import { PlanTab } from './PlanTab';
+import { whereAmI } from '../../services/busLinks';
 
 /**
  * Scheduled city buses: the time shown and a searchable route list. Picking a route opens RouteSheet.tsx. Everything
@@ -22,6 +23,7 @@ export function BusPanel() {
   const [schedule, setSchedule] = useState<BusSchedule>();
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
+  const [near, setNear] = useState<{ busy?: boolean; error?: string; stops?: { id: number; name: string; metres: number }[] }>();
   const [tab, setTab] = useState<'routes' | 'plan'>('routes');
   // Whole minutes only: the panel shows no seconds, so it re-renders once a minute of bus time, not on a timer.
   const [minute, setMinute] = useState(() => Math.floor(busClock(useCityStore.getState().busOffset)));
@@ -56,6 +58,23 @@ export function BusPanel() {
       : schedule.routes.map((_, id) => id).sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || schedule.routes[a].name.localeCompare(schedule.routes[b].name));
     return ids.map((id) => ({ ...schedule.routes[id], id }));
   }, [schedule, query, counts]);
+
+  /** The three nearest stops to where the person is (straight-line), if they are anywhere near the map. */
+  const findNear = async () => {
+    if (!schedule) return;
+    setNear({ busy: true });
+    try {
+      const here = await whereAmI();
+      const stops = schedule
+        .places()
+        .map((p) => ({ id: p.id, name: p.name, metres: metresBetween(p, here) }))
+        .sort((a, b) => a.metres - b.metres)
+        .slice(0, 3);
+      setNear(stops[0].metres > 5000 ? { error: 'You’re more than 5 km from any stop on this map.' } : { stops });
+    } catch (e) {
+      setNear({ error: e instanceof Error ? e.message : 'Your location could not be found.' });
+    }
+  };
 
   if (!on || !isExploring) return null;
 
@@ -138,6 +157,25 @@ export function BusPanel() {
       </div>
       {tab === 'plan' && schedule && <PlanTab schedule={schedule} minute={minute} />}
       {tab === 'routes' && (<>
+      <div className="mt-2">
+        <button type="button" onClick={findNear} disabled={!schedule || near?.busy} className="rounded-full bg-ink/[0.06] px-3 py-1 text-[12px] font-semibold hover:bg-ink/[0.12] disabled:opacity-50">
+          {near?.busy ? 'Finding you…' : 'Stops near me'}
+        </button>
+        {near?.error && <p className="mt-1 text-[12px] text-laterite">{near.error}</p>}
+        {near?.stops && (
+          <ul className="mt-1">
+            {near.stops.map((p) => (
+              <li key={p.id}>
+                <button type="button" onClick={() => useCityStore.getState().selectBusStop(p.id, { lon: schedule!.places()[p.id].lon, lat: schedule!.places()[p.id].lat })} className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-[12.5px] hover:bg-ink/[0.06]">
+                  <span className="truncate font-semibold">{p.name}</span>
+                  <span className="flex-none font-mono text-[11px] text-ink/55 tabular-nums">{Math.round(p.metres)} m</span>
+                </button>
+              </li>
+            ))}
+            <li className="px-2 text-[10.5px] text-ink/50">Straight-line distance from where your browser says you are. Not sent anywhere.</li>
+          </ul>
+        )}
+      </div>
       <input
         type="search"
         value={query}
