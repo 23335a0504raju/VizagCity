@@ -103,10 +103,11 @@ Parked:
 
 8. **Contact shadow at building bases:** tried a soft ground halo painted into the drawn-map tiles from all 155,557 footprints (2 MB gzipped, 0.7 MB for buildings of 6 m and up). The halo is hidden under the 3D building and only a thin rim shows outside the walls, and most Vizag buildings are 3-5 m, so the gain was not worth the data. Reverted, not committed. The facade shader already darkens the wall foot.
 
+9. **About the builder** (`BuilderSection.tsx`, `public/builder/raju.jpg`): details from raju-codes.me and the résumé the user attached; the résumé wins where they differ (site says B.Tech AI&ML 2023-present, résumé says B.Tech CSE 2026). Photo cropped from the site's cover image. No phone or email, on purpose.
+
 Still waiting on the user:
 
-6. **Place-by-place detailing:** the user names a place and what is wrong.
-9. **"About the builder" section:** ask the user for name, short bio, links and photo yes/no. Don't use their account email or invent anything.
+6. **Place-by-place detailing:** Simhachalam and Kailasagiri done; the user said "some famous places" too: ask which.
 
 Smaller open items: restrict the Cesium ion token to the Vercel URL (user, in the ion dashboard); a second Vercel project `vizag` also builds on every push (ask if wanted); far hills black at Night; phones render at CSS resolution; scene labels blur near the top under tilt-shift; 29 % of buildings use the 3 m default height.
 
@@ -125,7 +126,7 @@ Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `3d81bd
 
 ## Waiting on the user
 
-- **About the builder:** name, short bio, links, photo yes/no.
+- **Famous places:** which ones besides Simhachalam and Kailasagiri, and what is wrong with each.
 
 ## How to test (what worked this session)
 

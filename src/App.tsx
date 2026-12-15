@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { AboutSection } from './components/sections/AboutSection';
 import { AttractionsSection } from './components/sections/AttractionsSection';
+import { BuilderSection } from './components/sections/BuilderSection';
 import { BusPanel } from './components/ui/BusPanel';
 import { ControlRail } from './components/ui/ControlRail';
 import { DataPanel } from './components/ui/DataPanel';
@@ -70,8 +71,14 @@ export default function App() {
         </section>
         <AboutSection />
         <AttractionsSection />
+        <BuilderSection />
         <footer className="mx-auto flex max-w-[1320px] flex-wrap justify-between gap-5 border-t border-ink/10 px-[18px] py-9 text-[13px] text-ink/55 sm:px-[clamp(20px,6vw,96px)]">
-          <span>© Vizag 3D · An interactive 3D map of Visakhapatnam</span>
+          <span>
+            © Vizag 3D · An interactive 3D map of Visakhapatnam ·{' '}
+            <a href="#builder" className="font-semibold text-ink/70 hover:text-teal hover:underline">
+              Built by Raju Chowdavada
+            </a>
+          </span>
           <span className="max-w-[720px]">
             Map data, roads, landmark coordinates and building footprints © OpenStreetMap contributors (ODbL). Additional
             footprints: Microsoft Global ML Building Footprints (CDLA-Permissive-2.0). Building heights: Google Open Buildings

@@ -150,6 +150,7 @@ The function forwards only the app's two calls (routes and place search), only f
   - Night adds NASA city lights when ion is available;
   - at Sunset the buildings and trees get a warm ambient light, so walls in shade read warm rather than blue-grey.
 - **Tilt-shift lens:** below about 3.5 km the top and bottom of the view blur gradually, for a miniature-model look; at 1.2 km and below it is at full strength. It's a two-pass screen blur (no measurable frame cost in tests) and is off by default on low-power devices. Toggle it with the lens button on the control rail.
+- **About the builder** (`#builder`, after Attractions; linked from the footer): Raju Chowdavada's name, role, short bio, skills, experience, three projects and links, taken from raju-codes.me and the résumé (the résumé wins where they differ: B.Tech CSE, MVGR, 2026). The photo (`public/builder/raju.jpg`) is cropped from the portfolio's cover image. No phone number or email is shown.
 - **Deep links:** `?landmark=<id>`, `?time=morning|sunset|night`, `?explore`.
 - **Honest loading:** progress reflects real pending terrain, imagery and building tiles.
 - **Lifecycle:** one viewer per mount, destroyed on unmount. The render loop pauses when the tab is hidden.
