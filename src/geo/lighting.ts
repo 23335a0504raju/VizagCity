@@ -212,6 +212,17 @@ export class LightingController {
     const night = this.current === 'night';
     globe.nightFadeOutDistance = night ? 1 : DEFAULT_NIGHT_FADE_OUT;
     globe.nightFadeInDistance = night ? 2 : DEFAULT_NIGHT_FADE_IN;
+    // Lit by the real sun, which is below the horizon at 21:00, sky and haze go black at Night, and the far
+    // hills (beyond the painted map, so the haze is all one sees of them) vanish into a black sky. Lit by the
+    // moonlight instead and darkened, the sky is a deep slate a little lighter at the horizon: the ridge shows
+    // as a skyline. Decoration, not a model of the night sky.
+    const { scene } = this.widget;
+    globe.dynamicAtmosphereLightingFromSun = !night;
+    if (scene.skyAtmosphere) {
+      scene.skyAtmosphere.brightnessShift = night ? -0.82 : 0;
+      scene.skyAtmosphere.saturationShift = night ? -0.3 : 0;
+    }
+    scene.atmosphere.brightnessShift = night ? -0.7 : 0;
     this.widget.scene.requestRender();
   }
 

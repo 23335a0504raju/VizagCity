@@ -109,7 +109,7 @@ Still waiting on the user:
 
 6. **Place-by-place detailing:** Simhachalam and Kailasagiri done; the user said "some famous places" too: ask which.
 
-Smaller open items: restrict the Cesium ion token to the Vercel URL (user, in the ion dashboard); a second Vercel project `vizag` also builds on every push (ask if wanted); far hills black at Night; phones render at CSS resolution; scene labels blur near the top under tilt-shift; 29 % of buildings use the 3 m default height.
+Smaller open items: restrict the Cesium ion token to the Vercel URL (user, in the ion dashboard); a second Vercel project `vizag` also builds on every push (ask if wanted); phones render at CSS resolution; scene labels blur near the top under tilt-shift; 29 % of buildings use the 3 m default height.
 
 Live bus positions (the feed's GTFS-Realtime) were left out on purpose: APSRTC's terms for that data are unclear. Don't add without asking.
 
@@ -122,6 +122,7 @@ What was found, then what was done:
 - **Added:** OSM's numbered routes the timetable doesn't carry (38 directions, 28 numbers) and 181 named OSM bus stops, in the top search, the bus panel search and the map, marked "mapped, no timetable" (`build_osm_bus.py`, `services/osmBuses.ts`, `MappedSheet.tsx`, `geo/mappedRouteLayer.ts`). A mapped stop lists timetabled stops within 900 m. Still no stop named Lawsons Bay, PM Palem or Steel Plant in either source.
 - **Fixed:** a place lookup finishing late left its "No places found" under the next query (typing now aborts it). Picking a mapped stop from search while a mapped route was open kept the route.
 - **Profile:** square head-and-shoulders crop (all portfolio photos are black and white; ask for a colour photo if wanted), profile header with GitHub (@23335a0504raju) and LinkedIn buttons, then Portfolio, Résumé, LeetCode; less space before the footer.
+- **Far hills at Night (fixed):** the hills beyond the painted map are seen only through the haze, which the real sun (below the horizon at 21:00) turned black, so ridge and sky were one black band. At Night the atmosphere now takes the moonlight and is darkened (`lighting.ts`): slate sky, ridge as a skyline. Frame rate equal in alternating runs (about 45-94 fps across four views, old and new within 3 fps).
 - **Places the user still has to name:** "few places are missing" may mean more than bus stops; ask which.
 
 ## Not yet verified (bus work)
@@ -133,7 +134,7 @@ What was found, then what was done:
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `5ab2b85` (2026-12-15). The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
+Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `9358097` (2026-12-15). The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
 
 ## Waiting on the user
 
