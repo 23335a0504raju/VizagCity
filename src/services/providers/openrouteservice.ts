@@ -148,6 +148,17 @@ interface PeliasResponse {
   }[];
 }
 
+/**
+ * OSM separates several values of one tag with ';' ("Jagadamba Cinemas;Jagamdaba multiplex"), and
+ * Pelias passes the name through as it is: keep the first value, in the name and in the label.
+ */
+function firstName(place: Place): Place {
+  const cut = place.name.indexOf(';');
+  if (cut < 0) return place;
+  const name = place.name.slice(0, cut).trim();
+  return { ...place, name, label: place.label.replace(place.name, name) };
+}
+
 export class OrsGeocoding implements GeocodingProvider {
   readonly info = ORS_INFO;
 
@@ -156,7 +167,7 @@ export class OrsGeocoding implements GeocodingProvider {
     if (q.length < 3) return [];
     const key = `geo:${q.toLowerCase()}`;
     const cached = cacheGet<Place[]>(key);
-    if (cached) return cached;
+    if (cached) return cached.map(firstName);
     searchQuota.take();
     const params = new URLSearchParams({
       text: q,
@@ -174,7 +185,7 @@ export class OrsGeocoding implements GeocodingProvider {
       label: f.properties.label ?? f.properties.name ?? q,
       location: { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] },
       kind: f.properties.layer,
-    }));
+    })).map(firstName);
     cacheSet(key, places, 7 * 24 * 3600 * 1000);
     return places;
   }
