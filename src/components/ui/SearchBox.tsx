@@ -4,6 +4,7 @@ import { LANDMARKS } from '../../data/landmarks';
 import { BUS_TYPE_COLORS, MAPPED_ROUTE_COLOR } from '../../geo/busColors';
 import { formatLonLat } from '../../geo/distance';
 import { loadBuses, type BusSchedule } from '../../services/buses';
+import { loadLocalPlaces, type LocalPlaces } from '../../services/localPlaces';
 import { loadMappedBuses, type MappedBuses } from '../../services/osmBuses';
 import { geocoding } from '../../services/registry';
 import { ServiceError, type Place } from '../../services/types';
@@ -17,6 +18,7 @@ type Row =
   | { kind: 'stop'; stop: number }
   | { kind: 'mroute'; route: number }
   | { kind: 'mstop'; stop: number }
+  | { kind: 'lplace'; place: Place }
   | { kind: 'search' }
   | { kind: 'place'; place: Place };
 
@@ -25,10 +27,14 @@ const looksLikeNumber = (q: string) => /\d/.test(q) && q.replace(/\s/g, '').leng
 
 /**
  * Destination and bus route search with keyboard navigation. Press "/" anywhere to focus it.
- * Landmarks, bus stops and bus routes (by number or stop name) match locally as you type. Other places are looked up with the
- * configured geocoder only when asked (Enter, or the "Search places" row), so
- * typing never spends API quota.
+ * Landmarks, named places (OSM settlements, colleges, hospitals, stations... from a bundled index), bus stops and bus
+ * routes (by number or stop name) match locally as you type. Streets and anything else are looked up with the
+ * configured geocoder when asked (Enter, or the "Search places" row), and also on their own after a pause in typing, but
+ * only when the local index has fewer than 3 answers, so typing spends little API quota.
  */
+const AUTO_DELAY_MS = 800;
+const AUTO_MIN_CHARS = 4;
+
 export function SearchBox() {
   const select = useCityStore((s) => s.selectLandmark);
   const showPlace = useCityStore((s) => s.showPlace);
@@ -38,6 +44,7 @@ export function SearchBox() {
   const selectMappedStop = useCityStore((s) => s.selectMappedStop);
   const [buses, setBuses] = useState<BusSchedule>();
   const [mapped, setMapped] = useState<MappedBuses>();
+  const [local, setLocal] = useState<LocalPlaces>();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -46,6 +53,7 @@ export function SearchBox() {
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  const busesOnNow = useCityStore((st) => st.busesOn);
   const q = query.trim();
   const hits = useMemo(() => {
     const lq = q.toLowerCase();
@@ -61,11 +69,22 @@ export function SearchBox() {
     if (!wantBuses) return;
     loadBuses().then(setBuses, () => undefined);
     loadMappedBuses().then(setMapped, () => undefined);
+    loadLocalPlaces().then(setLocal, () => undefined);
   }, [wantBuses]);
+
+  // Named places from the bundled OSM index, minus those a landmark above already covers.
+  const localHits = useMemo(() => {
+    if (!local || q.length < 2) return [];
+    const taken = new Set(hits.flatMap((l) => [l.name, l.shortName]).map((n) => n.toLowerCase()));
+    return local.search(q, 8).filter((p) => !taken.has(p.name.toLowerCase())).slice(0, 5);
+  }, [local, q, hits]);
 
   const rows: Row[] = useMemo(() => {
     const r: Row[] = hits.map((l) => ({ kind: 'landmark', id: l.id }));
-    if (q.length >= 2) {
+    r.push(...localHits.map((place) => ({ kind: 'lplace' as const, place })));
+    // With the bus layer off, bus rows appear only for something that looks like a route number ("28A"): a place
+    // name such as "Anandapuram" is a place first, and its bus stops and routes would bury it.
+    if (q.length >= 2 && (busesOnNow || looksLikeNumber(q))) {
       // Timetabled stops first; mapped stops fill in names the timetable doesn't have.
       const stops = buses ? buses.searchStops(q).slice(0, 3) : [];
       r.push(...stops.map((p) => ({ kind: 'stop' as const, stop: p.id })));
@@ -80,7 +99,7 @@ export function SearchBox() {
       else r.push({ kind: 'search' });
     }
     return r;
-  }, [hits, places, q, buses, mapped]);
+  }, [hits, localHits, places, q, buses, mapped, busesOnNow]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -106,27 +125,38 @@ export function SearchBox() {
   };
 
   /** Looks places up; with `goFirst` (Enter from the keyboard) it also shows the first result, keeping the list open. */
-  const searchPlaces = async (goFirst = false) => {
+  const searchPlaces = async (goFirst = false, auto = false) => {
     if (!geocoding || q.length < 3) return;
     abortRef.current?.abort();
     const ctl = new AbortController();
     abortRef.current = ctl;
-    setStatus({ loading: true });
+    if (!auto) setStatus({ loading: true });
     try {
       const items = await geocoding.search(q, ctl.signal);
       if (ctl.signal.aborted) return;
       setPlaces({ query: q, items });
-      setStatus({ loading: false, error: items.length ? undefined : `No places found for “${q}” in Visakhapatnam.` });
-      setHighlight(rows.findIndex((r) => r.kind === 'search'));
+      // A lookup nobody asked for stays quiet when it finds nothing; the "Search places" row is gone, so say so only for asked ones.
+      setStatus({ loading: false, error: items.length || auto || localHits.length ? undefined : `No places found for “${q}” in Visakhapatnam.` });
+      if (!auto) setHighlight(rows.findIndex((r) => r.kind === 'search'));
       if (goFirst && items[0]) {
         showPlace(items[0]);
         scrollToSection('world');
       }
     } catch (e) {
       if (ctl.signal.aborted) return;
-      setStatus({ loading: false, error: e instanceof ServiceError ? e.message : 'Place search failed.' });
+      // An automatic lookup that fails (limit reached, offline) leaves the "Search places" row to try again.
+      setStatus({ loading: false, error: auto ? undefined : e instanceof ServiceError ? e.message : 'Place search failed.' });
     }
   };
+
+  // Suggestions as you type: after a pause, and only when the local index and landmarks have little to offer.
+  const wantAuto = Boolean(geocoding) && open && q.length >= AUTO_MIN_CHARS && Boolean(local) && localHits.length + hits.length < 3;
+  useEffect(() => {
+    if (!wantAuto) return;
+    const t = window.setTimeout(() => void searchPlaces(false, true), AUTO_DELAY_MS);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantAuto, q]);
 
   const activate = (row: Row | undefined, fromKeyboard = false) => {
     if (!row) return;
@@ -155,7 +185,7 @@ export function SearchBox() {
       selectMappedStop(row.stop, { lon: p.lon, lat: p.lat });
       scrollToSection('world');
       close();
-    } else if (row.kind === 'place') {
+    } else if (row.kind === 'place' || row.kind === 'lplace') {
       showPlace(row.place);
       scrollToSection('world');
       close();
@@ -296,6 +326,18 @@ export function SearchBox() {
                 </button>
               );
             }
+            if (row.kind === 'lplace') {
+              return (
+                <button key={row.place.id} {...common}>
+                  <span className="h-2.5 w-2.5 flex-none rounded-full border-[2.5px] border-ink/70 bg-card" />
+                  <span className="min-w-0">
+                    <span className="block truncate">{row.place.name}</span>
+                    <small className="block truncate text-xs font-medium text-ink/55">{row.place.label}</small>
+                    <small className="block truncate font-mono text-[10.5px] font-medium text-ink/40 tabular-nums">{formatLonLat(row.place.location)}</small>
+                  </span>
+                </button>
+              );
+            }
             if (row.kind === 'search') {
               return (
                 <button key="search" {...common}>
@@ -319,6 +361,7 @@ export function SearchBox() {
             );
           })}
           {status.error && <p className="px-3 py-2 text-[12.5px] text-laterite">{status.error}</p>}
+          {localHits.length > 0 && <p className="px-3 pt-1 pb-0.5 text-[10.5px] text-ink/45">Named places: © OpenStreetMap contributors</p>}
           {places && places.query === q && geocoding && (
             <p className="px-3 pt-1 pb-1.5 text-[10.5px] text-ink/45">Places: {geocoding.info.attribution}</p>
           )}

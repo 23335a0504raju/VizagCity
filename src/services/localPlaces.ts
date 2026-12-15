@@ -1,0 +1,100 @@
+import type { Place } from './types';
+
+/**
+ * Named places from OpenStreetMap (settlements, colleges, hospitals, stations, temples, parks...),
+ * bundled at public/data/places/vizag-places.json by scripts/data/build_places.py. It answers the
+ * search box as you type, with no network call and no quota, and covers the whole box the place
+ * search is limited to (83.0-83.6 E, 17.5-18.0 N), which is wider than the 3D study area.
+ */
+
+interface PlacesFile {
+  source: string;
+  kinds: string[];
+  places: [name: string, lon: number, lat: number, kind: number, rank: number, near: string, osm: string, alias: string[]][];
+}
+
+interface Entry {
+  name: string;
+  lon: number;
+  lat: number;
+  kind: string;
+  rank: number;
+  near: string;
+  osm: string;
+  /** Lower-case, letters and digits only; the name first, then aliases. */
+  keys: string[];
+  /** Initials of the name's words ("nsrit"), without small joining words. */
+  initials: string;
+}
+
+/** Visakhapatnam's centre, only to order places that match equally. */
+const CITY = { lon: 83.3, lat: 17.72 };
+const fromCentre = (e: { lon: number; lat: number }) => Math.hypot((e.lon - CITY.lon) * 0.95, e.lat - CITY.lat);
+const SMALL_WORDS = new Set(['of', 'the', 'and', 'for', 'in', 'at', 'a']);
+const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+export class LocalPlaces {
+  private constructor(private readonly entries: Entry[]) {}
+
+  static async load(): Promise<LocalPlaces> {
+    const res = await fetch('/data/places/vizag-places.json');
+    if (!res.ok) throw new Error(`places ${res.status}`);
+    const f = (await res.json()) as PlacesFile;
+    return new LocalPlaces(
+      f.places.map(([name, lon, lat, kind, rank, near, osm, alias]) => {
+        const words = norm(name).split(' ');
+        return {
+          name,
+          lon,
+          lat,
+          kind: f.kinds[kind],
+          rank,
+          near,
+          osm,
+          keys: [norm(name), ...alias.map(norm)],
+          initials: words.length > 2 ? words.filter((w) => !SMALL_WORDS.has(w)).map((w) => w[0]).join('') : '',
+        };
+      }),
+    );
+  }
+
+  /** Score of a query against one entry: lower is better, undefined when it doesn't match. */
+  private static score(e: Entry, q: string, words: string[]): number | undefined {
+    let best: number | undefined;
+    for (const key of e.keys) {
+      let s: number | undefined;
+      if (key === q) s = 0;
+      else if (key.startsWith(q)) s = 1;
+      else if (key.split(' ').some((w) => w.startsWith(q))) s = 2;
+      else if (words.length > 1 && words.every((w) => key.includes(w))) s = 3;
+      else if (q.length >= 4 && key.includes(q)) s = 4;
+      if (s !== undefined && (best === undefined || s < best)) best = s;
+    }
+    if (q.length >= 3 && !q.includes(' ') && e.initials === q) best = Math.min(best ?? 2, 2);
+    return best;
+  }
+
+  /** Places matching the typed text, best first. Settlements and institutions come before small features. */
+  search(text: string, limit = 5): Place[] {
+    const q = norm(text);
+    if (q.length < 2) return [];
+    const words = q.split(' ');
+    const scored: { e: Entry; s: number }[] = [];
+    for (const e of this.entries) {
+      const s = LocalPlaces.score(e, q, words);
+      if (s !== undefined) scored.push({ e, s });
+    }
+    // Equal matches: the kind of place first, then the one nearer the city (several villages share a name).
+    scored.sort((a, b) => a.s - b.s || a.e.rank - b.e.rank || fromCentre(a.e) - fromCentre(b.e) || a.e.name.length - b.e.name.length);
+    return scored.slice(0, limit).map(({ e }) => ({
+      id: `osm:${e.osm}`,
+      name: e.name,
+      label: `${e.kind}${e.near ? ` near ${e.near}` : ''}`,
+      location: { lon: e.lon, lat: e.lat },
+      kind: e.kind,
+    }));
+  }
+}
+
+let loading: Promise<LocalPlaces> | undefined;
+export const loadLocalPlaces = () => (loading ??= LocalPlaces.load().catch((e) => ((loading = undefined), Promise.reject(e))));

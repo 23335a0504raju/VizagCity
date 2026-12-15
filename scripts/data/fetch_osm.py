@@ -24,6 +24,8 @@ ENDPOINTS = [
 S, W, N, E = 17.60, 83.15, 17.86, 83.45
 # The coastline is fetched over a wider area so the sea polygon has no seam inside the study area.
 COAST_BBOX = (17.40, 82.95, 18.00, 83.65)
+# Same box the place search is limited to (src/services/providers/openrouteservice.ts AREA).
+PLACES_BBOX = (17.50, 83.00, 18.00, 83.60)
 HIGHWAYS = ('motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|'
             'secondary_link|tertiary_link|living_street|service|pedestrian|track|footway|path|cycleway|steps')
 
@@ -50,6 +52,22 @@ def query(kind, bb):
         return (f'[out:json][timeout:90];(way["aerialway"]({bb});node["aerialway"]({bb});way["railway"="miniature"]({bb});'
                 f'way["bridge"]["surface"="glass"]({bb});nwr["tourism"="artwork"]["artwork_type"="sculpture"]({bb});'
                 f'node["tourism"="attraction"]({bb}););out tags geom;')
+    if kind == 'places':
+        # Named places people search for (build_places.py): settlements, colleges, hospitals, stations, temples, malls, parks...
+        sel = [
+            '["place"~"^(city|town|village|suburb|neighbourhood|quarter|locality|hamlet|island|isolated_dwelling)$"]',
+            '["amenity"~"^(college|university|school|hospital|bus_station|marketplace|cinema|theatre|place_of_worship|police|fire_station|courthouse|townhall|library|ferry_terminal|planetarium)$"]',
+            '["tourism"~"^(attraction|museum|viewpoint|zoo|gallery|theme_park|aquarium|resort|hotel)$"]',
+            '["leisure"~"^(park|stadium|sports_centre|golf_course|garden|nature_reserve|water_park|marina)$"]',
+            '["railway"~"^(station|halt)$"]',
+            '["aeroway"~"^(aerodrome|terminal)$"]',
+            '["shop"="mall"]',
+            '["natural"~"^(beach|peak|bay|cape|hill)$"]',
+            '["historic"~"^(monument|memorial|fort|temple|archaeological_site)$"]',
+            '["man_made"~"^(lighthouse|pier)$"]',
+        ]
+        parts = ''.join(f'nwr{t}["name"]({bb});' for t in sel)
+        return f'[out:json][timeout:120];({parts});out tags center;'
     if kind == 'statues':
         return f'[out:json][timeout:90];node["tourism"="artwork"]["artwork_type"="statue"]({bb});out tags center;'
     if kind == 'bus':
@@ -105,8 +123,8 @@ def fetch(kind, s, w, n, e, cache, depth=0):
 
 def main(kind, out, cache):
     os.makedirs(cache, exist_ok=True)
-    nx, ny = {'buildings': (6, 5), 'roads': (8, 7), 'landuse': (4, 4), 'coast': (2, 2), 'trees': (2, 2), 'landmarks': (1, 1), 'bus': (1, 1), 'busstops': (1, 1), 'statues': (1, 1), 'attractions': (1, 1)}[kind]
-    s0, w0, n0, e0 = COAST_BBOX if kind == 'coast' else (S, W, N, E)
+    nx, ny = {'buildings': (6, 5), 'roads': (8, 7), 'landuse': (4, 4), 'coast': (2, 2), 'trees': (2, 2), 'landmarks': (1, 1), 'bus': (1, 1), 'busstops': (1, 1), 'statues': (1, 1), 'attractions': (1, 1), 'places': (3, 3)}[kind]
+    s0, w0, n0, e0 = COAST_BBOX if kind == 'coast' else PLACES_BBOX if kind == 'places' else (S, W, N, E)
     elems, base = {}, None
     for i in range(nx):
         for j in range(ny):
