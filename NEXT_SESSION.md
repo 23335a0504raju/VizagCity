@@ -105,6 +105,8 @@ Parked:
 
 9. **About the builder** (`BuilderSection.tsx`, `public/builder/raju.jpg`): details from raju-codes.me and the résumé the user attached; the résumé wins where they differ (site says B.Tech AI&ML 2023-present, résumé says B.Tech CSE 2026). Photo cropped from the site's cover image. No phone or email, on purpose.
 
+8b. **Sunset sea (tried 2026-12-15, reverted, not committed):** at Sunset the painted sea looks olive, because the globe is lit by multiplying its colour by the light's and the sun is #ffc08a (orange × cyan = olive). Fog, haze and imagery adjustments don't cause it; a paler sun only turns it sage and cools the land. Tried a globe material that tints everything within 0.45 m of sea level (geoid fitted as a plane, 0.17 m residual) before the light: the sea turned slate blue, but it cost up to ~25 % frame rate (beach 106 → 80, Yarada 88 → 70 fps), drew faint tile-grid lines on the open sea and greyed the wet sand. Untried, likely cheaper: paint the sea in a Sunset-compensated colour in the drawn map itself and reload the layer when the time changes (no per-frame cost; a re-paint of the visible tiles on each switch).
+
 Still waiting on the user:
 
 6. **Place-by-place detailing:** Simhachalam and Kailasagiri done; the user said "some famous places" too: ask which.
