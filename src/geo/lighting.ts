@@ -72,7 +72,8 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
   },
 };
 
-const TRANSITION_MS = 1600;
+/** How long a change of time of day takes; the light's colour switches at its end. */
+export const TRANSITION_MS = 1600;
 /** Cesium's defaults for Globe.nightFadeOutDistance / nightFadeInDistance (m). */
 const DEFAULT_NIGHT_FADE_OUT = 1e7;
 const DEFAULT_NIGHT_FADE_IN = 5e7;

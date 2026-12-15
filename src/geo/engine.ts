@@ -13,6 +13,7 @@ import {
   type ImageryLayer,
 } from 'cesium';
 import { LANDMARKS, OVERVIEW, getLandmark } from '../data/landmarks';
+import type { TimeOfDay } from '../types';
 import type { LocalDem } from '../services/elevation/localDem';
 import { useCityStore, type CameraRequest, type DataSources } from '../store/useCityStore';
 import { BusLayer, type BusId } from './busLayer';
@@ -24,7 +25,7 @@ import { FX_ENABLED, GEO_MODE, ION_AVAILABLE, ION_TOKEN, type BuildingSourceId, 
 import { LandmarkLayer } from './landmarkLayer';
 import { LandmarkModels, MODELS_CREDIT } from './landmarkModels';
 import { describeIonError } from './layers';
-import { LightingController } from './lighting';
+import { LightingController, TRANSITION_MS } from './lighting';
 import { MappedRouteLayer } from './mappedRouteLayer';
 import { OverlayLayer } from './overlays';
 import { PlaceMarker } from './placeMarker';
@@ -35,7 +36,7 @@ import { SurfLayer } from './surfLayer';
 import { TreesLayer } from './treesLayer';
 import { buildingStyle, createBuildings, OPEN_BUILDINGS_CREDIT } from './sources/buildings';
 import { createTerrain } from './sources/terrain';
-import { createDrawnMap } from './sources/drawnMap';
+import { createDrawnMap, type MapTone } from './sources/drawnMap';
 import { loadLocalDem } from '../services/elevation/localDem';
 import { createImagery, createNightLights } from './sources/imagery';
 
@@ -54,6 +55,8 @@ const LOADER_TIMEOUT_MS = 25_000;
  * (src/geo/sources); the engine only deals with Cesium's generic
  * TerrainProvider, ImageryLayer and Cesium3DTileset types.
  */
+const toneFor = (time: TimeOfDay): MapTone => (time === 'sunset' ? 'sunset' : 'day');
+
 export class GeoEngine {
   readonly widget: CesiumWidget;
   private readonly camera: CameraController;
@@ -83,6 +86,9 @@ export class GeoEngine {
   private tiltShift: TiltShift | undefined;
   /** Whether the drawn map's tiles include the roads (undefined when the drawn map isn't the base). */
   private drawnRoads: boolean | undefined;
+  /** The drawn map's water tone (MapTone), rebuilt when the time of day moves to or from Sunset. */
+  private drawnTone: MapTone | undefined;
+  private retoneTimer = 0;
   private destroyed = false;
   private initialised = false;
   private loaderTimer = 0;
@@ -273,12 +279,16 @@ export class GeoEngine {
 
   private async setImagery(id: ImagerySourceId) {
     let drawnRoads = false;
+    let drawnTone: MapTone = 'day';
     const order: ImagerySourceId[] = [id, ...(['open-relief', 'natural-earth'] as const).filter((x) => x !== id)];
     for (const candidate of order) {
       try {
         const layers =
           candidate === 'open-relief'
-            ? [await createImagery('natural-earth'), await createDrawnMap((this.dem ??= await loadLocalDem()), { roads: (drawnRoads = useCityStore.getState().roads) })]
+            ? [
+                await createImagery('natural-earth'),
+                await createDrawnMap((this.dem ??= await loadLocalDem()), { roads: (drawnRoads = useCityStore.getState().roads), tone: (drawnTone = toneFor(useCityStore.getState().timeOfDay)) }),
+              ]
             : [await createImagery(candidate)];
         if (this.destroyed) return;
         for (const old of this.baseLayers) this.widget.imageryLayers.remove(old, true);
@@ -286,6 +296,7 @@ export class GeoEngine {
         this.baseLayers = layers;
         this.active.imagery = candidate;
         this.drawnRoads = candidate === 'open-relief' ? drawnRoads : undefined;
+        this.drawnTone = candidate === 'open-relief' ? drawnTone : undefined;
         if (candidate !== id) this.notice('imagery', 'error', 'The selected imagery could not be loaded, so a fallback map is shown instead.');
         break;
       } catch (e) {
@@ -544,6 +555,12 @@ export class GeoEngine {
     if (s.timeOfDay !== prev.timeOfDay) {
       this.lighting.apply(s.timeOfDay, true);
       this.surf.setTime(s.timeOfDay);
+      // Re-tone the water when the light changes colour, at the end of the transition, not before it.
+      window.clearTimeout(this.retoneTimer);
+      this.retoneTimer = window.setTimeout(() => {
+        const time = useCityStore.getState().timeOfDay;
+        if (!this.destroyed && this.drawnTone !== undefined && this.drawnTone !== toneFor(time)) void this.setImagery('open-relief');
+      }, TRANSITION_MS);
     }
     if (s.cameraRequest.key !== prev.cameraRequest.key) this.applyCamera(s.cameraRequest, s, !this.initialised);
     if (s.zoomRequest.key !== prev.zoomRequest.key) this.camera.zoom(s.zoomRequest.factor);
@@ -578,6 +595,7 @@ export class GeoEngine {
   }
 
   destroy() {
+    window.clearTimeout(this.retoneTimer);
     if (this.destroyed) return;
     this.destroyed = true;
     window.clearTimeout(this.loaderTimer);

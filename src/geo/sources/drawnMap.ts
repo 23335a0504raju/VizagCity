@@ -103,6 +103,22 @@ function traceOffset(ctx: CanvasRenderingContext2D, p: Float32Array, d: number) 
 
 type RGB = [number, number, number];
 const SEA: RGB = [150, 199, 204];
+
+/**
+ * How the map is toned for the time of day. The globe is lit by multiplying the map's colours by the light's,
+ * and the Sunset sun is orange (lighting.ts, #ffc08a): the cyan sea came out olive. For Sunset the water is
+ * painted divided by that light (and scaled to fit 0-255), so under it the sea looks about as it does by day.
+ * Only the water: the land is meant to take the warm light. A tile-time change, so it costs nothing per frame.
+ */
+export type MapTone = 'day' | 'sunset';
+const SUNSET_LIGHT: RGB = [1, 0xc0 / 255, 0x8a / 255];
+const SUNSET_SCALE = 0.7;
+const toneWater = (tone: MapTone) =>
+  tone === 'sunset'
+    ? (c: RGB): RGB => [0, 1, 2].map((i) => Math.min(255, Math.round((c[i] * SUNSET_SCALE) / SUNSET_LIGHT[i]))) as RGB
+    : (c: RGB): RGB => c;
+const hex = (c: RGB) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+const unhex = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB;
 const SEA_EDGE = 'rgba(255,255,255,0.4)';
 /** Lakes and reservoirs: a lighter rim inside the shore. */
 const LAKE_RIM: [number, string][] = [
@@ -225,13 +241,26 @@ class DrawnMapProvider {
   readonly credit: Credit;
   readonly rectangle: Rectangle;
 
+  /** Water colours for this tone (see MapTone). */
+  private readonly water: (c: RGB) => RGB;
+  private readonly sea: RGB;
+  private readonly seaCss: string;
+  private readonly lakeCss: string;
+  private readonly lakeRim: [number, string][];
+
   constructor(
     private readonly dem: LocalDem,
     private readonly landuse: LanduseIndex | undefined,
     osmTimestamp: string | undefined,
     private readonly roads: RoadsIndex | undefined,
     private readonly cover: CoverIndex | undefined,
+    tone: MapTone = 'day',
   ) {
+    this.water = toneWater(tone);
+    this.sea = this.water(SEA);
+    this.seaCss = `rgb(${this.sea.join(',')})`;
+    this.lakeCss = hex(this.water(unhex(FILL.water[0])));
+    this.lakeRim = LAKE_RIM.map(([m, c]) => [m, hex(this.water(unhex(c)))]);
     const b = dem.bounds;
     this.rectangle = Rectangle.fromDegrees(b.west, b.south, b.east, b.north);
     this.credit = new Credit(
@@ -300,6 +329,7 @@ class DrawnMapProvider {
     const data = img.data;
     // Hot loop (65,536 pixels a tile): no closures or arrays per pixel.
     const seaKnown = lu !== undefined;
+    const sea = this.sea;
     for (let py = 0; py < TILE; py++) {
       const fy = py / step;
       const j0 = Math.min(G - 2, Math.floor(fy));
@@ -314,9 +344,9 @@ class DrawnMapProvider {
         const h = heights[k] * w00 + heights[k + 1] * w01 + heights[k + G] * w10 + heights[k + G + 1] * w11;
         const o = (py * TILE + px) * 4;
         if (h < 0.8 && !(seaKnown && lu.seaFromData(west + ((east - west) * (px + 0.5)) / TILE, lat))) {
-          data[o] = SEA[0];
-          data[o + 1] = SEA[1];
-          data[o + 2] = SEA[2];
+          data[o] = sea[0];
+          data[o + 1] = sea[1];
+          data[o + 2] = sea[2];
         } else {
           const sh = shades[k] * w00 + shades[k + 1] * w01 + shades[k + G] * w10 + shades[k + G + 1] * w11;
           const t = h <= 0 ? 0 : Math.min(TINT_MAX, Math.round(h / TINT_STEP)) * 3;
@@ -570,12 +600,12 @@ class DrawnMapProvider {
       if (p.cls === 'sea') {
         trace(p);
         ctx.globalAlpha = 1;
-        ctx.fillStyle = `rgb(${SEA.join(',')})`;
+        ctx.fillStyle = this.seaCss;
         ctx.fill('evenodd');
         if (metresPerPx < 60) {
           ctx.save();
           ctx.clip('evenodd');
-          paintSea(ctx, coast());
+          paintSea(ctx, coast(), this.water);
           ctx.restore();
         }
         if (metresPerPx < 20) {
@@ -592,12 +622,13 @@ class DrawnMapProvider {
         }
         continue;
       }
-      const [colour, alpha] = FILL[p.cls] ?? ['#e8e0d0', 0.6];
+      const [fill, alpha] = FILL[p.cls] ?? ['#e8e0d0', 0.6];
+      const colour = p.cls === 'water' ? this.lakeCss : fill;
       trace(p);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = colour;
       ctx.fill('evenodd');
-      if (p.cls === 'water' && metresPerPx < 6) bands(p, LAKE_RIM);
+      if (p.cls === 'water' && metresPerPx < 6) bands(p, this.lakeRim);
       if (close && p.cls !== 'residential' && p.cls !== 'water') {
         ctx.globalAlpha = 0.35;
         ctx.strokeStyle = '#7d7466';
@@ -614,7 +645,7 @@ class DrawnMapProvider {
  * Loads the land-use file (optional: without it the map is relief and DEM coastline only) and, with
  * `roads`, the road network to paint into the tiles (if it fails to load, the map is drawn without it).
  */
-export async function createDrawnMap(dem: LocalDem, opts: { roads: boolean }): Promise<ImageryLayer> {
+export async function createDrawnMap(dem: LocalDem, opts: { roads: boolean; tone?: MapTone }): Promise<ImageryLayer> {
   const [landuse, roads, cover] = await Promise.all([
     loadLanduse(),
     opts.roads
@@ -628,6 +659,6 @@ export async function createDrawnMap(dem: LocalDem, opts: { roads: boolean }): P
       return undefined;
     }),
   ]);
-  const provider = new DrawnMapProvider(dem, landuse, landuse?.osmTimestamp, roads, cover) as unknown as ImageryProvider;
+  const provider = new DrawnMapProvider(dem, landuse, landuse?.osmTimestamp, roads, cover, opts.tone) as unknown as ImageryProvider;
   return new ImageryLayer(provider);
 }

@@ -61,15 +61,16 @@ function scratch(width: number, height: number) {
 }
 
 /** Fills the current clip (the sea polygon) with the sea colour, lightening towards the shore. */
-export function paintSea(ctx: CanvasRenderingContext2D, dist: Float32Array) {
+export function paintSea(ctx: CanvasRenderingContext2D, dist: Float32Array, tone: (c: RGB) => RGB = (c) => c) {
+  const stops = SEA_STOPS.map(([d, c]) => [d, tone(c)] as [number, RGB]);
   const { canvas, ctx: c } = scratch(N, N);
   const img = c.createImageData(N, N);
   for (let k = 0; k < dist.length; k++) {
     const d = dist[k];
     let s = 1;
-    while (s < SEA_STOPS.length - 1 && d > SEA_STOPS[s][0]) s++;
-    const [d0, a] = SEA_STOPS[s - 1];
-    const [d1, b] = SEA_STOPS[s];
+    while (s < stops.length - 1 && d > stops[s][0]) s++;
+    const [d0, a] = stops[s - 1];
+    const [d1, b] = stops[s];
     const f = Math.min(1, Math.max(0, (d - d0) / (d1 - d0)));
     img.data[k * 4] = a[0] + (b[0] - a[0]) * f;
     img.data[k * 4 + 1] = a[1] + (b[1] - a[1]) * f;
