@@ -126,11 +126,13 @@ export class BusRouteLine {
         text: stop.number ? `${stop.number}  ${stop.name}` : stop.name,
         font: `${end ? 700 : 600} ${end ? 14 : 12}px Manrope, sans-serif`,
         fillColor: Color.fromCssColorString('#1e1a15'),
-        outlineColor: Color.fromCssColorString('#fffaf0'),
-        outlineWidth: 5,
-        style: LabelStyle.FILL_AND_OUTLINE,
+        style: LabelStyle.FILL,
+        // A cream plate, like the stop names, so the name reads over dark ground at Night too.
+        showBackground: true,
+        backgroundColor: Color.fromCssColorString('#fffaf0').withAlpha(0.94),
+        backgroundPadding: new Cartesian2(6, 3),
         verticalOrigin: VerticalOrigin.BOTTOM,
-        pixelOffset: new Cartesian2(0, -11),
+        pixelOffset: new Cartesian2(0, -13),
         distanceDisplayCondition: end ? undefined : new DistanceDisplayCondition(0, NAME_WITHIN),
         disableDepthTestDistance: SHOW_THROUGH,
       });
