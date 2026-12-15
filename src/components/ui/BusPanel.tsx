@@ -3,6 +3,7 @@ import { BUS_TYPE_COLORS } from '../../geo/busColors';
 import { busClock, formatClock, loadBuses, type BusSchedule } from '../../services/buses';
 import { useCityStore } from '../../store/useCityStore';
 import { CloseIcon } from './icons';
+import { PlanTab } from './PlanTab';
 
 /**
  * Scheduled city buses: the time shown and a searchable route list. Picking a route opens RouteSheet.tsx. Everything
@@ -20,6 +21,7 @@ export function BusPanel() {
   const [schedule, setSchedule] = useState<BusSchedule>();
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<'routes' | 'plan'>('routes');
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -101,6 +103,22 @@ export function BusPanel() {
 
       {failed && <p className="mt-2 text-[12.5px] text-laterite">The bus timetable could not be loaded.</p>}
 
+      <div className="mt-2 flex gap-1.5" role="tablist" aria-label="Buses">
+        {(['routes', 'plan'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setTab(t)}
+            className={`rounded-full px-3 py-1 text-[12px] font-semibold ${tab === t ? 'bg-ink text-card' : 'bg-ink/[0.06] text-ink/70 hover:bg-ink/[0.12]'}`}
+          >
+            {t === 'routes' ? 'Routes' : 'Plan a trip'}
+          </button>
+        ))}
+      </div>
+      {tab === 'plan' && schedule && <PlanTab schedule={schedule} minute={minute} />}
+      {tab === 'routes' && (<>
       <input
         type="search"
         value={query}
@@ -143,6 +161,7 @@ export function BusPanel() {
         </a>{' '}
         (ODbL), from APSRTC’s Live Track app. Some services don’t run every day.
       </p>
+      </>)}
     </div>
   );
 }

@@ -48,10 +48,33 @@ export interface Call {
   time: number;
 }
 
+/** One trip as the planner sees it: the stop place at each stop (-1 outside the map) and the running times. */
+export interface FlatTrip {
+  route: number;
+  /** Index among the route's trips. */
+  trip: number;
+  service: string;
+  places: Int32Array;
+  /** Minutes after midnight, never going backwards (runs past midnight carry on above 1440). */
+  run: number[];
+}
+
+/** Times that never go backwards, carrying on past midnight. */
+function runTimes(times: number[]): number[] {
+  const run = [times[0]];
+  for (let i = 1; i < times.length; i++) {
+    let t = times[i];
+    while (t < run[i - 1] - 720) t += 1440;
+    run.push(Math.max(t, run[i - 1]));
+  }
+  return run;
+}
+
 export class Timetable {
   private readonly stops: TimetableStop[];
   private readonly cache = new Map<number, Direction[]>();
   private readonly callCache = new Map<string, Call[]>();
+  private flatTrips: FlatTrip[] | undefined;
 
   constructor(private readonly doc: TimetableDoc) {
     this.stops = doc.stops.map(([x, y, name]) => ({ lon: x / 1e5, lat: y / 1e5, name }));
@@ -80,6 +103,16 @@ export class Timetable {
     return out;
   }
 
+  /** Every trip of every route, with the stop place (see BusSchedule.places) at each of its stops. */
+  flat(placeOf: (stop: TimetableStop) => number): FlatTrip[] {
+    if (this.flatTrips) return this.flatTrips;
+    const place = this.stops.map(placeOf);
+    this.flatTrips = this.doc.routes.flatMap(({ seqs, trips }, route) =>
+      trips.map(([seq, service, , times], trip) => ({ route, trip, service, places: Int32Array.from(seqs[seq], (s) => place[s]), run: runTimes(times) })),
+    );
+    return this.flatTrips;
+  }
+
   /** A route's directions, the busiest first; each one's trips in order of departure. */
   directions(route: number): Direction[] {
     let out = this.cache.get(route);
@@ -88,12 +121,7 @@ export class Timetable {
     const byEnds = new Map<string, Direction>();
     trips.forEach(([seq, service, type, times], id) => {
       const stops = seqs[seq].map((i) => this.stops[i]);
-      const run = [times[0]];
-      for (let i = 1; i < times.length; i++) {
-        let t = times[i];
-        while (t < run[i - 1] - 720) t += 1440;
-        run.push(Math.max(t, run[i - 1]));
-      }
+      const run = runTimes(times);
       const from = stops[0].name;
       const to = stops[stops.length - 1].name;
       const key = `${from}|${to}`;
