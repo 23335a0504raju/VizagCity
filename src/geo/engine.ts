@@ -128,7 +128,7 @@ export class GeoEngine {
     this.models = new LandmarkModels(this.widget);
     this.trees = new TreesLayer(this.widget, this.lowPower, (tileset) => this.lighting.setTrees(tileset));
     this.routeLayer = new RouteLayer(this.widget);
-    this.buses = new BusLayer(this.widget, (lon, lat) => this.heightAt(lon, lat));
+    this.buses = new BusLayer(this.widget, (lon, lat) => this.heightAt(lon, lat), (model) => this.lighting.addModel(model));
     this.placeMarker = new PlaceMarker(this.widget);
     // 30 frames a second while surf is in view (20 on low-power devices).
     this.groynes = new GroyneLayer(this.widget, () => this.dem);

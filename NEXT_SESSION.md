@@ -75,6 +75,13 @@ meet the ground, no contact shadow or ambient occlusion; roofs/walls read flat a
 - **Rushikonda shacks dropped (2026-12-12, user asked):** two Microsoft-ML footprints lying wholly on the Rushikonda beach polygon (building indices 86549 and 99368, about 108 and 111 m², 3 m high) are flagged `replaced` so the app hides them (tile `l2/28_22.b3dm` only). `replaced-buildings.npy` = the 56 landmark flags + these 2 (58), rebuilt with `build_tiles.py ... building-uses.npy replaced-buildings.npy`. OSM way 860995137 (44 % on the sand) was kept. Indices change if the building merge is rerun, so re-pick them then.
 - `npm run build` passes (main chunk 314 kB; Cesium chunk 4.0 MB, 1.07 MB gzipped).
 
+## City buses redone (2026-12-15; the user said the routes and the 3D model were "not at all proper")
+
+- Paths are snapped to OSM roads at build time (`scripts/data/match_roads.py`, used by `build_buses.py`, which now also takes `roads.json`; about 6 minutes), one-ways respected, left-hand lane baked in. Path length over 8 m from a road: 14.4 % -> 1.3 %. The cause was sparse feed points joined by straight chords.
+- New model (`src/geo/busGeometry.ts`, three.js -> glTF, drawn by Cesium), heading and tilt from the road 3.2 m ahead and behind, same light as the buildings; grows up to 2.2x with distance; dot shown beyond 320 m; queued when several stand at one spot (drawing choice, not data).
+- Not done: buses don't pause at stops; one-way errors in OSM would send a path the long way round (not checked road by road); frame rate equal to before in alternating runs.
+- The hillside land-cover question (ESA WorldCover / slope tint behind Rushikonda) was asked and not answered.
+
 ## Next, in order
 
 0. **Detailing of specific places (next, chosen by the user 2026-12-12):** the user will name the places; see the prompt above. Ideas not done for beaches: water shimmer beyond the current glints, beach objects (nothing mapped in OSM to place), sand at Rushikonda/Yarada at ground level. **Parked:** contact shadow at building bases (terrain pads now level the ground; built-in Cesium AO was tried and rejected, -30% fps).

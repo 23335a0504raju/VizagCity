@@ -136,7 +136,7 @@ The function forwards only the app's two calls (routes and place search), only f
   - landmarks match as you type;
   - press Enter, or choose "Search places", to geocode any place in Vizag (openrouteservice / Pelias);
   - the place gets a pin, a card with its elevation, and directions.
-- **City buses (scheduled):** the bus button on the control rail shows every city bus due on the road at the current time in India, or at a time set with the slider. Dots from far away, bus-sized 3D models up close; click one for its destination and next stop. Pick a route to see its path and stops. **These are timetable positions, not GPS**, and the panel says so. Deep link: `?buses`.
+- **City buses (scheduled):** the bus button on the control rail shows every city bus due on the road at the current time in India, or at a time set with the slider. Dots from far away, 3D buses nearer (stylised; a little larger than life in the middle distance); click one for its destination and next stop. Buses follow the OSM roads in the left-hand lane, and those waiting at the same spot are drawn one behind another. Pick a route to see its path and stops. **These are timetable positions, not GPS**, and the panel says so. Deep link: `?buses`.
 - **Elevation:** each landmark and place shows its height above sea level from the bundled Copernicus DEM, without an API call. Kailasagiri reads ≈173 m, which matches its published height.
 - **Landmarks:**
   - 13 pins clamped to the terrain;

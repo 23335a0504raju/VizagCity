@@ -1,6 +1,7 @@
 /**
  * Scheduled city buses (public/data/buses, built by scripts/data/build_buses.py from reclaim.city's APSRTC
- * feed, ODbL). Positions are worked out from the timetable: there is no GPS here. No Cesium, so the panel
+ * feed, ODbL). Positions are worked out from the timetable: there is no GPS here. The paths are already snapped to
+ * OpenStreetMap roads and moved into the left-hand lane (scripts/data/match_roads.py). No Cesium, so the panel
  * and the 3D layer can both use it.
  */
 const URL = `${import.meta.env.BASE_URL}data/buses/vizag-buses.json`;
@@ -61,8 +62,8 @@ export interface BusPosition {
 
 const M_LAT = 110_650;
 const M_LON = 111_320 * Math.cos((17.73 * Math.PI) / 180);
-/** India drives on the left: buses are drawn this far left of the road's centre line, so two directions don't overlap. */
-const LANE_M = 2.5;
+/** Half the distance between the road points that set a bus's heading and slope (about its wheelbase), metres. */
+export const AXLE_M = 3.2;
 
 export class BusSchedule {
   readonly types: string[];
@@ -109,7 +110,8 @@ export class BusSchedule {
     return out;
   }
 
-  position(index: number, minute: number): BusPosition | undefined {
+  /** Where a trip is along its path (metres) and the index of the next point, or undefined if off the road. */
+  progress(index: number, minute: number): { metres: number; next: number; shape: number } | undefined {
     const trip = this.trips[index];
     const e = trip && this.elapsed(trip, minute);
     if (trip === undefined || e === undefined) return undefined;
@@ -118,8 +120,11 @@ export class BusSchedule {
     while (next < points.length - 1 && trip.offsets[next] < e) next++;
     const t0 = trip.offsets[next - 1];
     const f = Math.min(1, Math.max(0, (e - t0) / Math.max(1e-6, trip.offsets[next] - t0)));
-    const metres = points[next - 1][0] + (points[next][0] - points[next - 1][0]) * f;
+    return { metres: points[next - 1][0] + (points[next][0] - points[next - 1][0]) * f, next, shape };
+  }
 
+  /** The point a given distance along a path (held at its ends). */
+  pointAt(shape: number, metres: number): { lon: number; lat: number } {
     const s = this.shapes[shape];
     let lo = 0;
     let hi = s.along.length - 1;
@@ -129,13 +134,28 @@ export class BusSchedule {
       else hi = mid;
     }
     const g = Math.min(1, Math.max(0, (metres - s.along[lo]) / Math.max(1e-6, s.along[hi] - s.along[lo])));
-    const heading = Math.atan2((s.lon[hi] - s.lon[lo]) * M_LON, (s.lat[hi] - s.lat[lo]) * M_LAT);
-    return {
-      lon: s.lon[lo] + (s.lon[hi] - s.lon[lo]) * g - (Math.cos(heading) * LANE_M) / M_LON,
-      lat: s.lat[lo] + (s.lat[hi] - s.lat[lo]) * g + (Math.sin(heading) * LANE_M) / M_LAT,
-      heading,
-      next,
-    };
+    return { lon: s.lon[lo] + (s.lon[hi] - s.lon[lo]) * g, lat: s.lat[lo] + (s.lat[hi] - s.lat[lo]) * g };
+  }
+
+  /**
+   * How a bus stands at a distance along its path: its middle, and the road points under its front and back.
+   * The heading runs from back to front, so a bus turns gradually round a corner.
+   */
+  pose(shape: number, metres: number) {
+    const length = this.shapes[shape].along[this.shapes[shape].along.length - 1];
+    const middle = Math.min(Math.max(metres, AXLE_M), Math.max(AXLE_M, length - AXLE_M));
+    const front = this.pointAt(shape, middle + AXLE_M);
+    const back = this.pointAt(shape, middle - AXLE_M);
+    const at = this.pointAt(shape, metres);
+    const heading = Math.atan2((front.lon - back.lon) * M_LON, (front.lat - back.lat) * M_LAT);
+    return { lon: at.lon, lat: at.lat, heading, front, back };
+  }
+
+  position(index: number, minute: number): BusPosition | undefined {
+    const at = this.progress(index, minute);
+    if (!at) return undefined;
+    const { lon, lat, heading } = this.pose(at.shape, at.metres);
+    return { lon, lat, heading, next: at.next };
   }
 
   /** The next stop a running trip reaches, with the time it is due there. */

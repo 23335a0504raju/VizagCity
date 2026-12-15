@@ -1,7 +1,8 @@
 """Cut the APSRTC timetable feed to the city bus services inside the study area.
 
-Input:  apsrtc-gtfs.zip from github.com/reclaimchennai/apsrtc (ODbL), and the OSM bus
-        relations from `fetch_osm.py bus` (used only to check the feed and to borrow the
+Input:  apsrtc-gtfs.zip from github.com/reclaimchennai/apsrtc (ODbL), the OSM roads from
+        `fetch_osm.py roads` (the paths are snapped to them, see match_roads.py), and the OSM
+        bus relations from `fetch_osm.py bus` (used only to check the feed and to borrow the
         public route number where an OSM route runs along the same path).
 Output: <out.json>, a derivative database under ODbL 1.0.
 
@@ -20,7 +21,7 @@ Output format (all coordinates are lon/lat x 1e5 integers):
   trips:    [[pattern, start, [minutes after start at each of the pattern's points]], ...]
             start is minutes after midnight IST
 
-Usage: python build_buses.py <apsrtc-gtfs.zip> <feed commit> <osm bus.json> <out.json>
+Usage: python build_buses.py <apsrtc-gtfs.zip> <feed commit> <osm bus.json> <osm roads.json> <out.json>
 """
 import collections
 import csv
@@ -30,17 +31,21 @@ import math
 import re
 import sys
 import zipfile
+from pathlib import Path
 
 import numpy as np
 from shapely import STRtree, points
 from shapely.geometry import LineString
+
+sys.path.insert(0, str(Path(__file__).parent))  # -I leaves the script's folder off the path
+from match_roads import RoadNet
 
 BOX = (83.15, 17.60, 83.45, 17.86)
 K = np.array([111320 * math.cos(math.radians(17.73)), 110650])  # degrees -> metres, near enough here
 ORIGIN = np.array([83.3, 17.73])
 TYPES = ['City Ordinary', 'Metro Express', 'Metro Luxury']
 MAX_TRIP_MIN = 300
-SIMPLIFY_M = 3
+SIMPLIFY_M = 2
 MAX_M_PER_MIN = 55 / 60 * 1000  # a city bus between stops: anything faster is a timetable slip
 
 
@@ -208,9 +213,11 @@ def osm_matcher(path):
     return match
 
 
-def main(feed_path, commit, osm_path, out_path):
+def main(feed_path, commit, osm_path, roads_path, out_path):
     routes, trips, stops, times, shapes = read_feed(feed_path)
     match = osm_matcher(osm_path)
+    roads = RoadNet(roads_path, K, ORIGIN)
+    snapped = {}
 
     stop_ids, stop_list = {}, []
     route_ids, route_list = {}, []
@@ -262,9 +269,15 @@ def main(feed_path, commit, osm_path, out_path):
             if b - a <= 200:
                 continue
             leg = cut(shape, along, a, b)
-            simple = np.array(LineString(metres(leg)).simplify(SIMPLIFY_M).coords) / K + ORIGIN
+            lkey = (trip['shape_id'], round(a), round(b))
+            if lkey not in snapped:
+                moved, old, new = roads.match(metres(leg))
+                line = LineString(moved)
+                simple = line.simplify(SIMPLIFY_M)
+                snapped[lkey] = (np.array(simple.coords) / K + ORIGIN, old, new * simple.length / line.length)
+            path, old, new = snapped[lkey]
             flat, px, py = [], 0, 0
-            for p in simple:
+            for p in path:
                 x, y = e5(p)
                 flat += [x - px, y - py]
                 px, py = x, y
@@ -274,7 +287,6 @@ def main(feed_path, commit, osm_path, out_path):
                 shape_list.append(flat)
                 shape_refs.append(match(leg))
             # Points the bus passes: the leg's two ends plus each stop on it, in metres from the leg's start.
-            scale = LineString(metres(simple)).length / (b - a)
             pts = [(a, -1)]
             for (sid, _), d in zip(seq, dist):
                 if a - 1 <= d <= b + 1:
@@ -297,7 +309,7 @@ def main(feed_path, commit, osm_path, out_path):
                 route_ids[rid] = len(route_list)
                 route_list.append([' – '.join(tidy(x) for x in re.split(r'\s+[–—-]\s+', name)), kind, ''])
             pkey = (route_ids[rid], shape_ids[skey], tidy(trip['trip_headsign']), flags,
-                    tuple((round((d - a) * scale), s) for d, s in pts))
+                    tuple((round(float(np.interp(d - a, old, new))), s) for d, s in pts))
             if pkey not in pattern_ids:
                 pattern_ids[pkey] = len(pattern_list)
                 pattern_list.append([*pkey[:4], [list(x) for x in pkey[4]]])
@@ -316,7 +328,7 @@ def main(feed_path, commit, osm_path, out_path):
     trip_list = [[p, clean(s), [clean(t) for t in offs]] for p, s, offs in sorted(out_trips, key=lambda t: (t[1], t[0]))]
     out = {
         'attribution': 'Bus timetables and stops: reclaim.city — github.com/reclaimchennai/apsrtc (collected from the APSRTC '
-                       'Live Track app); road paths and route numbers: © OpenStreetMap contributors',
+                       'Live Track app); road paths (snapped to OpenStreetMap roads) and route numbers: © OpenStreetMap contributors',
         'licence': 'ODbL-1.0, https://opendatacommons.org/licenses/odbl/1-0/',
         'source': {'feed': 'https://github.com/reclaimchennai/apsrtc', 'commit': commit},
         'types': TYPES,
@@ -337,4 +349,4 @@ def main(feed_path, commit, osm_path, out_path):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:6])

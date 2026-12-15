@@ -1,4 +1,4 @@
-import { Cartesian3, Color, DirectionalLight, ImageBasedLighting, JulianDate, SunLight, type Cesium3DTileset, type CesiumWidget, type ImageryLayer } from 'cesium';
+import { Cartesian3, Color, DirectionalLight, ImageBasedLighting, JulianDate, SunLight, type Cesium3DTileset, type CesiumWidget, type ImageryLayer, type Model } from 'cesium';
 import type { TimeOfDay } from '../types';
 import { FACADE_SHADER } from './sources/buildings';
 
@@ -78,6 +78,8 @@ const DEFAULT_NIGHT_FADE_OUT = 1e7;
 const DEFAULT_NIGHT_FADE_IN = 5e7;
 /** Trees' share of the building light. */
 const TREE_LIGHT = 0.8;
+/** Bus models' share: their paint is darker than the building colours. */
+const MODEL_LIGHT = 1.3;
 
 export class LightingController {
   private readonly sun = new SunLight();
@@ -87,6 +89,7 @@ export class LightingController {
   private photoImagery = true;
   private buildings: Cesium3DTileset | undefined;
   private trees: Cesium3DTileset | undefined;
+  private readonly models = new Set<Model>();
 
   constructor(private readonly widget: CesiumWidget) {
     const { scene, clock } = widget;
@@ -150,6 +153,12 @@ export class LightingController {
     this.refreshBuildings();
   }
 
+  /** A model (the buses) to light like the buildings, for as long as it lives. */
+  addModel(model: Model) {
+    this.models.add(model);
+    this.refreshBuildings();
+  }
+
   private refreshBuildings() {
     if (!this.current) return;
     const preset = PRESETS[this.current];
@@ -157,6 +166,14 @@ export class LightingController {
     if (this.buildings) {
       this.buildings.lightColor = new Cartesian3(r, g, b);
       setAmbient(this.buildings, preset.ambient, 1);
+    }
+    for (const model of this.models) {
+      if (model.isDestroyed()) {
+        this.models.delete(model);
+        continue;
+      }
+      model.lightColor = new Cartesian3(r * MODEL_LIGHT, g * MODEL_LIGHT, b * MODEL_LIGHT);
+      setAmbient(model, preset.ambient, MODEL_LIGHT);
     }
     FACADE_SHADER.setUniform('u_night', this.current === 'night' ? 1.4 : 0);
     FACADE_SHADER.setUniform('u_fill', new Cartesian3(...preset.fill));
@@ -209,7 +226,7 @@ const SH_L00 = 1 / 0.282095;
 const SKY_BIAS = 0.25;
 
 /** Replaces a tileset's sky ambient with a uniform warm one, or restores the default (undefined). */
-function setAmbient(tileset: Cesium3DTileset, ambient: [number, number, number] | undefined, scale: number) {
+function setAmbient(tileset: Cesium3DTileset | Model, ambient: [number, number, number] | undefined, scale: number) {
   if (!ambient) {
     if (tileset.imageBasedLighting.sphericalHarmonicCoefficients) tileset.imageBasedLighting = new ImageBasedLighting();
     return;
