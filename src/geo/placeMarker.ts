@@ -1,9 +1,9 @@
+import { drawAfterPostProcess } from './overlayPass';
 import {
   BillboardCollection,
   Cartesian2,
   Cartesian3,
   Color,
-  HeightReference,
   HorizontalOrigin,
   LabelCollection,
   LabelStyle,
@@ -18,17 +18,22 @@ export class PlaceMarker {
   private readonly pins: BillboardCollection;
   private readonly labels: LabelCollection;
 
-  constructor(private readonly widget: CesiumWidget) {
+  /** `heightAt` gives the ground height (m above the ellipsoid) the pin stands on. */
+  constructor(
+    private readonly widget: CesiumWidget,
+    private readonly heightAt: (lon: number, lat: number) => number,
+  ) {
     const { scene } = widget;
-    this.pins = scene.primitives.add(new BillboardCollection({ scene }));
-    this.labels = scene.primitives.add(new LabelCollection({ scene }));
+    // Drawn after the tilt-shift blur, so the pin and its name stay sharp.
+    this.pins = scene.primitives.add(drawAfterPostProcess(new BillboardCollection()));
+    this.labels = scene.primitives.add(drawAfterPostProcess(new LabelCollection()));
   }
 
   show(place: Place | null) {
     this.pins.removeAll();
     this.labels.removeAll();
     if (place) {
-      const position = Cartesian3.fromDegrees(place.location.lon, place.location.lat, 0);
+      const position = Cartesian3.fromDegrees(place.location.lon, place.location.lat, this.heightAt(place.location.lon, place.location.lat));
       this.pins.add({
         id: `place:${place.id}`,
         position,
@@ -36,7 +41,6 @@ export class PlaceMarker {
         width: PIN_W,
         height: PIN_H,
         verticalOrigin: VerticalOrigin.BOTTOM,
-        heightReference: HeightReference.CLAMP_TO_GROUND,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
       });
       this.labels.add({
@@ -51,7 +55,6 @@ export class PlaceMarker {
         horizontalOrigin: HorizontalOrigin.CENTER,
         verticalOrigin: VerticalOrigin.BOTTOM,
         pixelOffset: new Cartesian2(0, -PIN_H - 6),
-        heightReference: HeightReference.CLAMP_TO_GROUND,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
       });
     }

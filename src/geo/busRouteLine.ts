@@ -1,3 +1,4 @@
+import { drawAfterPostProcess } from './overlayPass';
 import {
   Cartesian2,
   Cartesian3,
@@ -102,8 +103,8 @@ export class BusRouteLine {
       }
     });
 
-    this.points = scene.primitives.add(new PointPrimitiveCollection()) as PointPrimitiveCollection;
-    this.labels = scene.primitives.add(new LabelCollection()) as LabelCollection;
+    this.points = scene.primitives.add(drawAfterPostProcess(new PointPrimitiveCollection())) as PointPrimitiveCollection;
+    this.labels = scene.primitives.add(drawAfterPostProcess(new LabelCollection())) as LabelCollection;
     input.stops.forEach((stop, i) => {
       const end = i === 0 ? '#2f8a4c' : i === input.stops.length - 1 ? '#b4472b' : undefined;
       const position = Cartesian3.fromDegrees(stop.lon, stop.lat, heightAt(stop.lon, stop.lat) + 3);

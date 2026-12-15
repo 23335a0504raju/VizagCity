@@ -143,7 +143,7 @@ export class GeoEngine {
       (model) => this.lighting.addModel(model),
       () => useCityStore.getState().setBusFollow(false),
     );
-    this.placeMarker = new PlaceMarker(this.widget);
+    this.placeMarker = new PlaceMarker(this.widget, (lon, lat) => this.heightAt(lon, lat));
     this.mapped = new MappedRouteLayer(this.widget, (lon, lat) => this.heightAt(lon, lat));
     // 30 frames a second while surf is in view (20 on low-power devices).
     this.groynes = new GroyneLayer(this.widget, () => this.dem);

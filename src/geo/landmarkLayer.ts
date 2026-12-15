@@ -1,10 +1,10 @@
+import { drawAfterPostProcess } from './overlayPass';
 import {
   BillboardCollection,
   Cartesian2,
   Cartesian3,
   Color,
   DistanceDisplayCondition,
-  HeightReference,
   HorizontalOrigin,
   LabelCollection,
   LabelStyle,
@@ -104,8 +104,10 @@ export class LandmarkLayer {
     private readonly callbacks: { hover: (id: string | null) => void; select: (id: string) => void },
   ) {
     const { scene } = widget;
-    this.pins = scene.primitives.add(new BillboardCollection({ scene }));
-    this.labels = scene.primitives.add(new LabelCollection({ scene }));
+    // Drawn after the tilt-shift blur, so pins and names stay sharp. That needs absolute heights:
+    // clamping to the ground reads the globe depth, which the overlay pass does not have.
+    this.pins = scene.primitives.add(drawAfterPostProcess(new BillboardCollection()));
+    this.labels = scene.primitives.add(drawAfterPostProcess(new LabelCollection()));
 
     for (const landmark of LANDMARKS) {
       const position = Cartesian3.fromDegrees(landmark.location.lon, landmark.location.lat, 0);
@@ -115,7 +117,6 @@ export class LandmarkLayer {
         width: PIN_W,
         height: PIN_H,
         verticalOrigin: VerticalOrigin.BOTTOM,
-        heightReference: HeightReference.CLAMP_TO_GROUND,
         // Pins stay visible through hills and buildings, like map markers.
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         scaleByDistance: new NearFarScalar(800, 1.15, 60000, 0.75),
@@ -136,7 +137,6 @@ export class LandmarkLayer {
         horizontalOrigin: HorizontalOrigin.CENTER,
         verticalOrigin: VerticalOrigin.BOTTOM,
         pixelOffset: new Cartesian2(0, -PIN_H - 6),
-        heightReference: HeightReference.CLAMP_TO_GROUND,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         distanceDisplayCondition: new DistanceDisplayCondition(0, LABEL_FAR[landmark.id] ?? 60000),
         scaleByDistance: new NearFarScalar(800, 1, 60000, 0.8),
@@ -162,6 +162,12 @@ export class LandmarkLayer {
   /** Terrain heights sampled for each landmark (metres above the ellipsoid). */
   setHeights(heights: Map<string, number>) {
     this.heights = heights;
+    for (const { landmark, pin, label } of this.entries.values()) {
+      const position = Cartesian3.fromDegrees(landmark.location.lon, landmark.location.lat, this.heightOf(landmark.id));
+      pin.position = position;
+      label.position = position;
+    }
+    this.widget.scene.requestRender();
   }
 
   heightOf(id: string): number {

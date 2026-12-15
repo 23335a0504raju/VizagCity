@@ -1,3 +1,4 @@
+import { drawAfterPostProcess } from './overlayPass';
 import {
   Cartesian2,
   Cartesian3,
@@ -41,8 +42,8 @@ export class BusStopsLayer {
     heightAt: (lon: number, lat: number) => number,
   ) {
     const { scene } = widget;
-    this.points = scene.primitives.add(new PointPrimitiveCollection()) as PointPrimitiveCollection;
-    this.labels = scene.primitives.add(new LabelCollection()) as LabelCollection;
+    this.points = scene.primitives.add(drawAfterPostProcess(new PointPrimitiveCollection())) as PointPrimitiveCollection;
+    this.labels = scene.primitives.add(drawAfterPostProcess(new LabelCollection())) as LabelCollection;
     const name = (position: Cartesian3, text: string, id: StopId, lift: number, within: number) =>
       this.labels.add({
         id,

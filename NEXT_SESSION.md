@@ -30,7 +30,7 @@ rate before and after, commit when a piece is finished, and push only when I say
   - 3D trees: `scripts/data/build_trees.py` → `public/data/trees/` (466,219 instanced low-poly trees, 5.4 MB; 918 OSM-mapped trees at their positions, the rest a scatter in mapped woods, parks, scrub and the Kambalakonda sanctuary). `src/geo/treesLayer.ts`; toggle in Map data.
   - Stylised water: sea and harbour flattened to sea level from the OSM coastline (`terrain.ts`), shallows bands, surf line, lake rims (`drawnMap.ts`).
   - Landmark models: `scripts/data/build_landmarks.py` → `public/data/landmarks/vizag-landmark-objects.json`; `src/geo/landmarkModels.ts` builds the submarine, TU-142, memorial, wreck, lighthouse, temple, statue, 128 tanks and 12 cranes from simple solids. 56 footprints under them are hidden (`replaced` property in 14 building tiles). Clicking a model opens its landmark.
-  - Tilt-shift lens (`src/geo/tiltShift.ts`): two-pass screen blur, fades in below 3.5 km (full at 1.2 km), on by default except low-power devices; it replaced the old depth-of-field stage. 60 fps measured with it on.
+  - Tilt-shift lens (`src/geo/tiltShift.ts`): two-pass screen blur, fades in below 3.5 km (full at 1.2 km), on by default except low-power devices; it replaced the old depth-of-field stage. 60 fps measured with it on. Marker collections are wrapped in `drawAfterPostProcess` (`src/geo/overlayPass.ts`): their render-frame commands move to Cesium's overlay pass, after post-processing, so labels stay sharp (pick frames untouched). That relies on private frame state, and it means markers can't clamp to ground: landmark and place pins use sampled heights instead.
   - Warm walls at Sunset: warm ambient (image-based lighting) on buildings and trees (`lighting.ts`, `ambient`).
 - **Visual pass (step 2), done at 1920×1080, 1440×900 and 390×844:**
   - "About Vizag ↓" moved above the landmark strip (no longer covers "01 RK Beach").
@@ -111,7 +111,7 @@ Still waiting on the user:
 
 6. **Place-by-place detailing:** Simhachalam and Kailasagiri done; the user said "some famous places" too: ask which.
 
-Smaller open items: restrict the Cesium ion token to the Vercel URL (user, in the ion dashboard); a second Vercel project `vizag` also builds on every push (ask if wanted); phones render at CSS resolution; scene labels blur near the top under tilt-shift; 29 % of buildings use the 3 m default height.
+Smaller open items: restrict the Cesium ion token to the Vercel URL (user, in the ion dashboard); a second Vercel project `vizag` also builds on every push (ask if wanted); phones render at CSS resolution; 29 % of buildings use the 3 m default height.
 
 Live bus positions (the feed's GTFS-Realtime) were left out on purpose: APSRTC's terms for that data are unclear. Don't add without asking.
 

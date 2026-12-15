@@ -1,3 +1,4 @@
+import { drawAfterPostProcess } from './overlayPass';
 import {
   Axis,
   Cartesian3,
@@ -152,7 +153,7 @@ export class BusLayer {
     const schedule = this.schedule!;
     const { scene, camera } = this.widget;
     const minute = busClock(this.offset);
-    this.points ??= scene.primitives.add(new PointPrimitiveCollection()) as PointPrimitiveCollection;
+    this.points ??= scene.primitives.add(drawAfterPostProcess(new PointPrimitiveCollection())) as PointPrimitiveCollection;
 
     const seen = new Set<number>();
     const near: (Spot & { trip: number; distance: number; type: number })[] = [];
