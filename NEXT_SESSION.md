@@ -79,24 +79,24 @@ rate before and after, commit when a piece is finished, and push only when I say
 - `RouteSheet.tsx` (side panel / phone bottom sheet, chosen over a centred modal so the route stays visible), data from `public/data/buses/vizag-timetable.json` (`services/timetable.ts`): published times exactly, including stops outside the map. The map animation still uses the smoothed times in `vizag-buses.json`, so the two can differ by a few minutes.
 - Map: `busRouteLine.ts` (draws itself, then flowing chevrons; numbered stops), follow camera in `busLayer.ts`, search by route code/number/stop in `SearchBox.tsx` and the bus list.
 
-## Next features (proposed 2026-12-15; the user has not picked one)
+## Next features (status 2026-12-15, local commits not pushed)
 
-Buses, building on the timetable already in the app:
+Done this session (each committed, tested in the browser, README updated):
 
-1. **Click a stop to see its next buses:** all routes calling there, with the next scheduled arrivals. Stops also visible on the map with no route selected.
-2. **Bus journey planner:** from / to (stop, landmark or searched place) giving direct buses and next departures, then one-change trips. Needs walking distance to stops; only feed stops exist.
-3. **Time playback:** 1x / 10x / 60x so buses visibly move; a short pause at stops.
-4. **Shareable route links** (`?route=...`) and a "from my location" nearest-stop button.
-5. **Bus polish:** map animation and panel using the same times (they differ by a few minutes); show which of two same-named routes is which (218 distinct names among 221 routes).
+1. **Stop details** (`ef8f54b`): click a stop for next buses and all routes (`StopSheet.tsx`, `busStopsLayer.ts`, `BusSchedule.places()` merges same-named stop points within 150 m).
+2. **Journey planner** (`639ab9c`): `services/planner.ts` (direct plus one change, 3-40 min change window, 240 min look-ahead, walk 75 m/min straight line; about 30 ms); `PlanTab.tsx`.
+3. **Time playback** (`c15c5e4`): pause / 1x / 10x / 60x. The 18 s dwell at each stop is invented (the feed has one time per stop). At 60x the frame rate is lower (about 57 vs 84 close at the bus station, 68 vs 81 city view).
+4. **Share and locate** (`60ed1a8`): `?buses&route=CODE&stop=NAME` links (`busLinks.ts`, `BusLinks.tsx`), stops near me, my location in the planner.
+5. **Bus polish** (`e091b0d`): trips a day and links between routes sharing a code; "On the map at hh:mm" where map and published times differ by 2 min or more (90 % within 2.5 min, 2.5 % more than 10 min off, largest 75 min, from build-time smoothing).
+7. **Hillside cover** (`2d7cd18`): ESA WorldCover 2021 (CC BY 4.0) under the drawn map where OSM maps no land use (`scripts/data/build_cover.py`, `src/geo/sources/cover.ts`). 3D trees still follow OSM land use only.
 
-City detail:
+Parked:
 
-6. **Place-by-place detailing** (the user's earlier goal, 2026-12-12): the user names a place and what is wrong.
-7. **Hillside land cover:** ground behind Rushikonda is flat cream (about 69 % of that area has no OSM land use). Options put to the user, unanswered: ESA WorldCover 2021 (10 m, CC BY 4.0; check terms first), slope tint (decoration), or both.
-8. **Contact shadow at building bases** (parked; Cesium's AO cost 30 % fps).
+8. **Contact shadow at building bases:** tried a soft ground halo painted into the drawn-map tiles from all 155,557 footprints (2 MB gzipped, 0.7 MB for buildings of 6 m and up). The halo is hidden under the 3D building and only a thin rim shows outside the walls, and most Vizag buildings are 3-5 m, so the gain was not worth the data. Reverted, not committed. The facade shader already darkens the wall foot.
 
-Other:
+Still waiting on the user:
 
+6. **Place-by-place detailing:** the user names a place and what is wrong.
 9. **"About the builder" section:** ask the user for name, short bio, links and photo yes/no. Don't use their account email or invent anything.
 
 Smaller open items: restrict the Cesium ion token to the Vercel URL (user, in the ion dashboard); a second Vercel project `vizag` also builds on every push (ask if wanted); far hills black at Night; phones render at CSS resolution; scene labels blur near the top under tilt-shift; 29 % of buildings use the 3 m default height.
