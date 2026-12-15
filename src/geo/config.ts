@@ -67,7 +67,7 @@ export const IMAGERY_SOURCES: SourceInfo<ImagerySourceId>[] = [
   { id: 'bing-aerial', label: 'Bing aerial', detail: 'Via Cesium ion.', unavailable: ION_AVAILABLE ? undefined : NEEDS_ION },
   { id: 'arcgis-imagery', label: 'Esri World Imagery', detail: 'ArcGIS Location Platform, 2M free tiles a month.', unavailable: ARCGIS_KEY ? undefined : 'Needs an ArcGIS API key (VITE_ARCGIS_API_KEY).' },
   { id: 'bing-road', label: 'Bing road map', detail: 'Via Cesium ion.', unavailable: ION_AVAILABLE ? undefined : NEEDS_ION },
-  { id: 'open-relief', label: 'Model map (drawn)', detail: 'The miniature-model look: OSM coastline and land use over Copernicus hill shading, drawn in your browser. Sharp at every zoom. No key.' },
+  { id: 'open-relief', label: 'Model map (drawn)', detail: 'The miniature-model look: OSM coastline and land use over Copernicus hill shading (ESA WorldCover cover where OSM maps none), drawn in your browser. Sharp at every zoom. No key.' },
   { id: 'natural-earth', label: 'Natural Earth II', detail: 'Low-resolution relief map bundled with CesiumJS. No key.' },
 ];
 

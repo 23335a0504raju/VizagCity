@@ -2,6 +2,7 @@ import { Credit, Event, GeographicTilingScheme, ImageryLayer, Rectangle, type Im
 import type { LocalDem } from '../../services/elevation/localDem';
 import { coastLattice, paintBeaches, paintBunker, paintSea } from './beachPaint';
 import { loadLanduse, type LanduseIndex, type Poly } from './landuse';
+import { COVER_CREDIT, loadCover, type CoverIndex } from './cover';
 import { loadRoads, type RoadsIndex } from './roadsData';
 
 /**
@@ -12,7 +13,8 @@ import { loadRoads, type RoadsIndex } from './roadsData';
  *    (sampled per tile, so shading is smooth rather than 30 m blocks);
  * 2. sea from the OpenStreetMap coastline (inside the study area) or from the
  *    DEM's 0 m line (outside it);
- * 3. land-use fills from OpenStreetMap (./landuse.ts), with soft edges at close range;
+ * 3. land cover (./cover.ts, ESA WorldCover) where OpenStreetMap maps no land use, then the land-use fills from
+ *    OpenStreetMap (./landuse.ts), with soft edges at close range;
  * 4. the shore (./beachPaint.ts): stylised shallows that lighten towards the coast, beaches with wet sand,
  *    grain and ripples, and a lighter rim inside lakes;
  * 5. the OpenStreetMap roads (optional). Painting them into the tiles costs nothing per frame; draping
@@ -139,6 +141,15 @@ function queuePaint<T>(job: () => T): Promise<T> {
   });
 }
 
+/** One small canvas reused for every tile's cover lattice (painting is one tile at a time). */
+let coverScratch: HTMLCanvasElement | undefined;
+function coverCanvas(size: number): HTMLCanvasElement {
+  coverScratch ??= document.createElement('canvas');
+  coverScratch.width = size;
+  coverScratch.height = size;
+  return coverScratch;
+}
+
 class DrawnMapProvider {
   readonly tilingScheme = new GeographicTilingScheme();
   readonly tileWidth = TILE;
@@ -157,11 +168,12 @@ class DrawnMapProvider {
     private readonly landuse: LanduseIndex | undefined,
     osmTimestamp: string | undefined,
     private readonly roads: RoadsIndex | undefined,
+    private readonly cover: CoverIndex | undefined,
   ) {
     const b = dem.bounds;
     this.rectangle = Rectangle.fromDegrees(b.west, b.south, b.east, b.north);
     this.credit = new Credit(
-      `Drawn map: relief from Copernicus DEM GLO-30${landuse ? `; coastline and land use © OpenStreetMap contributors${osmTimestamp ? ` (${osmTimestamp.slice(0, 10)})` : ''}` : ''}`,
+      `Drawn map: relief from Copernicus DEM GLO-30${landuse ? `; coastline and land use © OpenStreetMap contributors${osmTimestamp ? ` (${osmTimestamp.slice(0, 10)})` : ''}` : ''}${cover ? `; ground cover ${COVER_CREDIT}` : ''}`,
     );
   }
 
@@ -185,6 +197,7 @@ class DrawnMapProvider {
     canvas.height = TILE;
     const ctx = canvas.getContext('2d')!;
     this.paintRelief(ctx, west, south, east, north);
+    if (this.cover?.touches(west, south, east, north)) this.paintCover(ctx, west, south, east, north);
     if (this.landuse) this.paintLanduse(ctx, west, south, east, north);
     if (this.roads) this.paintRoads(ctx, west, south, east, north);
     return canvas;
@@ -253,6 +266,36 @@ class DrawnMapProvider {
       }
     }
     ctx.putImageData(img, 0, 0);
+  }
+
+  /**
+   * Land cover under the OpenStreetMap fills: sampled on a lattice every 4 px (blending the 18 m cells) and
+   * stretched over the tile, so edges are soft and the cost is small at any zoom. The sea and OSM's own land use
+   * are painted over it afterwards; the data has those areas cleared already.
+   */
+  private paintCover(ctx: CanvasRenderingContext2D, west: number, south: number, east: number, north: number) {
+    const G = 65;
+    const step = TILE / (G - 1);
+    const rgba = new Float32Array(4);
+    const img = new ImageData(G, G);
+    for (let j = 0; j < G; j++) {
+      const lat = north - ((north - south) * j) / (G - 1);
+      for (let i = 0; i < G; i++) {
+        this.cover!.sample(west + ((east - west) * i) / (G - 1), lat, rgba, 0);
+        const o = (j * G + i) * 4;
+        img.data[o] = rgba[0];
+        img.data[o + 1] = rgba[1];
+        img.data[o + 2] = rgba[2];
+        img.data[o + 3] = rgba[3] * 255;
+      }
+    }
+    const small = coverCanvas(G);
+    small.getContext('2d')!.putImageData(img, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(small, -step / 2, -step / 2, TILE + step, TILE + step);
+    ctx.restore();
   }
 
   private paintRoads(ctx: CanvasRenderingContext2D, west: number, south: number, east: number, north: number) {
@@ -428,7 +471,7 @@ class DrawnMapProvider {
  * `roads`, the road network to paint into the tiles (if it fails to load, the map is drawn without it).
  */
 export async function createDrawnMap(dem: LocalDem, opts: { roads: boolean }): Promise<ImageryLayer> {
-  const [landuse, roads] = await Promise.all([
+  const [landuse, roads, cover] = await Promise.all([
     loadLanduse(),
     opts.roads
       ? loadRoads().catch((e) => {
@@ -436,7 +479,11 @@ export async function createDrawnMap(dem: LocalDem, opts: { roads: boolean }): P
           return undefined;
         })
       : undefined,
+    loadCover().catch((e) => {
+      console.warn('[vizag] land cover unavailable', e);
+      return undefined;
+    }),
   ]);
-  const provider = new DrawnMapProvider(dem, landuse, landuse?.osmTimestamp, roads) as unknown as ImageryProvider;
+  const provider = new DrawnMapProvider(dem, landuse, landuse?.osmTimestamp, roads, cover) as unknown as ImageryProvider;
   return new ImageryLayer(provider);
 }

@@ -120,6 +120,7 @@ export function DataPanel() {
         <li>Roads, trees, land use, landmark positions and models, outlines, building footprints: © OpenStreetMap contributors (ODbL)</li>
         <li>Additional footprints: Microsoft Global ML Building Footprints (CDLA-Permissive-2.0)</li>
         <li>Building heights: Google Open Buildings 2.5D Temporal, 2023 (CC BY 4.0)</li>
+        <li>Ground cover where OpenStreetMap maps none: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)</li>
         <li>Terrain: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the EU and ESA</li>
         {routingVia && <li>Routes and places: © openrouteservice.org by HeiGIT, map data © OpenStreetMap contributors</li>}
         <li>Bus timetables and stops: reclaim.city, github.com/reclaimchennai/apsrtc (ODbL), from APSRTC’s Live Track app; paths and route numbers © OpenStreetMap contributors</li>
