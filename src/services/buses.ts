@@ -100,6 +100,7 @@ export class BusSchedule {
   readonly trips: Trip[];
   private stopIndex: string[] | undefined;
   private stopPlaces: StopPlace[] | undefined;
+  private perDay: number[] | undefined;
 
   constructor(doc: BusDoc) {
     this.types = doc.types;
@@ -225,6 +226,42 @@ export class BusSchedule {
     const names = this.routes.map(() => new Set<string>());
     for (const p of this.patterns) for (const [, stop] of p.points) if (stop >= 0) names[p.route].add(this.stops[stop].name.toLowerCase());
     return names.map((set) => [...set].join('|'));
+  }
+
+  /** How many trips a route runs in a day (each trip counted once, however many times it crosses the map). */
+  tripsPerDay(route: number): number {
+    if (!this.perDay) {
+      const seen = this.routes.map(() => new Set<number>());
+      for (const t of this.trips) seen[this.patterns[t.pattern].route].add(t.timetable);
+      this.perDay = seen.map((s) => s.size);
+    }
+    return this.perDay[route];
+  }
+
+  /** Other routes with the same route code (APSRTC reuses one code for several variants), busiest first. */
+  siblings(route: number): number[] {
+    const code = this.routes[route].code;
+    return this.routes
+      .map((_, i) => i)
+      .filter((i) => i !== route && this.routes[i].code === code)
+      .sort((a, b) => this.tripsPerDay(b) - this.tripsPerDay(a));
+  }
+
+  /** Whether another route has this one's name or code, so that the list needs more than the name to tell them apart. */
+  confusable(route: number): boolean {
+    const r = this.routes[route];
+    return this.routes.some((o, i) => i !== route && (o.code === r.code || o.name === r.name));
+  }
+
+  /**
+   * When the map's bus passes each stop inside the map on one timetable trip (minutes after midnight, as the map
+   * animates it). These can differ from the published time where the feed's times would need an impossible speed.
+   */
+  mapStopTimes(route: number, timetable: number): { stop: BusStop; minute: number }[] {
+    return this.legs(route, timetable).flatMap((i) => {
+      const trip = this.trips[i];
+      return this.patterns[trip.pattern].points.flatMap(([, stop], k) => (stop >= 0 ? [{ stop: this.stops[stop], minute: trip.start + trip.offsets[k] }] : []));
+    });
   }
 
   /** Every stop inside the map, same-named neighbours merged, at the middle of its points. */

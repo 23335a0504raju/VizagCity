@@ -208,7 +208,9 @@ export function SearchBox() {
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate">{r.name}</span>
-                    <small className="block truncate text-xs font-medium text-ink/55">Bus route · {buses!.types[r.type]}</small>
+                    <small className="block truncate text-xs font-medium text-ink/55">
+                      Bus route · {buses!.types[r.type]} · {buses!.tripsPerDay(row.route)} trips a day
+                    </small>
                   </span>
                 </button>
               );

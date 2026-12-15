@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BUS_TYPE_COLORS } from '../../geo/busColors';
-import { busClock, formatClock, inMap, loadBuses, type BusSchedule, type BusStop } from '../../services/buses';
+import { busClock, formatClock, inMap, loadBuses, metresBetween, type BusSchedule, type BusStop } from '../../services/buses';
 import { currentTrip, loadTimetable, progress, type Direction, type Progress, type Timetable, type TimetableTrip } from '../../services/timetable';
 import { useCityStore } from '../../store/useCityStore';
 import { CopyLink } from './CopyLink';
@@ -122,6 +122,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
   const minutes = trip.run[trip.run.length - 1] - trip.run[0];
   const legs = schedule.legs(route, trip.id);
   const onMap = legs.find((i) => schedule.position(i, minute) !== undefined);
+  const mapTimes = useMemo(() => schedule.mapStopTimes(route, trip.id), [schedule, route, trip.id]);
 
   const follow = () => {
     if (following) return actions.setBusFollow(false);
@@ -160,6 +161,20 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
             <CloseIcon className="h-4 w-4" />
           </button>
         </div>
+        {schedule.siblings(route).length > 0 && (
+          <p className="mt-1.5 text-[11.5px] text-ink/60">
+            {schedule.tripsPerDay(route)} trips a day. Same code on{' '}
+            {schedule.siblings(route).map((s, i) => (
+              <span key={s}>
+                {i > 0 && ', '}
+                <button type="button" onClick={() => actions.selectBusRoute(s)} className="font-semibold text-teal hover:underline">
+                  {schedule.routes[s].name}
+                </button>{' '}
+                ({schedule.tripsPerDay(s)})
+              </span>
+            ))}
+          </p>
+        )}
         <h2 className="mt-2 font-display text-[23px] leading-[1.15] font-medium tracking-[-0.02em] text-balance">
           {direction.from} <span style={{ color }}>→</span> {direction.to}
         </h2>
@@ -215,6 +230,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
           </div>
           <Timeline
             trip={trip}
+            mapTimes={mapTimes}
             state={state}
             color={color}
             onStop={(stop) => {
@@ -254,7 +270,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
           <a className="text-teal hover:underline" href="https://github.com/reclaimchennai/apsrtc" target="_blank" rel="noopener noreferrer">
             reclaim.city feed
           </a>{' '}
-          (ODbL), from APSRTC’s Live Track app; buses may also stop in between. Some services don’t run every day. The line on the map follows OpenStreetMap roads and is the usual path for this direction.
+          (ODbL), from APSRTC’s Live Track app; buses may also stop in between. Where the map’s bus passes a stop at another time (2 minutes or more), it says so: the feed’s times there would need a bus faster than 55 km/h, so the map evens them out. Some services don’t run every day. The line on the map follows OpenStreetMap roads and is the usual path for this direction.
         </p>
       </div>
     </>
@@ -271,7 +287,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 /** The departure's stops in order, with their published times and the bus moving down them. */
-function Timeline({ trip, state, color, onStop }: { trip: TimetableTrip; state: Progress; color: string; onStop: (stop: BusStop) => void }) {
+function Timeline({ trip, state, color, onStop, mapTimes }: { trip: TimetableTrip; state: Progress; color: string; onStop: (stop: BusStop) => void; mapTimes: { stop: BusStop; minute: number }[] }) {
   const at = state.stop + state.fraction;
   const bus = useRef<HTMLSpanElement>(null);
   // Bring the bus into view when another departure is shown, not on every tick.
@@ -297,6 +313,9 @@ function Timeline({ trip, state, color, onStop }: { trip: TimetableTrip; state: 
         const passed = state.state === 'arrived' || (state.state === 'running' && i <= state.stop);
         const upNext = state.state === 'running' && i === state.stop + 1;
         const here = inMap(stop);
+        // Where the map's bus passes this stop at a different time from the published one (2 min or more).
+        const onMap = mapTimes.find((m) => m.stop.name === stop.name && metresBetween(m.stop, stop) < 30);
+        const gap = onMap ? ((((onMap.minute - trip.run[i]) % 1440) + 2160) % 1440) - 720 : 0;
         return (
           <li key={`${stop.name}${i}`} style={{ height: ROW, animationDelay: `${Math.min(i, 14) * 35}ms` }}>
             <button
@@ -312,6 +331,7 @@ function Timeline({ trip, state, color, onStop }: { trip: TimetableTrip; state: 
               <span className="min-w-0 flex-1">
                 <span className={`block truncate text-[13px] ${upNext ? 'font-bold' : 'font-semibold'} ${passed ? 'text-ink/50' : ''}`}>{stop.name}</span>
                 {(upNext || !here) && <small className="block text-[10.5px] font-medium text-ink/50">{upNext ? 'Next stop' : 'Outside the map'}</small>}
+                {Math.abs(gap) >= 2 && <small className="block text-[10.5px] font-medium text-laterite" title="The feed's times would need a bus faster than 55 km/h here, so the map evens them out">On the map at {formatClock(onMap!.minute)}</small>}
               </span>
               <span className={`font-mono text-[12.5px] tabular-nums ${passed ? 'text-ink/45' : 'font-semibold'}`}>{formatClock(trip.times[i])}</span>
             </button>

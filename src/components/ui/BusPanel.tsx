@@ -196,7 +196,14 @@ export function BusPanel() {
             >
               <Dot type={r.type} />
               <b className="w-[38px] flex-none font-mono text-[11px] font-semibold">{r.osmRef || r.code}</b>
-              <span className="min-w-0 flex-1 truncate">{r.name}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{r.name}</span>
+                {schedule?.confusable(r.id) && (
+                  <small className="block truncate text-[10.5px] text-ink/50">
+                    {schedule.types[r.type]} · {schedule.tripsPerDay(r.id)} trips a day
+                  </small>
+                )}
+              </span>
               <span className="font-mono text-[11px] text-ink/50 tabular-nums" title="On the map now">{counts.get(r.id) ?? 0}</span>
             </button>
           </li>
