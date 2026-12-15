@@ -117,6 +117,8 @@ export class GeoEngine {
     });
     // Cap very dense screens at 2x device pixels: past that the cost grows with no visible gain.
     if (!this.lowPower && window.devicePixelRatio > 2) this.widget.resolutionScale = 2 / window.devicePixelRatio;
+    // Phones: CSS pixels looked soft on 3x screens, so render at up to 1.5x, and fall back if that is slow.
+    if (this.lowPower && window.devicePixelRatio > 1) this.sharpenIfFast();
 
     const { scene } = this.widget;
     scene.globe.depthTestAgainstTerrain = true;
@@ -396,6 +398,34 @@ export class GeoEngine {
     if (!this.modelsLoaded) return;
     const hs = await this.groundHeights(this.models.points());
     if (!this.destroyed) this.models.place(hs);
+  }
+
+  /**
+   * Low-power devices render at CSS pixels (useBrowserRecommendedResolution). On a dense screen, start at 1.5x
+   * that instead (2.25x the pixels), and watch frames drawn back to back (the camera moving): if their median
+   * is over 40 ms (under 25 fps), go back to CSS pixels for the rest of the visit.
+   */
+  private sharpenIfFast() {
+    const { scene } = this.widget;
+    this.widget.resolutionScale = Math.min(window.devicePixelRatio, 1.5);
+    const gaps: number[] = [];
+    let previous = 0;
+    const off = scene.postRender.addEventListener(() => {
+      const now = performance.now();
+      const gap = now - previous;
+      previous = now;
+      // Only frames drawn back to back count; an idle scene renders on demand.
+      if (gap > 250) return;
+      gaps.push(gap);
+      if (gaps.length < 90) return;
+      off();
+      gaps.sort((a, b) => a - b);
+      if (gaps[gaps.length >> 1] > 40) {
+        this.widget.resolutionScale = 1;
+        scene.requestRender();
+      }
+    });
+    this.disposers.push(off);
   }
 
   private heightAt(lon: number, lat: number): number {

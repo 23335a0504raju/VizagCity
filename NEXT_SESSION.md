@@ -111,7 +111,7 @@ Still waiting on the user:
 
 6. **Place-by-place detailing:** Simhachalam and Kailasagiri done; the user said "some famous places" too: ask which.
 
-Smaller open items: restrict the Cesium ion token to the Vercel URL (user, in the ion dashboard); a second Vercel project `vizag` also builds on every push (ask if wanted); phones render at CSS resolution; 29 % of buildings use the 3 m default height.
+Smaller open items: restrict the Cesium ion token to the Vercel URL (user, in the ion dashboard); a second Vercel project `vizag` also builds on every push (ask if wanted); phones (low-power: under 761 px wide or 4 cores or fewer) now render at 1.5x CSS pixels and drop back to 1x if the median frame while moving is over 40 ms (`sharpenIfFast` in engine.ts; checked on an emulated 390x844 3x screen with the CPU slowed 6x, never on a real phone); 29 % of buildings use the 3 m default height.
 
 Live bus positions (the feed's GTFS-Realtime) were left out on purpose: APSRTC's terms for that data are unclear. Don't add without asking.
 
