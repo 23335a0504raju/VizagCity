@@ -128,7 +128,12 @@ export class GeoEngine {
     this.models = new LandmarkModels(this.widget);
     this.trees = new TreesLayer(this.widget, this.lowPower, (tileset) => this.lighting.setTrees(tileset));
     this.routeLayer = new RouteLayer(this.widget);
-    this.buses = new BusLayer(this.widget, (lon, lat) => this.heightAt(lon, lat), (model) => this.lighting.addModel(model));
+    this.buses = new BusLayer(
+      this.widget,
+      (lon, lat) => this.heightAt(lon, lat),
+      (model) => this.lighting.addModel(model),
+      () => useCityStore.getState().setBusFollow(false),
+    );
     this.placeMarker = new PlaceMarker(this.widget);
     // 30 frames a second while surf is in view (20 on low-power devices).
     this.groynes = new GroyneLayer(this.widget, () => this.dem);
@@ -389,15 +394,15 @@ export class GeoEngine {
   private syncBuses() {
     const s = useCityStore.getState();
     void this.buses
-      .setState({ on: s.busesOn, offset: s.busOffset, route: s.busRoute, trip: s.busTrip })
+      .setState({ on: s.busesOn, offset: s.busOffset, route: s.busRoute, trip: s.busTrip, path: s.busPath, follow: s.busFollow })
       .catch((e) => this.notice('buses', 'warning', `The bus timetable could not be loaded (${e instanceof Error ? e.message : String(e)}).`));
   }
 
-  private async frameBusRoute(route: number) {
-    const points = await this.buses.routePoints(route);
+  private async frameBusRoute(shapes: number[]) {
+    const points = await this.buses.routePoints(shapes);
     if (this.destroyed || !points.length) return;
     const mid = points[Math.floor(points.length / 2)];
-    this.camera.flyToFit(points, this.heightAt(mid.lon, mid.lat), { panel: false });
+    this.camera.frameRoute(points, this.heightAt(mid.lon, mid.lat));
   }
 
   private pickBuilding(position: Cartesian2) {
@@ -474,7 +479,7 @@ export class GeoEngine {
       else this.camera.flyTo(l.location, h, l.view, { panel: st.isDrawerOpen });
     } else if (req.kind === 'place') {
       const h = this.heightAt(req.location.lon, req.location.lat);
-      this.camera.flyTo(req.location, h, { heading: 0, pitch: -40, range: 1400 }, { panel: false });
+      this.camera.flyTo(req.location, h, { heading: 0, pitch: -40, range: st.busRoute === null ? 1400 : 500 }, { panel: st.busRoute !== null });
     } else if (req.kind === 'route') {
       const route = st.routing.route;
       if (!route) return;
@@ -530,10 +535,10 @@ export class GeoEngine {
       this.widget.scene.requestRender();
     }
     if (s.place !== prev.place) this.placeMarker.show(s.place);
-    if (this.initialised && (s.busesOn !== prev.busesOn || s.busOffset !== prev.busOffset || s.busRoute !== prev.busRoute || s.busTrip !== prev.busTrip)) {
+    if (this.initialised && (s.busesOn !== prev.busesOn || s.busOffset !== prev.busOffset || s.busRoute !== prev.busRoute || s.busTrip !== prev.busTrip || s.busPath !== prev.busPath || s.busFollow !== prev.busFollow)) {
       this.syncBuses();
     }
-    if (s.busFocus !== prev.busFocus && s.busRoute !== null) void this.frameBusRoute(s.busRoute);
+    if (s.busFocus !== prev.busFocus && s.busPath) void this.frameBusRoute(s.busPath.shapes);
     if (s.routing.route !== prev.routing.route) this.routeLayer.show(s.routing.route);
     if (this.initialised) {
       if (s.sources.terrain !== prev.sources.terrain)

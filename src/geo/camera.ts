@@ -38,6 +38,8 @@ const ATMOSPHERE_MIN_HEIGHT = 20;
 
 /** Pixels the right-hand landmark panel covers on desktop (panel width + margins). */
 const PANEL_PX = 444;
+/** And what the bus list covers on the left (BusPanel.tsx), shown from 1024 px wide while a route is open. */
+const LIST_PX = 340;
 const isDesktop = () => window.matchMedia('(min-width: 768px)').matches;
 /** On phones the drawer is a bottom sheet 66svh tall (LandmarkDrawer.tsx) under a navbar about 64 px tall. */
 const SHEET_SHARE = 0.66;
@@ -122,14 +124,16 @@ export class CameraController {
    * upwards on phones, where the panel is a bottom sheet.
    */
   flyTo(target: LonLat, height: number, view: CameraView, opts: { panel: boolean; duration?: number }) {
-    const { scene } = this.widget;
-    const pose = this.pose(target, height, view, opts.panel);
+    this.flyPose(this.pose(target, height, view, opts.panel), opts.duration);
+  }
 
+  private flyPose(pose: Camera, duration = 2.4) {
+    const { scene } = this.widget;
     scene.camera.cancelFlight();
     scene.camera.flyTo({
       destination: Cartesian3.clone(pose.positionWC),
       orientation: { direction: Cartesian3.clone(pose.directionWC), up: Cartesian3.clone(pose.upWC) },
-      duration: opts.duration ?? 2.4,
+      duration,
       easingFunction: EasingFunction.QUADRATIC_IN_OUT,
       complete: () => (this.flying = false),
       cancel: () => (this.flying = false),
@@ -154,6 +158,45 @@ export class CameraController {
     const spanM = Math.max((e - w) * 111_320 * Math.cos((centre.lat * Math.PI) / 180), (n - s) * 110_574);
     const heading = CMath.toDegrees(this.widget.camera.heading);
     this.flyTo(centre, height, { heading, pitch: -50, range: Math.max(opts.minRange ?? 600, spanM * 1.9) }, { panel: opts.panel });
+  }
+
+  /**
+   * Flies to show a whole bus route, north up, in the part of the map its panels leave free: between the route
+   * list and the route panel on wide screens, above the bottom sheet on phones.
+   */
+  frameRoute(points: LonLat[], height: number) {
+    const { canvas, camera } = this.widget.scene;
+    const frustum = camera.frustum;
+    if (!points.length || !(frustum instanceof PerspectiveFrustum) || frustum.fov === undefined) return;
+    const lons = points.map((p) => p.lon);
+    const lats = points.map((p) => p.lat);
+    const [w, e, s, n] = [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)];
+    const centre = { lon: (w + e) / 2, lat: (s + n) / 2 };
+    const spanX = (e - w) * 111_320 * Math.cos((centre.lat * Math.PI) / 180);
+    const spanY = (n - s) * 110_574;
+
+    const width = canvas.clientWidth;
+    const tall = canvas.clientHeight;
+    const desktop = isDesktop();
+    const left = desktop && width >= 1024 ? LIST_PX : 0;
+    const right = desktop ? PANEL_PX : 0;
+    const top = 90;
+    const bottom = desktop ? 130 : tall * SHEET_SHARE;
+    const aspect = width / Math.max(1, tall);
+    const tanH = aspect >= 1 ? Math.tan(frustum.fov / 2) : Math.tan(frustum.fov / 2) * aspect;
+    const tanV = tanH / aspect;
+    const pitch = -60;
+    const fitX = spanX / (2 * tanH * Math.max(0.25, (width - left - right) / width));
+    const fitY = (spanY * Math.sin(CMath.toRadians(-pitch))) / (2 * tanV * Math.max(0.2, (tall - top - bottom) / tall));
+    const range = Math.max(700, Math.max(fitX, fitY) * 1.3);
+
+    const pose = this.pose(centre, height, { heading: 0, pitch, range }, !desktop);
+    if (desktop) {
+      const metresPerPx = (2 * range * tanH) / width;
+      pose.moveRight(((right - left) / 2) * metresPerPx);
+      pose.moveDown(((bottom - top) / 2) * metresPerPx);
+    }
+    this.flyPose(pose);
   }
 
   /** The camera pose looking at `target`, shifted clear of the landmark panel when it is open. */

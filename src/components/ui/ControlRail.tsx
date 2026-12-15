@@ -12,7 +12,8 @@ interface RailButton {
 /** Vertical camera controls: zoom, reset, auto-rotate, map data panel, height-data view and the tilt-shift lens. */
 export function ControlRail() {
   const isExploring = useCityStore((s) => s.isExploring);
-  const isDrawerOpen = useCityStore((s) => s.isDrawerOpen);
+  // The landmark drawer and the bus route panel take the same place on the right.
+  const isDrawerOpen = useCityStore((s) => s.isDrawerOpen || s.busRoute !== null);
   const autoRotate = useCityStore((s) => s.autoRotate);
   const lens = useCityStore((s) => s.lens);
   const dataPanelOpen = useCityStore((s) => s.dataPanelOpen);

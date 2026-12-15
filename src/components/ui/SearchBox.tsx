@@ -1,24 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES } from '../../data/categories';
 import { LANDMARKS } from '../../data/landmarks';
+import { BUS_TYPE_COLORS } from '../../geo/busColors';
 import { formatLonLat } from '../../geo/distance';
+import { loadBuses, type BusSchedule } from '../../services/buses';
 import { geocoding } from '../../services/registry';
 import { ServiceError, type Place } from '../../services/types';
 import { useCityStore } from '../../store/useCityStore';
 import { scrollToSection } from '../../utils/scroll';
 import { SearchIcon } from './icons';
 
-type Row = { kind: 'landmark'; id: string } | { kind: 'search' } | { kind: 'place'; place: Place };
+type Row = { kind: 'landmark'; id: string } | { kind: 'bus'; route: number } | { kind: 'search' } | { kind: 'place'; place: Place };
 
 /**
- * Destination search with keyboard navigation. Press "/" anywhere to focus it.
- * Landmarks match locally as you type. Other places are looked up with the
+ * Destination and bus route search with keyboard navigation. Press "/" anywhere to focus it.
+ * Landmarks and bus routes (by number or stop name) match locally as you type. Other places are looked up with the
  * configured geocoder only when asked (Enter, or the "Search places" row), so
  * typing never spends API quota.
  */
 export function SearchBox() {
   const select = useCityStore((s) => s.selectLandmark);
   const showPlace = useCityStore((s) => s.showPlace);
+  const selectBusRoute = useCityStore((s) => s.selectBusRoute);
+  const [buses, setBuses] = useState<BusSchedule>();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -36,14 +40,21 @@ export function SearchBox() {
     );
   }, [q]);
 
+  // The timetable is fetched once someone starts typing.
+  const wantBuses = q.length >= 2;
+  useEffect(() => {
+    if (wantBuses) loadBuses().then(setBuses, () => undefined);
+  }, [wantBuses]);
+
   const rows: Row[] = useMemo(() => {
     const r: Row[] = hits.map((l) => ({ kind: 'landmark', id: l.id }));
+    if (buses && q.length >= 2) r.push(...buses.search(q).slice(0, 4).map((route) => ({ kind: 'bus' as const, route })));
     if (geocoding && q.length >= 3) {
       if (places && places.query === q) r.push(...places.items.map((place) => ({ kind: 'place' as const, place })));
       else r.push({ kind: 'search' });
     }
     return r;
-  }, [hits, places, q]);
+  }, [hits, places, q, buses]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -80,7 +91,7 @@ export function SearchBox() {
       if (ctl.signal.aborted) return;
       setPlaces({ query: q, items });
       setStatus({ loading: false, error: items.length ? undefined : `No places found for “${q}” in Visakhapatnam.` });
-      setHighlight(hits.length);
+      setHighlight(rows.findIndex((r) => r.kind === 'search'));
       if (goFirst && items[0]) {
         showPlace(items[0]);
         scrollToSection('world');
@@ -95,6 +106,10 @@ export function SearchBox() {
     if (!row) return;
     if (row.kind === 'landmark') {
       select(row.id);
+      scrollToSection('world');
+      close();
+    } else if (row.kind === 'bus') {
+      selectBusRoute(row.route);
       scrollToSection('world');
       close();
     } else if (row.kind === 'place') {
@@ -113,8 +128,8 @@ export function SearchBox() {
         ref={inputRef}
         type="search"
         value={query}
-        placeholder="Search destinations…"
-        aria-label="Search destinations"
+        placeholder="Search places or buses…"
+        aria-label="Search destinations and bus routes"
         autoComplete="off"
         role="combobox"
         aria-expanded={open}
@@ -172,6 +187,20 @@ export function SearchBox() {
                       {CATEGORIES[l.category].one} · {l.area}
                     </small>
                     <small className="block truncate font-mono text-[10.5px] font-medium text-ink/40 tabular-nums">{formatLonLat(l.location)}</small>
+                  </span>
+                </button>
+              );
+            }
+            if (row.kind === 'bus') {
+              const r = buses!.routes[row.route];
+              return (
+                <button key={`bus${row.route}`} {...common}>
+                  <span className="flex-none rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold text-white" style={{ background: BUS_TYPE_COLORS[r.type] }}>
+                    {r.osmRef || r.code}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate">{r.name}</span>
+                    <small className="block truncate text-xs font-medium text-ink/55">Bus route · {buses!.types[r.type]}</small>
                   </span>
                 </button>
               );

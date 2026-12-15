@@ -9,10 +9,10 @@ const URL = `${import.meta.env.BASE_URL}data/buses/vizag-buses.json`;
 interface BusDoc {
   types: string[];
   stops: [number, number, string][];
-  routes: [string, number, string][];
+  routes: [string, number, string, string][];
   shapes: number[][];
   patterns: [number, number, string, number, [number, number][]][];
-  trips: [number, number, number[]][];
+  trips: [number, number, number[], number][];
 }
 
 export interface BusStop {
@@ -26,6 +26,8 @@ export interface BusRoute {
   type: number;
   /** Public route number, only where an OpenStreetMap route runs along the same path. */
   osmRef: string;
+  /** APSRTC's route code, as the timetable feed gives it. */
+  code: string;
 }
 interface Shape {
   lon: Float64Array;
@@ -49,7 +51,19 @@ interface Trip {
   start: number;
   /** Minutes after `start` at each of the pattern's points. */
   offsets: number[];
+  /** Which of the route's timetable trips this is (services/timetable.ts). */
+  timetable: number;
 }
+/** What the map shows of a selected route: one direction's paths and stops. */
+export interface BusPath {
+  /** Changes when the drawing should. */
+  key: string;
+  route: number;
+  shapes: number[];
+  stops: (BusStop & { number: number })[];
+}
+/** The study area (scripts/data/build_buses.py). */
+export const inMap = ({ lon, lat }: { lon: number; lat: number }) => lon >= 83.15 && lon <= 83.45 && lat >= 17.6 && lat <= 17.86;
 
 export interface BusPosition {
   lon: number;
@@ -72,11 +86,12 @@ export class BusSchedule {
   readonly shapes: Shape[];
   readonly patterns: Pattern[];
   readonly trips: Trip[];
+  private stopIndex: string[] | undefined;
 
   constructor(doc: BusDoc) {
     this.types = doc.types;
     this.stops = doc.stops.map(([x, y, name]) => ({ lon: x / 1e5, lat: y / 1e5, name }));
-    this.routes = doc.routes.map(([name, type, osmRef]) => ({ name, type, osmRef }));
+    this.routes = doc.routes.map(([name, type, osmRef, code]) => ({ name, type, osmRef, code }));
     this.shapes = doc.shapes.map((flat) => {
       const n = flat.length / 2;
       const s: Shape = { lon: new Float64Array(n), lat: new Float64Array(n), along: new Float64Array(n) };
@@ -94,7 +109,7 @@ export class BusSchedule {
     this.patterns = doc.patterns.map(([route, shape, destination, flags, points]) => ({
       route, shape, destination, enters: Boolean(flags & 1), leaves: Boolean(flags & 2), points,
     }));
-    this.trips = doc.trips.map(([pattern, start, offsets]) => ({ pattern, start, offsets }));
+    this.trips = doc.trips.map(([pattern, start, offsets, timetable]) => ({ pattern, start, offsets, timetable }));
   }
 
   /** Minutes since the trip's leg began, or undefined if it isn't on the road at `minute`. */
@@ -158,28 +173,56 @@ export class BusSchedule {
     return { lon, lat, heading, next: at.next };
   }
 
-  /** The next stop a running trip reaches, with the time it is due there. */
-  nextStop(index: number, minute: number): { stop: BusStop; due: number } | undefined {
-    const trip = this.trips[index];
-    const at = this.position(index, minute);
-    if (!trip || !at) return undefined;
-    const { points } = this.patterns[trip.pattern];
-    for (let i = at.next; i < points.length; i++) {
-      if (points[i][1] >= 0) return { stop: this.stops[points[i][1]], due: trip.start + trip.offsets[i] };
-    }
-    return undefined;
+  /** The map's trips (legs inside the map) of one timetable trip. */
+  legs(route: number, timetable: number): number[] {
+    const out: number[] = [];
+    this.trips.forEach((t, i) => {
+      if (t.timetable === timetable && this.patterns[t.pattern].route === route) out.push(i);
+    });
+    return out;
   }
 
-  /** The distinct paths and stops of a route, for drawing it. */
-  routeGeometry(route: number): { paths: Shape[]; stops: BusStop[] } {
-    const shapes = new Set<number>();
-    const stops = new Set<number>();
-    for (const p of this.patterns) {
-      if (p.route !== route) continue;
-      shapes.add(p.shape);
-      for (const [, stop] of p.points) if (stop >= 0) stops.add(stop);
+  /**
+   * The paths a set of timetable trips takes through the map: those of the most usual variant, so that rare
+   * diversions don't clutter the drawing.
+   */
+  pathsOf(route: number, timetable: ReadonlySet<number>): number[] {
+    const variants = new Map<string, { shapes: number[]; count: number }>();
+    const legs = new Map<number, number[]>();
+    for (const t of this.trips) {
+      if (!timetable.has(t.timetable) || this.patterns[t.pattern].route !== route) continue;
+      const shapes = legs.get(t.timetable) ?? [];
+      shapes.push(this.patterns[t.pattern].shape);
+      legs.set(t.timetable, shapes);
     }
-    return { paths: [...shapes].map((i) => this.shapes[i]), stops: [...stops].map((i) => this.stops[i]) };
+    for (const shapes of legs.values()) {
+      const unique = [...new Set(shapes)].sort((a, b) => a - b);
+      const v = variants.get(unique.join()) ?? { shapes: unique, count: 0 };
+      v.count++;
+      variants.set(unique.join(), v);
+    }
+    return [...variants.values()].sort((a, b) => b.count - a.count)[0]?.shapes ?? [];
+  }
+
+  /** The names of the stops inside the map that each route calls at, lower case, for searching. */
+  stopNames(): string[] {
+    const names = this.routes.map(() => new Set<string>());
+    for (const p of this.patterns) for (const [, stop] of p.points) if (stop >= 0) names[p.route].add(this.stops[stop].name.toLowerCase());
+    return names.map((set) => [...set].join('|'));
+  }
+
+  /** Routes matching a place, route code or route number, best first (name and number before a stop on the way). */
+  search(query: string): number[] {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    this.stopIndex ??= this.stopNames();
+    const rank = (r: BusRoute, i: number) =>
+      r.osmRef.toLowerCase() === q || r.code.toLowerCase() === q ? 0 : r.name.toLowerCase().includes(q) ? 1 : r.code.toLowerCase().startsWith(q) || this.stopIndex![i].includes(q) ? 2 : 3;
+    return this.routes
+      .map((r, i) => [rank(r, i), i])
+      .filter(([score]) => score < 3)
+      .sort((a, b) => a[0] - b[0] || this.routes[a[1]].name.localeCompare(this.routes[b[1]].name))
+      .map(([, i]) => i);
   }
 }
 

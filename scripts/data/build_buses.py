@@ -14,12 +14,19 @@ The feed has one calendar ("daily"): it cannot tell which services skip some day
 
 Output format (all coordinates are lon/lat x 1e5 integers):
   stops:    [[lon, lat, name], ...]
-  routes:   [[name, service type, OSM route number or ""], ...]
+  routes:   [[name, service type, OSM route number or "", APSRTC route code], ...]
   shapes:   [[lon0, lat0, dlon, dlat, ...], ...]       the leg paths, delta-encoded
   patterns: [[route, shape, destination, flags, [[metres, stop or -1], ...]], ...]
             flags: 1 = the leg enters from outside the map, 2 = it continues outside
-  trips:    [[pattern, start, [minutes after start at each of the pattern's points]], ...]
-            start is minutes after midnight IST
+  trips:    [[pattern, start, [minutes after start at each of the pattern's points], timetable trip], ...]
+            start is minutes after midnight IST; "timetable trip" indexes the route's trips below
+
+A second file, <out>-timetable beside it (vizag-timetable.json), keeps the published timetable of those
+routes unaltered (no map clipping, no evening out), for the route details panel:
+  types:  [service type, ...]
+  stops:  [[lon, lat, name], ...]
+  routes: (same order as above) [{seqs: [[stop, ...], ...], trips: [[seq, service number, type, [minutes]], ...]}]
+          minutes are after midnight IST, one per stop of the sequence
 
 Usage: python build_buses.py <apsrtc-gtfs.zip> <feed commit> <osm bus.json> <osm roads.json> <out.json>
 """
@@ -80,7 +87,7 @@ def read_feed(path):
     for r in rows('routes.txt'):
         parts = [p.strip() for p in r['route_desc'].split('·')]
         if parts[0] == 'City' and len(parts) > 1 and parts[1] in TYPES:
-            routes[r['route_id']] = (r['route_long_name'], TYPES.index(parts[1]))
+            routes[r['route_id']] = (r['route_long_name'], TYPES.index(parts[1]), r['route_short_name'])
     trips = {r['trip_id']: r for r in rows('trips.txt') if r['route_id'] in routes}
     stops = {r['stop_id']: ((float(r['stop_lon']), float(r['stop_lat'])), r['stop_name']) for r in rows('stops.txt')}
     times = collections.defaultdict(list)
@@ -213,6 +220,35 @@ def osm_matcher(path):
     return match
 
 
+def build_timetable(route_ids, trips, stops, times):
+    """The routes' published trips, unaltered. Returns the document and each trip's place in its route."""
+    types, stop_ids, stop_list, index = [], {}, [], {}
+    by_route = collections.defaultdict(list)
+    for trip_id, seq in times.items():
+        if trips[trip_id]['route_id'] in route_ids:
+            by_route[trips[trip_id]['route_id']].append(trip_id)
+    out = [None] * len(route_ids)
+    for rid, r in route_ids.items():
+        seqs, rows = {}, []
+        for i, trip_id in enumerate(sorted(by_route[rid], key=lambda t: (times[t][0][1], t))):
+            index[trip_id] = i
+            row = []
+            for sid, _ in times[trip_id]:
+                if sid not in stop_ids:
+                    stop_ids[sid] = len(stop_list)
+                    (lon, lat), name = stops[sid]
+                    stop_list.append([round(lon * 1e5), round(lat * 1e5), tidy(name)])
+                row.append(stop_ids[sid])
+            kind = trips[trip_id]['trip_type']
+            if kind not in types:
+                types.append(kind)
+            key = tuple(row)
+            seqs.setdefault(key, len(seqs))
+            rows.append([seqs[key], trips[trip_id]['trip_short_name'], types.index(kind), [round(m) % 1440 for _, m in times[trip_id]]])
+        out[r] = {'seqs': [list(k) for k in seqs], 'trips': rows}
+    return {'types': types, 'stops': stop_list, 'routes': out}, index
+
+
 def main(feed_path, commit, osm_path, roads_path, out_path):
     routes, trips, stops, times, shapes = read_feed(feed_path)
     match = osm_matcher(osm_path)
@@ -223,7 +259,7 @@ def main(feed_path, commit, osm_path, roads_path, out_path):
     route_ids, route_list = {}, []
     shape_ids, shape_list, shape_refs = {}, [], []
     pattern_ids, pattern_list = {}, []
-    out_trips = set()
+    out_trips = {}
     projected = {}
     skipped = collections.Counter()
 
@@ -305,16 +341,16 @@ def main(feed_path, commit, osm_path, roads_path, out_path):
 
             rid = trip['route_id']
             if rid not in route_ids:
-                name, kind = routes[rid]
+                name, kind, code = routes[rid]
                 route_ids[rid] = len(route_list)
-                route_list.append([' – '.join(tidy(x) for x in re.split(r'\s+[–—-]\s+', name)), kind, ''])
+                route_list.append([' – '.join(tidy(x) for x in re.split(r'\s+[–—-]\s+', name)), kind, '', code])
             pkey = (route_ids[rid], shape_ids[skey], tidy(trip['trip_headsign']), flags,
                     tuple((round(float(np.interp(d - a, old, new))), s) for d, s in pts))
             if pkey not in pattern_ids:
                 pattern_ids[pkey] = len(pattern_list)
                 pattern_list.append([*pkey[:4], [list(x) for x in pkey[4]]])
             start = round(float(at[0]), 1)
-            out_trips.add((pattern_ids[pkey], start % 1440, tuple(round(float(t) - start, 1) for t in at)))
+            out_trips.setdefault((pattern_ids[pkey], start % 1440, tuple(round(float(t) - start, 1) for t in at)), trip_id)
 
     # A route gets a number only when every OSM match along its legs agrees on one.
     refs = collections.defaultdict(set)
@@ -325,7 +361,9 @@ def main(feed_path, commit, osm_path, roads_path, out_path):
             route_list[i][2] = next(iter(found))
 
     clean = lambda v: int(v) if v == int(v) else v
-    trip_list = [[p, clean(s), [clean(t) for t in offs]] for p, s, offs in sorted(out_trips, key=lambda t: (t[1], t[0]))]
+    timetable, timetable_index = build_timetable(route_ids, trips, stops, times)
+    trip_list = [[p, clean(s), [clean(t) for t in offs], timetable_index[out_trips[p, s, offs]]]
+                 for p, s, offs in sorted(out_trips, key=lambda t: (t[1], t[0]))]
     out = {
         'attribution': 'Bus timetables and stops: reclaim.city — github.com/reclaimchennai/apsrtc (collected from the APSRTC '
                        'Live Track app); road paths (snapped to OpenStreetMap roads) and route numbers: © OpenStreetMap contributors',
@@ -336,9 +374,12 @@ def main(feed_path, commit, osm_path, roads_path, out_path):
     }
     with open(out_path, 'w', encoding='utf-8') as f:
         json.dump(out, f, separators=(',', ':'), ensure_ascii=False)
+    timetable = {'attribution': out['attribution'], 'licence': out['licence'], 'source': out['source'], **timetable}
+    with open(Path(out_path).with_name('vizag-timetable.json'), 'w', encoding='utf-8') as f:
+        json.dump(timetable, f, separators=(',', ':'), ensure_ascii=False)
 
     running = np.zeros(1440, int)
-    for _, start, offs in trip_list:
+    for _, start, offs, _ in trip_list:
         running[np.arange(int(start), int(start + offs[-1]) + 1) % 1440] += 1
     print('routes', len(route_list), 'with an OSM number', sum(bool(r[2]) for r in route_list),
           'stops', len(stop_list), 'shapes', len(shape_list), 'patterns', len(pattern_list), 'trip legs', len(trip_list))

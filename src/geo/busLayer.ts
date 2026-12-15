@@ -1,29 +1,23 @@
 import {
   Axis,
-  Cartesian2,
   Cartesian3,
-  ClassificationType,
   Color,
-  ColorGeometryInstanceAttribute,
   Credit,
-  DistanceDisplayCondition,
-  GeometryInstance,
-  GroundPolylineGeometry,
-  GroundPolylinePrimitive,
+  HeadingPitchRange,
   HeadingPitchRoll,
-  LabelCollection,
-  LabelStyle,
+  Math as CMath,
+  Matrix4,
   Model,
+  PerspectiveFrustum,
   PointPrimitiveCollection,
-  PolylineColorAppearance,
   Transforms,
-  VerticalOrigin,
   type CesiumWidget,
   type PointPrimitive,
 } from 'cesium';
-import { AXLE_M, busClock, loadBuses, type BusSchedule } from '../services/buses';
+import { AXLE_M, busClock, loadBuses, type BusPath, type BusSchedule } from '../services/buses';
 import type { LonLat } from '../types';
 import { BUS_TYPE_COLORS } from './busColors';
+import { BusRouteLine } from './busRouteLine';
 
 /**
  * Scheduled buses on the map. Every bus on the road is a dot coloured by service type; near the camera it is
@@ -44,6 +38,12 @@ const MAX_SCALE = 2.2;
 const DOT_BEYOND = 320;
 /** Buses closer than this (m) and going the same way are drawn one behind another. */
 const QUEUE_GAP = 12;
+/** The following camera: distance behind the bus (m), angle down, and how long it takes to swing into place. */
+const FOLLOW_RANGE = 120;
+const FOLLOW_PITCH = CMath.toRadians(-32);
+const FOLLOW_IN_MS = 1400;
+/** Width the route panel covers on desktop (px), so a followed bus sits in the middle of what's left. */
+const PANEL_PX = 444;
 /** Dots are drawn over terrain and buildings up to this distance: depth-testing them cuts them in half from high up. */
 const SHOW_THROUGH = 40_000;
 
@@ -68,7 +68,15 @@ export class BusLayer {
   private offset = 0;
   private route: number | null = null;
   private trip: number | null = null;
+  private path: BusPath | null = null;
+  private follow = false;
+  /** Heading of the following camera, and where it swung in from. */
+  private chase: { heading: number; started: number; from: Cartesian3; direction: Cartesian3; up: Cartesian3 } | undefined;
+  private line: BusRouteLine | undefined;
+  private drawn = '';
   private timer = 0;
+  private raf = 0;
+  private readonly stopFollowing: () => void;
   private points: PointPrimitiveCollection | undefined;
   private readonly dots = new Map<number, PointPrimitive>();
   private readonly models = new Map<number, { model: Model; type: number }>();
@@ -76,20 +84,27 @@ export class BusLayer {
   private readonly spare: Model[][] = BUS_TYPE_COLORS.map(() => []);
   private readonly loading = BUS_TYPE_COLORS.map(() => 0);
   private readonly urls: Promise<string>[] = [];
-  private lines: GroundPolylinePrimitive[] = [];
-  private stopDots: PointPrimitiveCollection | undefined;
-  private stopLabels: LabelCollection | undefined;
-  private shownRoute: number | null = null;
 
   constructor(
     private readonly widget: CesiumWidget,
     private readonly heightAt: (lon: number, lat: number) => number,
     private readonly light: (model: Model) => void,
-  ) {}
+    onFollowEnd: () => void,
+  ) {
+    // Taking hold of the map lets go of the bus.
+    this.stopFollowing = () => this.follow && onFollowEnd();
+    widget.canvas.addEventListener('pointerdown', this.stopFollowing);
+    widget.canvas.addEventListener('wheel', this.stopFollowing, { passive: true });
+    widget.container.addEventListener('wheel', this.stopFollowing, { passive: true, capture: true });
+    this.followEnded = onFollowEnd;
+  }
 
-  async setState(next: { on: boolean; offset: number; route: number | null; trip: number | null }) {
+  private readonly followEnded: () => void;
+
+  async setState(next: { on: boolean; offset: number; route: number | null; trip: number | null; path: BusPath | null; follow: boolean }) {
     const toggled = next.on !== this.on;
-    ({ on: this.on, offset: this.offset, route: this.route, trip: this.trip } = next);
+    ({ on: this.on, offset: this.offset, route: this.route, trip: this.trip, path: this.path, follow: this.follow } = next);
+    if (!this.follow) this.chase = undefined;
     if (toggled) {
       if (this.on) this.widget.creditDisplay.addStaticCredit(BUS_CREDIT);
       else this.widget.creditDisplay.removeStaticCredit(BUS_CREDIT);
@@ -101,19 +116,22 @@ export class BusLayer {
     this.tick();
   }
 
-  /** The points of a route, for framing it. */
-  async routePoints(route: number): Promise<LonLat[]> {
+  /** The points of the drawn route, for framing it. */
+  async routePoints(shapes: number[]): Promise<LonLat[]> {
     const schedule = await loadBuses();
-    return schedule.routeGeometry(route).paths.flatMap((p) => Array.from(p.lon, (lon, i) => ({ lon, lat: p.lat[i] })));
+    return shapes.flatMap((s) => Array.from(schedule.shapes[s].lon, (lon, i) => ({ lon, lat: schedule.shapes[s].lat[i] })));
   }
 
   /** Moves the buses, then sleeps: often when close (smooth motion), rarely from high up. */
   private tick = () => {
     window.clearTimeout(this.timer);
+    cancelAnimationFrame(this.raf);
     if (!this.on || this.widget.isDestroyed()) return;
     const height = this.widget.camera.positionCartographic.height;
     if (!document.hidden && this.widget.useDefaultRenderLoop) this.update();
-    this.timer = window.setTimeout(this.tick, height < 3000 ? 33 : 300);
+    // Every frame while the camera rides with a bus.
+    if (this.follow) this.raf = requestAnimationFrame(this.tick);
+    else this.timer = window.setTimeout(this.tick, height < 3000 ? 33 : 300);
   };
 
   private update() {
@@ -135,10 +153,12 @@ export class BusLayer {
       seen.add(trip);
 
       let spot = this.spot(at.shape, at.metres);
+      if (chosen && this.follow) this.ride(spot);
       let distance = Cartesian3.distance(camera.positionWC, spot.position);
       const modelled = distance < MODEL_RANGE && !faded;
       if (modelled) {
-        const free = this.freeSpot(at.shape, at.metres, spot, taken);
+        // The followed bus keeps its true place; the others queue round it.
+        const free = chosen && this.follow ? spot : this.freeSpot(at.shape, at.metres, spot, taken);
         if (free) {
           spot = free;
           distance = Cartesian3.distance(camera.positionWC, spot.position);
@@ -158,13 +178,17 @@ export class BusLayer {
       dot.pixelSize = chosen ? 15 : faded ? 6 : 9;
       dot.outlineColor = chosen ? Color.fromCssColorString('#1e1a15') : Color.WHITE.withAlpha(faded ? 0.3 : 1);
       dot.outlineWidth = chosen ? 3 : 1.5;
-      dot.show = true;
+      // The camera riding with a bus needs no marker on it.
+      dot.show = !(chosen && this.follow);
     }
     for (const [trip, dot] of this.dots) {
       if (seen.has(trip)) continue;
       this.points.remove(dot);
       this.dots.delete(trip);
     }
+
+    // The followed bus has left the map: move on to its next stretch inside it, or let go.
+    if (this.follow && (this.trip === null || !seen.has(this.trip))) this.followEnded();
 
     near.sort((a, b) => a.distance - b.distance);
     const modelled = new Set<number>();
@@ -186,6 +210,38 @@ export class BusLayer {
       this.models.delete(trip);
     }
     scene.requestRender();
+  }
+
+  /** Keeps the camera behind and above the followed bus, swinging in gently and turning after it. */
+  private ride(spot: Spot) {
+    const { camera, scene } = this.widget;
+    this.chase ??= {
+      heading: spot.heading,
+      started: performance.now(),
+      from: Cartesian3.clone(camera.positionWC),
+      direction: Cartesian3.clone(camera.directionWC),
+      up: Cartesian3.clone(camera.upWC),
+    };
+    const chase = this.chase;
+    chase.heading += CMath.negativePiToPi(spot.heading - chase.heading) * 0.04;
+    camera.cancelFlight();
+    camera.lookAt(spot.position, new HeadingPitchRange(chase.heading, FOLLOW_PITCH, FOLLOW_RANGE));
+    camera.lookAtTransform(Matrix4.IDENTITY);
+    const width = scene.canvas.clientWidth;
+    if (window.matchMedia('(min-width: 768px)').matches && camera.frustum instanceof PerspectiveFrustum) {
+      camera.moveRight((PANEL_PX / 2) * ((2 * FOLLOW_RANGE * Math.tan(camera.frustum.fov! / 2)) / width));
+    }
+    const t = Math.min(1, (performance.now() - chase.started) / FOLLOW_IN_MS);
+    if (t >= 1) return;
+    const e = t * t * (3 - 2 * t);
+    const mix = (a: Cartesian3, b: Cartesian3) => Cartesian3.lerp(a, b, e, new Cartesian3());
+    camera.setView({
+      destination: mix(chase.from, camera.positionWC),
+      orientation: {
+        direction: Cartesian3.normalize(mix(chase.direction, camera.directionWC), new Cartesian3()),
+        up: Cartesian3.normalize(mix(chase.up, camera.upWC), new Cartesian3()),
+      },
+    });
   }
 
   /** Position, heading and slope of a bus at a distance along its path. */
@@ -255,66 +311,34 @@ export class BusLayer {
     }
   }
 
-  /** The selected route: its paths on the ground and its stops, named when the camera is close. */
+  /** The selected direction of the selected route, drawn on the ground (busRouteLine.ts). */
   private showRoute() {
-    if (this.route === this.shownRoute) return;
+    const key = this.path?.key ?? '';
+    if (key === this.drawn) return;
     this.clearRoute();
-    this.shownRoute = this.route;
-    if (this.route === null || !this.schedule) return;
-    const { scene } = this.widget;
-    const { paths, stops } = this.schedule.routeGeometry(this.route);
-    const color = Color.fromCssColorString(BUS_TYPE_COLORS[this.schedule.routes[this.route].type]);
-    for (const [width, c] of [[8, Color.fromCssColorString('#faf6ef')], [4, color]] as const) {
-      const line = new GroundPolylinePrimitive({
-        geometryInstances: paths.map(
-          (p) =>
-            new GeometryInstance({
-              geometry: new GroundPolylineGeometry({ positions: Array.from(p.lon, (lon, i) => Cartesian3.fromDegrees(lon, p.lat[i])), width }),
-              attributes: { color: ColorGeometryInstanceAttribute.fromColor(c) },
-            }),
-        ),
-        appearance: new PolylineColorAppearance(),
-        // On the ground only: draped over buildings too, the line would run across their roofs.
-        classificationType: ClassificationType.TERRAIN,
-        asynchronous: true,
-      });
-      scene.groundPrimitives.add(line);
-      this.lines.push(line);
-    }
-    this.stopDots = scene.primitives.add(new PointPrimitiveCollection()) as PointPrimitiveCollection;
-    this.stopLabels = scene.primitives.add(new LabelCollection()) as LabelCollection;
-    for (const stop of stops) {
-      const position = Cartesian3.fromDegrees(stop.lon, stop.lat, this.heightAt(stop.lon, stop.lat) + 3);
-      this.stopDots.add({ position, pixelSize: 7, color: Color.fromCssColorString('#faf6ef'), outlineColor: color, outlineWidth: 2.5, disableDepthTestDistance: SHOW_THROUGH });
-      this.stopLabels.add({
-        position,
-        text: stop.name,
-        font: '600 12px Manrope, sans-serif',
-        fillColor: Color.fromCssColorString('#1e1a15'),
-        outlineColor: Color.fromCssColorString('#faf6ef'),
-        outlineWidth: 4,
-        style: LabelStyle.FILL_AND_OUTLINE,
-        verticalOrigin: VerticalOrigin.BOTTOM,
-        pixelOffset: new Cartesian2(0, -8),
-        distanceDisplayCondition: new DistanceDisplayCondition(0, 3500),
-        disableDepthTestDistance: SHOW_THROUGH,
-      });
-    }
+    this.drawn = key;
+    if (!this.path || !this.schedule) return;
+    const schedule = this.schedule;
+    this.line = new BusRouteLine(
+      this.widget,
+      {
+        color: BUS_TYPE_COLORS[schedule.routes[this.path.route].type],
+        paths: this.path.shapes.map((i) => schedule.shapes[i]),
+        stops: this.path.stops,
+      },
+      this.heightAt,
+    );
   }
 
   private clearRoute() {
-    this.shownRoute = null;
-    if (this.widget.isDestroyed()) return;
-    const { scene } = this.widget;
-    for (const line of this.lines) scene.groundPrimitives.remove(line);
-    this.lines = [];
-    if (this.stopDots) scene.primitives.remove(this.stopDots);
-    if (this.stopLabels) scene.primitives.remove(this.stopLabels);
-    this.stopDots = this.stopLabels = undefined;
+    this.drawn = '';
+    this.line?.destroy();
+    this.line = undefined;
   }
 
   private clear() {
     window.clearTimeout(this.timer);
+    cancelAnimationFrame(this.raf);
     this.clearRoute();
     if (this.widget.isDestroyed()) return;
     const { scene } = this.widget;
@@ -329,6 +353,9 @@ export class BusLayer {
 
   destroy() {
     this.on = false;
+    this.widget.canvas.removeEventListener('pointerdown', this.stopFollowing);
+    this.widget.canvas.removeEventListener('wheel', this.stopFollowing);
+    this.widget.container.removeEventListener('wheel', this.stopFollowing, { capture: true });
     this.clear();
   }
 }

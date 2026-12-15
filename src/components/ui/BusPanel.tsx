@@ -5,7 +5,7 @@ import { useCityStore } from '../../store/useCityStore';
 import { CloseIcon } from './icons';
 
 /**
- * Scheduled city buses: the time shown, a route list, and details of the selected route or bus. Everything
+ * Scheduled city buses: the time shown and a searchable route list. Picking a route opens RouteSheet.tsx. Everything
  * here comes from the timetable, which the panel says plainly: these are not live positions.
  */
 export function BusPanel() {
@@ -14,8 +14,7 @@ export function BusPanel() {
   const isDrawerOpen = useCityStore((s) => s.isDrawerOpen);
   const offset = useCityStore((s) => s.busOffset);
   const route = useCityStore((s) => s.busRoute);
-  const trip = useCityStore((s) => s.busTrip);
-  const { toggleBuses, setBusOffset, selectBusRoute, selectBusTrip } = useCityStore.getState();
+  const { toggleBuses, setBusOffset, selectBusRoute } = useCityStore.getState();
 
   const [schedule, setSchedule] = useState<BusSchedule>();
   const [failed, setFailed] = useState(false);
@@ -47,27 +46,21 @@ export function BusPanel() {
 
   const list = useMemo(() => {
     if (!schedule) return [];
-    const q = query.trim().toLowerCase();
-    return schedule.routes
-      .map((r, id) => ({ ...r, id }))
-      .filter((r) => !q || r.name.toLowerCase().includes(q) || r.osmRef.toLowerCase() === q)
-      .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || a.name.localeCompare(b.name));
+    // A search keeps its ranking; otherwise the busiest routes come first.
+    const ids = query.trim()
+      ? schedule.search(query)
+      : schedule.routes.map((_, id) => id).sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || schedule.routes[a].name.localeCompare(schedule.routes[b].name));
+    return ids.map((id) => ({ ...schedule.routes[id], id }));
   }, [schedule, query, counts]);
 
   if (!on || !isExploring) return null;
-
-  const selected = route !== null ? schedule?.routes[route] : undefined;
-  const bus = trip !== null && schedule ? schedule.trips[trip] : undefined;
-  const pattern = bus && schedule!.patterns[bus.pattern];
-  const next = bus ? schedule!.nextStop(trip!, minute) : undefined;
-  const onRoad = bus ? schedule!.position(trip!, minute) !== undefined : false;
 
   return (
     <div
       role="region"
       aria-label="City buses (scheduled)"
       className={`glass absolute right-[64px] bottom-[150px] left-2.5 z-[8] flex max-h-[44%] flex-col rounded-[22px] p-3.5 md:top-[96px] md:right-auto md:bottom-auto md:left-6 md:max-h-[calc(100%-230px)] md:w-[316px] ${
-        isDrawerOpen ? 'max-md:hidden' : ''
+        isDrawerOpen ? 'max-md:hidden' : route !== null ? 'max-lg:hidden' : ''
       }`}
     >
       <div className="flex items-center justify-between gap-2">
@@ -107,68 +100,33 @@ export function BusPanel() {
 
       {failed && <p className="mt-2 text-[12.5px] text-laterite">The bus timetable could not be loaded.</p>}
 
-      {bus && pattern && (
-        <div className="tile mt-2 rounded-2xl px-3 py-2 text-[12.5px] leading-snug" role="status">
-          <div className="flex items-start justify-between gap-2">
-            <b className="font-semibold">Bus to {pattern.destination}</b>
-            <button type="button" onClick={() => selectBusTrip(null)} aria-label="Close bus details" className="-mt-0.5 -mr-1 grid h-6 w-6 flex-none place-items-center rounded-full text-ink/55 hover:bg-ink/[0.06]">
-              <CloseIcon className="h-3 w-3" />
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && list[0] && selectBusRoute(list[0].id)}
+        placeholder="Route number or stop name"
+        aria-label="Find a bus route"
+        className="mt-2 w-full rounded-xl border border-ink/15 bg-card px-3 py-1.5 text-[13px]"
+      />
+      <ul className="thin-scrollbar mt-1.5 min-h-[72px] flex-1 overflow-y-auto">
+        {list.map((r) => (
+          <li key={r.id}>
+            <button
+              type="button"
+              onClick={() => selectBusRoute(r.id)}
+              aria-current={r.id === route}
+              className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] ${r.id === route ? 'bg-ink/[0.1]' : 'hover:bg-ink/[0.06]'}`}
+            >
+              <Dot type={r.type} />
+              <b className="w-[38px] flex-none font-mono text-[11px] font-semibold">{r.osmRef || r.code}</b>
+              <span className="min-w-0 flex-1 truncate">{r.name}</span>
+              <span className="font-mono text-[11px] text-ink/50 tabular-nums" title="On the map now">{counts.get(r.id) ?? 0}</span>
             </button>
-          </div>
-          {!onRoad ? (
-            <p className="text-ink/65">Not on the map at this time.</p>
-          ) : next ? (
-            <p className="text-ink/65">
-              Next stop: <b className="font-semibold text-ink">{next.stop.name}</b>, due about {formatClock(next.due)}
-            </p>
-          ) : (
-            <p className="text-ink/65">Heading {pattern.leaves ? 'off the map' : 'to the end of its run'}.</p>
-          )}
-          {pattern.leaves && <p className="text-ink/55">Continues beyond the map.</p>}
-        </div>
-      )}
-
-      {selected ? (
-        <div className="mt-2 text-[12.5px] leading-snug">
-          <p className="flex items-start gap-2 text-[13.5px] font-semibold">
-            <Dot type={selected.type} />
-            {selected.name}
-          </p>
-          <p className="mt-0.5 text-ink/65">
-            {schedule!.types[selected.type]} · {counts.get(route!) ?? 0} on the road
-          </p>
-          {selected.osmRef && <p className="text-ink/65">Route {selected.osmRef}, matched by its path with OpenStreetMap.</p>}
-          <button type="button" onClick={() => selectBusRoute(null)} className="mt-1.5 -ml-2 rounded-full px-2 py-1 text-[12px] font-semibold text-laterite hover:bg-laterite/10">
-            ← All routes
-          </button>
-        </div>
-      ) : (
-        <>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Find a route by place or number"
-            aria-label="Find a bus route"
-            className="mt-2 w-full rounded-xl border border-ink/15 bg-card px-3 py-1.5 text-[13px]"
-          />
-          <ul className="thin-scrollbar mt-1.5 min-h-[72px] flex-1 overflow-y-auto">
-            {list.map((r) => (
-              <li key={r.id}>
-                <button type="button" onClick={() => selectBusRoute(r.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] hover:bg-ink/[0.06]">
-                  <Dot type={r.type} />
-                  <span className="min-w-0 flex-1 truncate">
-                    {r.osmRef && <b className="mr-1 font-semibold">{r.osmRef}</b>}
-                    {r.name}
-                  </span>
-                  <span className="font-mono text-[11px] text-ink/50 tabular-nums">{counts.get(r.id) ?? 0}</span>
-                </button>
-              </li>
-            ))}
-            {schedule && !list.length && <li className="px-2 py-1.5 text-[12.5px] text-ink/55">No route matches.</li>}
-          </ul>
-        </>
-      )}
+          </li>
+        ))}
+        {schedule && !list.length && <li className="px-2 py-1.5 text-[12.5px] text-ink/55">No route matches.</li>}
+      </ul>
 
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-ink/60">
         {schedule?.types.map((t, i) => (

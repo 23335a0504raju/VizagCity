@@ -1,0 +1,110 @@
+/**
+ * The published timetable of the map's bus routes (public/data/buses/vizag-timetable.json, built by
+ * scripts/data/build_buses.py): every trip with its service number and the time at every stop, including stops
+ * outside the map, exactly as the feed gives them. Loaded only when a route is opened.
+ */
+const URL = `${import.meta.env.BASE_URL}data/buses/vizag-timetable.json`;
+
+interface TimetableDoc {
+  types: string[];
+  stops: [number, number, string][];
+  routes: { seqs: number[][]; trips: [number, string, number, number[]][] }[];
+}
+
+export interface TimetableStop {
+  lon: number;
+  lat: number;
+  name: string;
+}
+export interface TimetableTrip {
+  /** Index among the route's trips (the map's buses refer to it). */
+  id: number;
+  /** APSRTC's service number. */
+  service: string;
+  type: string;
+  stops: TimetableStop[];
+  /** Published minutes after midnight IST, one per stop. */
+  times: number[];
+  /** The same, never going backwards (runs past midnight carry on above 1440), for working out progress. */
+  run: number[];
+}
+/** The trips of a route that run between the same two ends. */
+export interface Direction {
+  from: string;
+  to: string;
+  trips: TimetableTrip[];
+}
+
+export class Timetable {
+  private readonly stops: TimetableStop[];
+  private readonly cache = new Map<number, Direction[]>();
+
+  constructor(private readonly doc: TimetableDoc) {
+    this.stops = doc.stops.map(([x, y, name]) => ({ lon: x / 1e5, lat: y / 1e5, name }));
+  }
+
+  /** A route's directions, the busiest first; each one's trips in order of departure. */
+  directions(route: number): Direction[] {
+    let out = this.cache.get(route);
+    if (out) return out;
+    const { seqs, trips } = this.doc.routes[route];
+    const byEnds = new Map<string, Direction>();
+    trips.forEach(([seq, service, type, times], id) => {
+      const stops = seqs[seq].map((i) => this.stops[i]);
+      const run = [times[0]];
+      for (let i = 1; i < times.length; i++) {
+        let t = times[i];
+        while (t < run[i - 1] - 720) t += 1440;
+        run.push(Math.max(t, run[i - 1]));
+      }
+      const from = stops[0].name;
+      const to = stops[stops.length - 1].name;
+      const key = `${from}|${to}`;
+      let dir = byEnds.get(key);
+      if (!dir) byEnds.set(key, (dir = { from, to, trips: [] }));
+      dir.trips.push({ id, service, type: this.doc.types[type], stops, times, run });
+    });
+    out = [...byEnds.values()].sort((a, b) => b.trips.length - a.trips.length || a.from.localeCompare(b.from));
+    this.cache.set(route, out);
+    return out;
+  }
+}
+
+export interface Progress {
+  state: 'waiting' | 'running' | 'arrived';
+  /** The last stop reached (0 while waiting). */
+  stop: number;
+  /** How far towards the next stop, 0 to 1. */
+  fraction: number;
+}
+
+/** Where a trip is by the timetable at a time of day. */
+export function progress(trip: TimetableTrip, minute: number): Progress {
+  const { run } = trip;
+  const start = run[0];
+  const end = run[run.length - 1];
+  const since = (((minute - start) % 1440) + 1440) % 1440;
+  if (since > end - start) return { state: minute < start ? 'waiting' : 'arrived', stop: minute < start ? 0 : run.length - 1, fraction: 0 };
+  const now = start + since;
+  let stop = 0;
+  while (stop < run.length - 2 && run[stop + 1] <= now) stop++;
+  return { state: 'running', stop, fraction: Math.min(1, Math.max(0, (now - run[stop]) / Math.max(1e-6, run[stop + 1] - run[stop]))) };
+}
+
+/** The trip to show first: the one on the road that left last, else the next to leave, else the first of the day. */
+export function currentTrip(dir: Direction, minute: number): TimetableTrip {
+  const running = dir.trips.filter((t) => progress(t, minute).state === 'running');
+  return running[running.length - 1] ?? dir.trips.find((t) => t.run[0] >= minute) ?? dir.trips[0];
+}
+
+let loading: Promise<Timetable> | undefined;
+
+export function loadTimetable(): Promise<Timetable> {
+  loading ??= (async () => {
+    const res = await fetch(URL);
+    if (!res.ok) throw new Error(`timetable: HTTP ${res.status}`);
+    return new Timetable((await res.json()) as TimetableDoc);
+  })();
+  loading.catch(() => (loading = undefined));
+  return loading;
+}

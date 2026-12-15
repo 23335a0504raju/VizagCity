@@ -82,6 +82,11 @@ meet the ground, no contact shadow or ambient occlusion; roofs/walls read flat a
 - Not done: buses don't pause at stops; one-way errors in OSM would send a path the long way round (not checked road by road); frame rate equal to before in alternating runs.
 - The hillside land-cover question (ESA WorldCover / slope tint behind Rushikonda) was asked and not answered.
 
+## Bus route panel (2026-12-15; the user asked for clear routes, exact data in a modal on search or click, proper animation)
+
+- `RouteSheet.tsx` (side panel / phone bottom sheet, chosen over a centred modal so the route stays visible), data from `public/data/buses/vizag-timetable.json` (`services/timetable.ts`): published times exactly, including stops outside the map. The map animation still uses the smoothed times in `vizag-buses.json`, so the two can differ by a few minutes.
+- Map: `busRouteLine.ts` (draws itself, then flowing chevrons; numbered stops), follow camera in `busLayer.ts`, search by route code/number/stop in `SearchBox.tsx` and the bus list.
+
 ## Next, in order
 
 0. **Detailing of specific places (next, chosen by the user 2026-12-12):** the user will name the places; see the prompt above. Ideas not done for beaches: water shimmer beyond the current glints, beach objects (nothing mapped in OSM to place), sand at Rushikonda/Yarada at ground level. **Parked:** contact shadow at building bases (terrain pads now level the ground; built-in Cesium AO was tried and rejected, -30% fps).
