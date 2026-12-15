@@ -22,7 +22,13 @@ exists. Keep positions and facts real, say what is invented, show me screenshots
 before and after, commit when a piece is finished, push only when I say.
 ```
 
-## User report, 2026-12-15 evening (to work on next)
+## Status after the 2026-12-15 night session (local commits a6364ad, 7349aa0; not pushed)
+
+- Item 3 (phone cards) done: `PhoneSheet.tsx`, sheets open at 30svh and expand to 62svh; frame rate equal.
+- Items 1 and 2 (search) done: bundled OSM place index (`build_places.py`, `localPlaces.ts`), bus rows hidden unless buses are on or the text looks like a route number, auto street lookup after a pause. Pelias itself has no NSRIT and puts "Anandapuram" in Vizianagaram district; OSM has them at 83.3705 E 17.9039 N and 83.2959 E 17.8704 N.
+- **Open:** both places lie north of the 3D study area (17.86 N), so the pin sits on blank ground. Extending the study area north to about 17.93 N means rerunning buildings, heights, roads, land use, trees and tiles (+~30 % data and area). Waiting for the user's decision. Item 4 (buildings) still later.
+
+## User report, 2026-12-15 evening (earlier notes, now mostly addressed above)
 
 Quoted: "the search bar not suggesting places based on search", "anandhpuram and few places, NSRIT collages are missign", "phone covers most of it place with cards with big size reduce it or fix it", "buildings need to work but we can do later". Not investigated yet beyond these first findings:
 
