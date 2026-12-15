@@ -1,6 +1,6 @@
 # Handoff: next session
 
-Updated 2026-12-12, seventh session (beaches). Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
+Updated 2026-12-15 (bus routes and route panel). Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
 
 ## Prompt for the next chat (paste this)
 
@@ -8,23 +8,15 @@ Updated 2026-12-12, seventh session (beaches). Read this first, then `README.md`
 Continue the Vizag 3D project (c:\projects\VizagCity). Read NEXT_SESSION.md, then README.md and
 scripts/data/README.md, before changing anything. Follow the "Rules to keep" in NEXT_SESSION.md.
 
-Goal this session: proper detailing of specific places. I will name the places and say what is wrong or
-missing at each one; do not start on a place until I have named it. For each place:
-- First look at it in the running app (puppeteer, screenshots; recipes in NEXT_SESSION.md, "How to test")
-  and say what you see and what data exists (OSM, DEM, our own files) before changing anything.
-- Keep positions real: "geographic accuracy matters more than decoration". Use only mapped facts for
-  objects (OSM or another licensed source, checked); style and decoration may be invented but say which is
-  which, in the app's credits/README and in your reply.
-- Measure frame rate before and after (same machine, alternate old and new runs: it is noisy). Show me
-  screenshots. Commit after each place; push only when I say.
+Where things stand (code pushed and live at https://vizagcity.vercel.app, commit 3d81bdb): an
+accurate-data miniature 3D map of Vizag with terrain, buildings, trees, beaches, landmarks and scheduled
+city buses. Last session redid the buses: paths snapped to OSM roads, a proper 3D bus, a route panel with
+the published timetable (search or click), an animated route line and a follow camera.
 
-Where things stand (all pushed except the last two commits, see "Done" below): beaches have painted wet
-sand, dunes and ripples; animated surf (three.js builds the strips, Cesium draws them); 8 statues at RK
-Beach. three.js is now in the project and is used only to BUILD geometry that Cesium renders (decided with
-me: an overlay canvas can't be hidden behind buildings and hills).
-
-Parked for later (don't do unless I ask): buildings don't blend with the ground (hard edge where walls
-meet the ground, no contact shadow or ambient occlusion; roofs/walls read flat against the pale ground).
+This session: first tell me the "Next features" list in NEXT_SESSION.md in short, and wait for me to
+pick. Before changing anything for the one I pick, look at it in the running app and say what you see and
+what data exists. Keep positions and facts real, say what is invented, show me screenshots, measure frame
+rate before and after, commit when a piece is finished, and push only when I say.
 ```
 
 ## Direction (decided by the user)
@@ -87,21 +79,40 @@ meet the ground, no contact shadow or ambient occlusion; roofs/walls read flat a
 - `RouteSheet.tsx` (side panel / phone bottom sheet, chosen over a centred modal so the route stays visible), data from `public/data/buses/vizag-timetable.json` (`services/timetable.ts`): published times exactly, including stops outside the map. The map animation still uses the smoothed times in `vizag-buses.json`, so the two can differ by a few minutes.
 - Map: `busRouteLine.ts` (draws itself, then flowing chevrons; numbered stops), follow camera in `busLayer.ts`, search by route code/number/stop in `SearchBox.tsx` and the bus list.
 
-## Next, in order
+## Next features (proposed 2026-12-15; the user has not picked one)
 
-0. **Detailing of specific places (next, chosen by the user 2026-12-12):** the user will name the places; see the prompt above. Ideas not done for beaches: water shimmer beyond the current glints, beach objects (nothing mapped in OSM to place), sand at Rushikonda/Yarada at ground level. **Parked:** contact shadow at building bases (terrain pads now level the ground; built-in Cesium AO was tried and rejected, -30% fps).
+Buses, building on the timetable already in the app:
 
-1. **"About the builder" section (step 3): ask the user** for the name to show, a short bio, links (GitHub, LinkedIn, website) and whether to include a photo. Don't use their account email or invent anything. Place it at the end of the About section (`src/components/sections/AboutSection.tsx`) or as a footer block, in the existing style.
-2. **Vercel (step 4): checked 2026-12-11** at https://vizagcity.vercel.app (commit `4fbf4ce`): routing and place search work through `api/ors.js` (another origin gets 403); data tiles, `.b3dm` and `.cmpt` included, arrive Brotli-compressed; no failed requests or console errors; buses work. The build uses the user's ion token: **they still need to restrict it** to the Vercel URL in the ion dashboard (not verifiable from here). A second Vercel project, `vizag`, also builds on every push; ask whether it is wanted.
-3. **Smaller items still open:**
-   - At Night, far hills beyond a sharp line are black (the night-lights setting needs those short fade distances). Acceptable in the dark scene; revisit if the user minds.
-   - Phones render at CSS resolution (low-power mode), so the hero looks soft on a 2× screen; a deliberate frame-rate trade-off.
-   - Labels drawn in the scene get slightly blurred near the top edge when the tilt-shift lens is strong.
-   - 29 % of buildings still use the 3 m default height (see README §8 for possible licensed gap-fillers).
+1. **Click a stop to see its next buses:** all routes calling there, with the next scheduled arrivals. Stops also visible on the map with no route selected.
+2. **Bus journey planner:** from / to (stop, landmark or searched place) giving direct buses and next departures, then one-change trips. Needs walking distance to stops; only feed stops exist.
+3. **Time playback:** 1x / 10x / 60x so buses visibly move; a short pause at stops.
+4. **Shareable route links** (`?route=...`) and a "from my location" nearest-stop button.
+5. **Bus polish:** map animation and panel using the same times (they differ by a few minutes); show which of two same-named routes is which (218 distinct names among 221 routes).
+
+City detail:
+
+6. **Place-by-place detailing** (the user's earlier goal, 2026-12-12): the user names a place and what is wrong.
+7. **Hillside land cover:** ground behind Rushikonda is flat cream (about 69 % of that area has no OSM land use). Options put to the user, unanswered: ESA WorldCover 2021 (10 m, CC BY 4.0; check terms first), slope tint (decoration), or both.
+8. **Contact shadow at building bases** (parked; Cesium's AO cost 30 % fps).
+
+Other:
+
+9. **"About the builder" section:** ask the user for name, short bio, links and photo yes/no. Don't use their account email or invent anything.
+
+Smaller open items: restrict the Cesium ion token to the Vercel URL (user, in the ion dashboard); a second Vercel project `vizag` also builds on every push (ask if wanted); far hills black at Night; phones render at CSS resolution; scene labels blur near the top under tilt-shift; 29 % of buildings use the 3 m default height.
+
+Live bus positions (the feed's GTFS-Realtime) were left out on purpose: APSRTC's terms for that data are unclear. Don't add without asking.
+
+## Not yet verified (bus work)
+
+- A real phone (only an emulated 390x844 screen), touch-drag releasing the follow camera, and follow on a phone.
+- The route line at Sunset and Night, and with reduced motion.
+- One-way tags road by road: a wrong tag in OSM would send a bus path the long way round.
+- The live site beyond the deployment status and the timetable file loading.
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) was pushed up to `7f4d3ea` on 2026-12-12 (the statues). The commits after it (sand, handoff, bunkers, close-up sand) are local only. The active `gh` account (`rajuspotmies`) has no write access (403); with the user's OK, push by switching to the owner account `23335a0504raju` (`gh auth switch`), then switch back. Every push deploys to Vercel. Push only when the user says so.
+Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `3d81bdb` (2026-12-15). The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
 
 ## Waiting on the user
 
@@ -111,6 +122,8 @@ Origin (https://github.com/23335a0504raju/VizagCity.git) was pushed up to `7f4d3
 
 - Test server: `VITE_CESIUM_ION_TOKEN=" " npx vite --port 5195 --strictPort --bypass-lock` (started in the background; stop it by its port's process id, not the user's 5173).
 - Puppeteer: `puppeteer-core` with the cached Chrome (`~/.cache/puppeteer/chrome/win64-*/chrome-win64/chrome.exe`), launched with `--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist --disable-frame-rate-limit --disable-gpu-vsync`, 1600x900. Open `http://localhost:5195/?explore`, wait for `window.__vizagEngine.initialised`, then `window.__vizag` is the CesiumWidget. Place the camera with `camera.lookAt(Cartesian3.fromDegrees(lon, lat, __vizagEngine.heightAt(lon, lat)), new HeadingPitchRange(h, p, range))` then `lookAtTransform(IDENTITY)` (import Cesium from the page's `/deps/cesium.js` URL). Wait until `globe.tilesLoaded` and the buildings and trees tilesets have loaded before the screenshot.
+- App state: `await import('/src/store/useCityStore.ts')` in the page; wait for `isSceneReady` before clicking (the loading screen covers the UI). Restart the test server after editing code: hot reload gives the script a different module instance. On Windows, stopping the background task can leave `node` holding the port; kill it by the port's process id.
+- Bus views: freeze `Date.now` to a busy time (e.g. `Date.UTC(2026, 11, 15, 3, 40)` = 09:10 IST). The camera can't go closer than 35 m; for bus close-ups narrow `camera.frustum.fov`.
 - Frame rate: count `scene.postRender` over 3-4 s while calling `requestRender()`. The machine is noisy: alternate old and new code (`git stash`) two or three times. Painting a drawn-map tile can be timed with `imageryProvider.paint(w, s, e, n)`.
 - Good view spots (lon, lat, heading, pitch, range m): RK close 83.3211 17.7122 320 -28 450; RK shore 83.3228 17.71345 320 -55 160; Rushikonda 83.3853 17.7808 290 -30 600; Yarada 83.2648 17.6534 300 -30 900.
 
