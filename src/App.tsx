@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import { AboutSection } from './components/sections/AboutSection';
 import { AttractionsSection } from './components/sections/AttractionsSection';
 import { BuilderSection } from './components/sections/BuilderSection';
+import { BusHoverCard } from './components/ui/BusHoverCard';
 import { BusPanel } from './components/ui/BusPanel';
 import { ControlRail } from './components/ui/ControlRail';
 import { DataPanel } from './components/ui/DataPanel';
@@ -57,6 +58,7 @@ export default function App() {
           />
           <GeoNotices />
           <PinLabel />
+          <BusHoverCard />
           <HeroIntro />
           <ExploreHint />
           <LandmarkDock />

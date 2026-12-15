@@ -3,21 +3,31 @@ import {
   Axis,
   Cartesian3,
   Color,
+  Cartesian2,
   Credit,
   HeadingPitchRange,
+  HorizontalOrigin,
+  LabelCollection,
+  LabelStyle,
+  NearFarScalar,
   HeadingPitchRoll,
   Math as CMath,
   Matrix4,
   Model,
   PerspectiveFrustum,
   PointPrimitiveCollection,
+  SceneTransforms,
   Transforms,
+  VerticalOrigin,
   type CesiumWidget,
+  type Label,
   type PointPrimitive,
 } from 'cesium';
-import { AXLE_M, busClock, loadBuses, playbackSpeed, type BusPath, type BusSchedule } from '../services/buses';
+import { AXLE_M, busClock, busNumber, loadBuses, playbackSpeed, type BusPath, type BusSchedule } from '../services/buses';
 import type { LonLat } from '../types';
+import { busCardAnchor } from '../store/labelAnchor';
 import { BUS_TYPE_COLORS } from './busColors';
+import { setPointer } from './cursor';
 import { BusRouteLine } from './busRouteLine';
 import { BusStopsLayer } from './busStopsLayer';
 
@@ -48,6 +58,14 @@ const FOLLOW_IN_MS = 1400;
 const PANEL_PX = 444;
 /** Dots are drawn over terrain and buildings up to this distance: depth-testing them cuts them in half from high up. */
 const SHOW_THROUGH = 40_000;
+/** Route numbers are written over the buses within this distance of the camera (m), at most LABEL_MAX, nearest first. */
+const LABEL_RANGE = 6000;
+const LABEL_MAX = 45;
+/** The bus model's height (m), busGeometry.ts. */
+const BUS_HEIGHT_M = 3.2;
+/** Half the bus's length (m), and the smallest target for the mouse (px) when it is only a dot. */
+const HALF_LENGTH_M = 5.5;
+const MIN_HIT_PX = 9;
 
 /** Milliseconds between moves from high up: buses move more per second when time runs fast, so update more often. */
 const tickFar = (speed: number) => (speed === 1 ? 300 : speed >= 60 ? 66 : speed >= 10 ? 100 : 150);
@@ -59,6 +77,19 @@ const FADED_OUTLINE = Color.WHITE.withAlpha(0.3);
 
 export interface BusId {
   bus: number;
+}
+
+/** A bus as drawn in the last update, for hovering. */
+interface Placed {
+  trip: number;
+  /** Middle of the bus at road level. */
+  position: Cartesian3;
+  lon: number;
+  lat: number;
+  height: number;
+  /** How much larger than life the model is drawn (1 when only a dot shows). */
+  scale: number;
+  distance: number;
 }
 
 interface Spot {
@@ -91,6 +122,17 @@ export class BusLayer {
   private readonly stopFollowing: () => void;
   private points: PointPrimitiveCollection | undefined;
   private readonly dots = new Map<number, PointPrimitive>();
+  private labels: LabelCollection | undefined;
+  private readonly numbers = new Map<number, Label>();
+  /** Buses drawn in the last update, the pointer over the map (mouse only), and the bus under it. */
+  private placed: Placed[] = [];
+  private pointer: Cartesian2 | undefined;
+  private hovered: number | null = null;
+  private moveRaf = 0;
+  private readonly scratch = new Cartesian2();
+  private readonly onPointerMove: (e: PointerEvent) => void;
+  private readonly onPointerLeave: () => void;
+  private readonly removePostRender: () => void;
   private readonly models = new Map<number, { model: Model; type: number }>();
   /** Hidden models waiting to stand for another trip, by service type. */
   private readonly spare: Model[][] = BUS_TYPE_COLORS.map(() => []);
@@ -102,6 +144,7 @@ export class BusLayer {
     private readonly heightAt: (lon: number, lat: number) => number,
     private readonly light: (model: Model) => void,
     onFollowEnd: () => void,
+    private readonly onHover: (trip: number | null) => void,
   ) {
     // Taking hold of the map lets go of the bus.
     this.stopFollowing = () => this.follow && onFollowEnd();
@@ -109,6 +152,71 @@ export class BusLayer {
     widget.canvas.addEventListener('wheel', this.stopFollowing, { passive: true });
     widget.container.addEventListener('wheel', this.stopFollowing, { passive: true, capture: true });
     this.followEnded = onFollowEnd;
+
+    // Hovering a bus shows its card (BusHoverCard). Hit-tested in screen space against the buses drawn: scene.pick
+    // would re-render the whole scene into a pick buffer on every mouse move.
+    this.onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      const rect = widget.canvas.getBoundingClientRect();
+      this.pointer = new Cartesian2(e.clientX - rect.left, e.clientY - rect.top);
+      this.moveRaf ||= requestAnimationFrame(() => {
+        this.moveRaf = 0;
+        this.hitTest();
+      });
+    };
+    this.onPointerLeave = () => {
+      this.pointer = undefined;
+      this.hitTest();
+    };
+    widget.canvas.addEventListener('pointermove', this.onPointerMove);
+    widget.canvas.addEventListener('pointerleave', this.onPointerLeave);
+    // The card follows the bus as the camera moves.
+    this.removePostRender = widget.scene.postRender.addEventListener(() => this.placeCard());
+  }
+
+  /** The bus under the pointer, if any: the nearest whose drawn size (model or dot) covers it. */
+  private hitTest() {
+    let best: number | null = null;
+    if (this.pointer && this.on) {
+      const { scene } = this.widget;
+      const camera = scene.camera;
+      const frustum = camera.frustum as PerspectiveFrustum;
+      // Pixels per metre at 1 m from the camera.
+      const pxPerM = scene.canvas.clientHeight / (2 * Math.tan((frustum.fovy ?? 1) / 2));
+      let bestD = Infinity;
+      for (const bus of this.placed) {
+        const lifted = Cartesian3.fromDegrees(bus.lon, bus.lat, bus.height + (BUS_HEIGHT_M * bus.scale) / 2);
+        const screen = SceneTransforms.worldToWindowCoordinates(scene, lifted, this.scratch);
+        if (!screen) continue;
+        const radius = Math.max(MIN_HIT_PX, (HALF_LENGTH_M * bus.scale * pxPerM) / Math.max(1, bus.distance));
+        const d = Math.hypot(screen.x - this.pointer.x, screen.y - this.pointer.y);
+        if (d <= radius && d / radius < bestD) {
+          bestD = d / radius;
+          best = bus.trip;
+        }
+      }
+    }
+    setPointer(this.widget.canvas, 'bus', best !== null);
+    if (best !== this.hovered) {
+      this.hovered = best;
+      this.onHover(best);
+    }
+    this.placeCard();
+  }
+
+  /** Puts the hovered bus's card just above the bus. */
+  private placeCard() {
+    const el = busCardAnchor.el;
+    if (!el) return;
+    const bus = this.hovered === null ? undefined : this.placed.find((b) => b.trip === this.hovered);
+    const top = bus && Cartesian3.fromDegrees(bus.lon, bus.lat, bus.height + BUS_HEIGHT_M * bus.scale + 1);
+    const screen = top && SceneTransforms.worldToWindowCoordinates(this.widget.scene, top, this.scratch);
+    if (!screen) {
+      el.style.opacity = '0';
+      return;
+    }
+    el.style.transform = `translate3d(${screen.x}px, ${screen.y - 12}px, 0)`;
+    el.style.opacity = '1';
   }
 
   private readonly followEnded: () => void;
@@ -157,6 +265,7 @@ export class BusLayer {
 
     const seen = new Set<number>();
     const near: (Spot & { trip: number; distance: number; type: number })[] = [];
+    const placed: Placed[] = [];
     /** Places already taken by nearby buses, so that buses waiting at the same spot stand in a queue. */
     const taken: Spot[] = [];
     for (const trip of schedule.running(minute)) {
@@ -195,7 +304,13 @@ export class BusLayer {
       dot.outlineWidth = chosen ? 3 : 1.5;
       // The camera riding with a bus needs no marker on it.
       dot.show = !(chosen && this.follow);
+      if (!faded) {
+        const scale = modelled ? Math.min(MAX_SCALE, Math.max(1, distance / TRUE_SIZE_WITHIN)) : 1;
+        placed.push({ trip, position: spot.position, lon: spot.lon, lat: spot.lat, height: spot.height, scale, distance });
+      }
     }
+    this.placed = placed;
+    this.updateNumbers(placed);
     for (const [trip, dot] of this.dots) {
       if (seen.has(trip)) continue;
       this.points.remove(dot);
@@ -224,7 +339,51 @@ export class BusLayer {
       this.spare[used.type].push(used.model);
       this.models.delete(trip);
     }
+    // A bus can drive out from under a still mouse, or into it.
+    if (this.pointer || this.hovered !== null) this.hitTest();
     scene.requestRender();
+  }
+
+  /** Route numbers over the nearest buses (not the one the camera rides with). */
+  private updateNumbers(placed: Placed[]) {
+    const schedule = this.schedule!;
+    this.labels ??= this.widget.scene.primitives.add(drawAfterPostProcess(new LabelCollection())) as LabelCollection;
+    const chosen = placed
+      .filter((b) => b.distance < LABEL_RANGE && !(b.trip === this.trip && this.follow))
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, LABEL_MAX);
+    const keep = new Set<number>();
+    for (const bus of chosen) {
+      keep.add(bus.trip);
+      const route = schedule.routes[schedule.patterns[schedule.trips[bus.trip].pattern].route];
+      let label = this.numbers.get(bus.trip);
+      if (!label) {
+        label = this.labels.add({
+          position: bus.position,
+          text: busNumber(route),
+          font: '700 12px "JetBrains Mono", ui-monospace, monospace',
+          fillColor: Color.WHITE,
+          style: LabelStyle.FILL,
+          showBackground: true,
+          backgroundColor: DOT_COLORS[route.type],
+          backgroundPadding: new Cartesian2(5, 3),
+          horizontalOrigin: HorizontalOrigin.CENTER,
+          verticalOrigin: VerticalOrigin.BOTTOM,
+          pixelOffset: new Cartesian2(0, -6),
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+          scaleByDistance: new NearFarScalar(400, 1, LABEL_RANGE, 0.8),
+          translucencyByDistance: new NearFarScalar(LABEL_RANGE * 0.8, 1, LABEL_RANGE, 0),
+        });
+        this.numbers.set(bus.trip, label);
+      }
+      label.position = Cartesian3.fromDegrees(bus.lon, bus.lat, bus.height + BUS_HEIGHT_M * bus.scale + 0.5);
+      label.show = true;
+    }
+    for (const [trip, label] of this.numbers) {
+      if (keep.has(trip)) continue;
+      this.labels.remove(label);
+      this.numbers.delete(trip);
+    }
   }
 
   /** Keeps the camera behind and above the followed bus, swinging in gently and turning after it. */
@@ -362,6 +521,11 @@ export class BusLayer {
     if (this.points) scene.primitives.remove(this.points);
     this.points = undefined;
     this.dots.clear();
+    if (this.labels) scene.primitives.remove(this.labels);
+    this.labels = undefined;
+    this.numbers.clear();
+    this.placed = [];
+    this.hitTest();
     for (const { model } of this.models.values()) scene.primitives.remove(model);
     this.models.clear();
     for (const list of this.spare) for (const model of list.splice(0)) scene.primitives.remove(model);
@@ -373,6 +537,10 @@ export class BusLayer {
     this.widget.canvas.removeEventListener('pointerdown', this.stopFollowing);
     this.widget.canvas.removeEventListener('wheel', this.stopFollowing);
     this.widget.container.removeEventListener('wheel', this.stopFollowing, { capture: true });
+    this.widget.canvas.removeEventListener('pointermove', this.onPointerMove);
+    this.widget.canvas.removeEventListener('pointerleave', this.onPointerLeave);
+    cancelAnimationFrame(this.moveRaf);
+    this.removePostRender();
     this.clear();
   }
 }

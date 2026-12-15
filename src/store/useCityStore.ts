@@ -63,6 +63,8 @@ interface CityState {
   isExploring: boolean;
   selectedLandmarkId: string | null;
   hoveredLandmarkId: string | null;
+  /** The bus trip under the mouse (its card follows it on the map). */
+  hoveredBus: number | null;
   timeOfDay: TimeOfDay;
   isDrawerOpen: boolean;
   cameraRequest: CameraRequest;
@@ -122,6 +124,7 @@ interface CityState {
   selectLandmark: (id: string) => void;
   stepLandmark: (direction: 1 | -1) => void;
   setHoveredLandmark: (id: string | null) => void;
+  setHoveredBus: (trip: number | null) => void;
   setTimeOfDay: (time: TimeOfDay) => void;
   closeDrawer: () => void;
   resetView: () => void;
@@ -199,6 +202,7 @@ function initialFromUrl() {
 export const useCityStore = create<CityState>((set, get) => ({
   ...initialFromUrl(),
   hoveredLandmarkId: null,
+  hoveredBus: null,
   isSceneReady: false,
   loadProgress: 0.02,
   loadStep: 'Initialising the geographic engine',
@@ -257,6 +261,7 @@ export const useCityStore = create<CityState>((set, get) => ({
   },
 
   setHoveredLandmark: (id) => set((s) => (s.hoveredLandmarkId === id ? {} : { hoveredLandmarkId: id })),
+  setHoveredBus: (trip) => set((s) => (s.hoveredBus === trip ? {} : { hoveredBus: trip })),
 
   setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
 
@@ -386,7 +391,8 @@ export const useCityStore = create<CityState>((set, get) => ({
   showPlace: (place) =>
     set((s) =>
       place
-        ? { place, isExploring: true, autoRotate: false, cameraRequest: { kind: 'place', location: place.location, key: s.cameraRequest.key + 1 } }
+        ? // The camera stops riding with a bus, or it would cancel the flight to the place every frame.
+          { place, isExploring: true, autoRotate: false, busFollow: false, cameraRequest: { kind: 'place', location: place.location, key: s.cameraRequest.key + 1 } }
         : { place: null },
     ),
 

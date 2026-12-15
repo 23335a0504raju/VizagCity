@@ -144,6 +144,7 @@ export class GeoEngine {
       (lon, lat) => this.heightAt(lon, lat),
       (model) => this.lighting.addModel(model),
       () => useCityStore.getState().setBusFollow(false),
+      (trip) => useCityStore.getState().setHoveredBus(trip),
     );
     this.placeMarker = new PlaceMarker(this.widget, (lon, lat) => this.heightAt(lon, lat));
     this.mapped = new MappedRouteLayer(this.widget, (lon, lat) => this.heightAt(lon, lat));

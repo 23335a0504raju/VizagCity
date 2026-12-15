@@ -354,6 +354,9 @@ export function busClock(offset: number, now = Date.now()): number {
   return (((now / 60_000 + 330 + offset + sped) % 1440) + 1440) % 1440;
 }
 
+/** The number written on a bus: the public route number where OpenStreetMap gives one, otherwise APSRTC's code. */
+export const busNumber = (route: { osmRef: string; code: string }) => route.osmRef || route.code;
+
 export function formatClock(minute: number): string {
   const m = ((Math.floor(minute) % 1440) + 1440) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;

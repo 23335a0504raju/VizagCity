@@ -1,4 +1,5 @@
 import { drawAfterPostProcess } from './overlayPass';
+import { setPointer } from './cursor';
 import {
   BillboardCollection,
   Cartesian2,
@@ -253,7 +254,7 @@ export class LandmarkLayer {
     if (!this.pendingMove) return;
     const id = this.pickId(this.pendingMove);
     this.pendingMove = null;
-    this.widget.canvas.style.cursor = id ? 'pointer' : '';
+    setPointer(this.widget.canvas, 'landmark', id !== null);
     if (id !== this.state.hoveredId) this.callbacks.hover(id);
   }
 
