@@ -39,7 +39,7 @@ export function Navbar() {
   return (
     <header
       className={`glass-nav fixed top-2.5 left-1/2 z-40 flex h-[52px] w-[calc(100%-20px)] -translate-x-1/2 items-center gap-2.5 rounded-[18px] pr-2 pl-3 transition-[background] duration-500 sm:top-3.5 sm:h-[58px] sm:w-[min(1240px,calc(100%-28px))] sm:gap-4 sm:rounded-[20px] sm:pr-2.5 sm:pl-4 ${
-        solid ? 'glass-nav-solid' : ''
+        solid ? 'glass-nav-solid' : timeOfDay === 'night' ? 'glass-nav-night' : ''
       }`}
     >
       <button
@@ -55,13 +55,13 @@ export function Navbar() {
         </span>
       </button>
 
-      <nav className="hidden gap-0.5 rounded-[14px] bg-white/35 p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.55),0_1px_2px_rgba(30,26,21,0.06)] xl:flex">
+      <nav className="hidden gap-0.5 rounded-[14px] bg-(--glass-well) p-1 shadow-[inset_0_0_0_1px_var(--glass-ring),0_1px_2px_rgba(30,26,21,0.06)] xl:flex">
         {links.map((l) => (
           <button
             key={l.label}
             type="button"
             onClick={l.onClick}
-            className="rounded-[10px] px-3.5 py-[7px] text-[13.5px] font-semibold text-ink/75 transition-colors hover:bg-white/60 hover:text-ink"
+            className="rounded-[10px] px-3.5 py-[7px] text-[13.5px] font-semibold text-ink/75 transition-colors hover:bg-(--glass-hover) hover:text-ink"
           >
             {l.label}
           </button>
@@ -70,7 +70,7 @@ export function Navbar() {
 
       <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2">
         <SearchBox />
-        <div role="radiogroup" aria-label="Time of day" className="flex flex-none rounded-[14px] bg-white/35 p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.55),0_1px_2px_rgba(30,26,21,0.06)]">
+        <div role="radiogroup" aria-label="Time of day" className="flex flex-none rounded-[14px] bg-(--glass-well) p-1 shadow-[inset_0_0_0_1px_var(--glass-ring),0_1px_2px_rgba(30,26,21,0.06)]">
           {TIMES.map(({ id, label, Icon }) => {
             const active = id === timeOfDay;
             return (
@@ -84,7 +84,7 @@ export function Navbar() {
                 onClick={() => setTimeOfDay(id)}
                 className={`flex h-[30px] items-center gap-1.5 rounded-[10px] px-2 text-[13px] font-semibold transition-all duration-300 sm:px-2.5 ${
                   active
-                    ? 'bg-white/90 text-ink shadow-[0_1px_3px_rgba(30,26,21,0.18)]'
+                    ? 'bg-(--glass-thumb) text-(--glass-thumb-ink) shadow-[0_1px_3px_rgba(30,26,21,0.18)]'
                     : 'text-ink/65 hover:text-ink'
                 }`}
               >

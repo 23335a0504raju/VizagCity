@@ -79,6 +79,13 @@ rate before and after, commit when a piece is finished, and push only when I say
 - `RouteSheet.tsx` (side panel / phone bottom sheet, chosen over a centred modal so the route stays visible), data from `public/data/buses/vizag-timetable.json` (`services/timetable.ts`): published times exactly, including stops outside the map. The map animation still uses the smoothed times in `vizag-buses.json`, so the two can differ by a few minutes.
 - Map: `busRouteLine.ts` (draws itself, then flowing chevrons; numbered stops), follow camera in `busLayer.ts`, search by route code/number/stop in `SearchBox.tsx` and the bus list.
 
+## Interface refresh (2026-12-15; the user asked for a proper logo, a glass navbar and a lighter bottom strip)
+
+- Logo: `LogoMark` in `icons.tsx` (navbar, loading screen) and the same artwork in `public/favicon.svg`; change both together.
+- Glass: `glass-nav`, `glass-nav-night` (smoked, flips `--color-ink`) and `glass-nav-solid` (once the page is scrolled) in `index.css`. Frame rate equal to the old style (about 96-97 fps both, 1440x900).
+- Bottom strip: one row of landmarks; a clear chip appears while a category is picked in the About section.
+- Next from the user: roads (details to come).
+
 ## Next features (status 2026-12-15, local commits not pushed)
 
 Done this session (each committed, tested in the browser, README updated):

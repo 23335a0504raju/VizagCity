@@ -82,7 +82,7 @@ export function BusPanel() {
     <div
       role="region"
       aria-label="City buses (scheduled)"
-      className={`glass absolute right-[64px] bottom-[150px] left-2.5 z-[8] flex max-h-[44%] flex-col rounded-[22px] p-3.5 md:top-[96px] md:right-auto md:bottom-auto md:left-6 md:max-h-[calc(100%-230px)] md:w-[316px] ${
+      className={`glass absolute right-[64px] bottom-[104px] left-2.5 z-[8] flex max-h-[56%] flex-col rounded-[22px] p-3.5 md:top-[96px] md:right-auto md:bottom-auto md:left-6 md:max-h-[calc(100%-184px)] md:w-[316px] ${
         isDrawerOpen ? 'max-md:hidden' : route !== null || stop !== null ? 'max-lg:hidden' : ''
       }`}
     >

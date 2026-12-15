@@ -48,7 +48,7 @@ export function ControlRail() {
     <div
       aria-hidden={!isExploring}
       inert={!isExploring}
-      className={`glass absolute right-2.5 bottom-[150px] z-[6] flex flex-col gap-0.5 rounded-[18px] p-[5px] transition-all duration-700 ease-[var(--ease-out-soft)] md:top-1/2 md:right-6 md:bottom-auto md:-translate-y-1/2 ${
+      className={`glass absolute right-2.5 bottom-[104px] z-[6] flex flex-col gap-0.5 rounded-[18px] p-[5px] transition-all duration-700 ease-[var(--ease-out-soft)] md:top-1/2 md:right-6 md:bottom-auto md:-translate-y-1/2 ${
         isDrawerOpen ? 'max-md:pointer-events-none max-md:opacity-0 md:right-[464px]' : ''
       } ${isExploring ? 'opacity-100' : 'pointer-events-none translate-x-4 opacity-0'}`}
     >

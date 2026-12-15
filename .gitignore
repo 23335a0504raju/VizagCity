@@ -16,3 +16,6 @@ __pycache__/
 
 # Vercel CLI
 .vercel/
+
+# TypeScript build cache
+*.tsbuildinfo

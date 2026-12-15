@@ -142,7 +142,7 @@ The function forwards only the app's two calls (routes and place search), only f
 - **Landmarks:**
   - 13 pins clamped to the terrain;
   - hover shows a tooltip; click flies there and opens the drawer (Previous/Next, ←/→/Esc);
-  - the category filter dims pins that don't match.
+  - picking a category in the About section dims the pins that don't match and narrows the bottom strip; the chip in the strip clears it.
 - **Morning / Sunset / Night:**
   - real sun positions over Vizag on 15 January 2026, at 09:00, 16:45 and 21:00 IST;
   - Night adds NASA city lights when ion is available;

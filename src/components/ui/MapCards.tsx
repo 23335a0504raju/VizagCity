@@ -25,7 +25,7 @@ export function MapCards() {
 
   return (
     <div
-      className={`pointer-events-none absolute bottom-[150px] left-2.5 z-[7] flex w-[min(340px,calc(100%-80px))] flex-col gap-2 md:bottom-[118px] md:left-6 ${
+      className={`pointer-events-none absolute bottom-[104px] left-2.5 z-[7] flex w-[min(340px,calc(100%-80px))] flex-col gap-2 md:bottom-[86px] md:left-6 ${
         isDrawerOpen ? 'max-md:hidden' : ''
       } ${busesOn ? 'max-md:hidden md:!left-[352px]' : ''}`}
     >
