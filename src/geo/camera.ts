@@ -52,6 +52,7 @@ export class CameraController {
   private rotating = false;
   private lastTick = 0;
   private userActive = false;
+  private mapTakesScroll = true;
   private flying = false;
   private zoomRaf = 0;
   /** Wheel zoom still to cover (log of the distance factor; < 0 zooms in), its target point and screen position. */
@@ -90,6 +91,12 @@ export class CameraController {
     const parent = canvas.parentElement ?? canvas;
     const wheel = (e: WheelEvent) => {
       if (e.target !== canvas) return;
+      // On the intro (before "Explore the city") the wheel scrolls the page, not the map. Cesium cancels every
+      // wheel event that reaches the canvas, so it must not see this one.
+      if (!this.mapTakesScroll) {
+        e.stopPropagation();
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
@@ -317,6 +324,19 @@ export class CameraController {
     const { scene } = this.widget;
     const ray = scene.camera.getPickRay(pos);
     return (ray && scene.globe.pick(ray, scene)) || scene.camera.pickEllipsoid(pos) || undefined;
+  }
+
+  /**
+   * Whether the wheel and vertical swipes over the map move the map (explore mode) or scroll the page (the
+   * intro). On the intro a vertical swipe on a phone scrolls the page (`touch-action: pan-y`), and a sideways
+   * drag still turns the map.
+   */
+  setMapTakesScroll(on: boolean) {
+    this.mapTakesScroll = on;
+    // Cesium's CSS sets `touch-action: none` on the canvas and on its wrapper; the browser applies both.
+    const canvas = this.widget.canvas;
+    for (const el of [canvas, canvas.parentElement]) if (el) el.style.touchAction = on ? '' : 'pan-y';
+    if (!on) this.stopWheel();
   }
 
   setAutoRotate(on: boolean) {

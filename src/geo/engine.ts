@@ -580,6 +580,7 @@ export class GeoEngine {
     }
     if (!prev) {
       this.camera.setAutoRotate(s.autoRotate || !s.isExploring);
+      this.camera.setMapTakesScroll(s.isExploring);
       return;
     }
     if (s.timeOfDay !== prev.timeOfDay) {
@@ -597,6 +598,7 @@ export class GeoEngine {
     if (s.autoRotate !== prev.autoRotate || s.isExploring !== prev.isExploring) {
       this.camera.setAutoRotate(s.autoRotate || !s.isExploring);
     }
+    if (s.isExploring !== prev.isExploring) this.camera.setMapTakesScroll(s.isExploring);
     if (s.lens !== prev.lens && this.tiltShift) {
       this.tiltShift.enabled = s.lens;
       this.widget.scene.requestRender();
