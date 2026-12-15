@@ -69,7 +69,7 @@ export interface BusPath {
   stops: (BusStop & { number: number })[];
 }
 /** The study area (scripts/data/build_buses.py). */
-export const inMap = ({ lon, lat }: { lon: number; lat: number }) => lon >= 83.15 && lon <= 83.45 && lat >= 17.6 && lat <= 17.86;
+export const inMap = ({ lon, lat }: { lon: number; lat: number }) => lon >= 83.15 && lon <= 83.45 && lat >= 17.6 && lat <= 17.93;
 
 export interface BusPosition {
   lon: number;

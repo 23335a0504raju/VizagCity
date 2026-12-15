@@ -47,7 +47,7 @@ from shapely.geometry import LineString
 sys.path.insert(0, str(Path(__file__).parent))  # -I leaves the script's folder off the path
 from match_roads import RoadNet
 
-BOX = (83.15, 17.60, 83.45, 17.86)
+BOX = (83.15, 17.60, 83.45, 17.93)
 K = np.array([111320 * math.cos(math.radians(17.73)), 110650])  # degrees -> metres, near enough here
 ORIGIN = np.array([83.3, 17.73])
 TYPES = ['City Ordinary', 'Metro Express', 'Metro Luxury']

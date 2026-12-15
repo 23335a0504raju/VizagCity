@@ -24,7 +24,7 @@ import json
 import math
 import sys
 
-S, W, N, E = 17.60, 83.15, 17.86, 83.45
+S, W, N, E = 17.60, 83.15, 17.93, 83.45
 M_LAT = 110_574
 
 
