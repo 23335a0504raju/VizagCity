@@ -1,7 +1,7 @@
 # Vizag 3D: a geographically accurate 3D map of Visakhapatnam
 
 An interactive 3D map of real Visakhapatnam (Vizag). It shows:
-- **155,615 building footprints** from OpenStreetMap and Microsoft, with heights from OpenStreetMap and Google Open Buildings 2.5D;
+- **168,743 building footprints** from OpenStreetMap and Microsoft, with heights from OpenStreetMap and Google Open Buildings 2.5D;
 - **30 m Copernicus terrain**;
 - the **OpenStreetMap road network**;
 - optional aerial imagery;
@@ -84,9 +84,9 @@ For a quick look without an account, `VITE_CESIUM_ALLOW_EVAL_TOKEN=true` uses Ce
 
 | Folder | Raw | Gzipped |
 |---|---|---|
-| `dist/data/buildings` | ≈25 MB | ≈15.4 MB |
-| `dist/data/terrain` | 3.2 MB | 1.4 MB |
-| `dist/data/roads` | 1.2 MB | 0.38 MB |
+| `dist/data/buildings` | ≈27 MB | ≈16 MB |
+| `dist/data/terrain` | 3.7 MB | 1.6 MB |
+| `dist/data/roads` | 1.5 MB | 0.45 MB |
 
 - Enable gzip or Brotli for `.b3dm`, `.json` and `.bin`. Building geometry is already Draco-compressed, so gzip on `.b3dm` mostly shrinks the batch tables (heights, names, ids), which roughly halves those files.
 - Only the tiles in view are downloaded. A typical city-centre view fetches a few MB.
@@ -204,27 +204,27 @@ React state lives in Zustand. `GeoEngine` subscribes to the store and drives Ces
 
 ## 4. The open data
 
-Built once by the Python pipeline in [`scripts/data/`](scripts/data/README.md), which gives the order, commands and download links. Study area: 83.15–83.45 °E, 17.60–17.86 °N.
+Built once by the Python pipeline in [`scripts/data/`](scripts/data/README.md), which gives the order, commands and download links. Study area: 83.15–83.45 °E, 17.60–17.93 °N (it ended at 17.86 °N until 2026-12-15, when a strip of 13,128 buildings, 4,235 road ways, 660 land-use polygons and about 410,000 trees was added to the north to reach Sontyam, NSRIT and Anandapuram).
 
 ### Buildings: OpenStreetMap + Microsoft footprints, OSM + Google heights
 
 | Footprints | Count |
 |---|---:|
-| OpenStreetMap buildings (extract 2026-12-10T09:43Z) | 26,924 |
-| Microsoft footprints in the area | 145,860 |
+| OpenStreetMap buildings (extract 2026-12-10T09:43Z; north strip 2026-12-15) | 40,037 |
+| Microsoft footprints in the area (the release has none north of 17.862 °N) | 145,875 |
 | of which overlap an OSM building by ≥ 20 % (dropped as duplicates) | 17,095 |
-| Microsoft footprints added | 128,691 |
+| Microsoft footprints added | 128,706 |
 | Slivers under 12 m² dropped | 88 |
-| **Total in the map** | **155,615** (5.8 × OSM alone) |
+| **Total in the map** | **168,743** (4.2 × OSM alone) |
 
 OSM is preserved untouched and is the primary source. Microsoft fills the large areas where OSM has no buildings mapped yet.
 
 | Height source (first match wins) | Buildings | Share |
 |---|---:|---:|
-| OSM `height` tag | 39 | 0.03 % |
-| OSM `building:levels` × 3.2 m | 825 | 0.5 % |
-| Google Open Buildings 2.5D Temporal, 2023 (median of 4 m pixels in the footprint) | 109,037 | 70.1 % |
-| Default 3 m (no data) | 45,714 | 29.4 % |
+| OSM `height` tag | 39 | 0.02 % |
+| OSM `building:levels` × 3.2 m | 878 | 0.5 % |
+| Google Open Buildings 2.5D Temporal, 2023 (median of 4 m pixels in the footprint) | 127,690 | 75.7 % |
+| Default 3 m (no data) | 40,136 | 23.8 % |
 
 **How good are the Google heights?** I compared them with OSM where OSM has a value:
 
@@ -233,7 +233,7 @@ OSM is preserved untouched and is the primary source. Microsoft fills the large 
 | OSM `building:levels` × 3.2 m | 796 | −1.2 m | 3.6 m | 0.85 | 58 % |
 | OSM `height` | 40 | −0.3 m | 2.7 m | 0.68 | 68 % |
 
-Google reads slightly low and is good to about a storey. That is far better than the flat default height that Cesium OSM Buildings shows for most of Vizag (66–89 % of buildings in the views measured). Resulting heights: median 4.5 m, 90th percentile 9.5 m, 99th percentile 18.5 m, with 206 buildings over 30 m.
+Google reads slightly low and is good to about a storey. That is far better than the flat default height that Cesium OSM Buildings shows for most of Vizag (66–89 % of buildings in the views measured). Resulting heights: median 4.5 m, 90th percentile 9.5 m, 99th percentile 19.0 m, with 248 buildings over 30 m. On 2026-12-15 the Google raster was refetched for the whole area: the first one (x 733,000–757,500 m, UTM 44N) missed the western 5 km, so 24,152 buildings had been left at the 3 m default; 16,784 buildings now have a Google height (median change +2.5 m). The default share fell from 29.4 % to 23.8 % even though the new strip is 91 % default: its OpenStreetMap buildings are small (median 26 m² against 119 m²), mostly huts that Google's 4 m model doesn't see.
 
 The buildings are served as a 3D Tiles tileset (Draco-compressed geometry) in two levels: big buildings from far away, everything close up. Each building carries its height, height source, footprint source and OSM id.
 
@@ -261,11 +261,11 @@ The open buildings sit correctly on either terrain. Walls extend 4 m below the e
 
 ### Roads: OpenStreetMap
 
-All `highway` ways from motorways to footpaths: 26,058 ways, about 5,230 km (extract 2026-12-10T10:54Z). They are simplified at 1.5 m and grouped into five classes: major 376 km, secondary 806 km, local 2,718 km, service 1,125 km, paths 206 km. They are stored as compact delta-encoded JSON in `public/data/roads/vizag-roads.json` (1.2 MB, 0.38 MB gzipped), each with flags for lanes, one-way, bridge and marked crossing, and painted into the drawn map (draped on the terrain over aerial imagery).
+All `highway` ways from motorways to footpaths: 30,292 ways, about 6,480 km (extract 2026-12-10T10:54Z, north strip 2026-12-15). They are simplified at 1.5 m and grouped into five classes: major 479 km, secondary 1,077 km, local 3,414 km, service 1,270 km, paths 245 km. They are stored as compact delta-encoded JSON in `public/data/roads/vizag-roads.json` (1.5 MB), each with flags for lanes, one-way, bridge and marked crossing, and painted into the drawn map (draped on the terrain over aerial imagery).
 
 ### Trees: OpenStreetMap land use and mapped trees
 
-466,219 instanced low-poly trees (5.4 MB), built by `scripts/data/build_trees.py`. 918 are trees mapped individually in OSM, at their real positions. The rest are a stylised scatter: they show that an area is wooded, not where each tree stands. See `scripts/data/README.md` for densities and rules.
+876,011 instanced low-poly trees (10 MB), built by `scripts/data/build_trees.py`. 1,867 are trees mapped individually in OSM, at their real positions. The rest are a stylised scatter: they show that an area is wooded, not where each tree stands. See `scripts/data/README.md` for densities and rules.
 
 ### Landmark models: OpenStreetMap outlines
 
@@ -372,7 +372,8 @@ Every landmark stores `[lon, lat]`, the OSM element it came from, and an access 
 
 - **Heights are estimates for most buildings.**
   - Google's 2.5D heights are model output from satellite imagery, good to about a storey (mean absolute error 2.7–3.6 m against OSM).
-  - 29 % of buildings have no height source and use 3 m.
+  - 24 % of buildings have no height source and use 3 m (most of them small huts in the northern strip).
+  - Microsoft's footprint release has no buildings north of 17.862 °N, so in the strip (to 17.93 °N) the buildings are OpenStreetMap's alone: dense where volunteers mapped (NSRIT's campus), sparse elsewhere (Anandapuram village shows only a handful). Google Open Buildings v3 polygons (CC BY 4.0, a roughly 1 GB file per S2 cell) could fill the gap; not done.
   - Roofs are flat.
   - Adding `building:levels` or `height` in OpenStreetMap, then re-running the pipeline, improves them.
 - **Microsoft footprints are machine-detected.**

@@ -289,7 +289,7 @@ def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_
     b_tree = shapely.STRtree(bpolys)
     roads = json.load(open(roads_path, encoding='utf-8'))['roads']
     rlines, rclear = [], []
-    for cls, _, flat in roads:
+    for cls, _, flat, *_flags in roads:
         pts = decode(flat)
         if len(pts) < 2:
             continue

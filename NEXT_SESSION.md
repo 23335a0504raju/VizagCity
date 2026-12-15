@@ -26,7 +26,7 @@ before and after, commit when a piece is finished, push only when I say.
 
 - Item 3 (phone cards) done: `PhoneSheet.tsx`, sheets open at 30svh and expand to 62svh; frame rate equal.
 - Items 1 and 2 (search) done: bundled OSM place index (`build_places.py`, `localPlaces.ts`), bus rows hidden unless buses are on or the text looks like a route number, auto street lookup after a pause. Pelias itself has no NSRIT and puts "Anandapuram" in Vizianagaram district; OSM has them at 83.3705 E 17.9039 N and 83.2959 E 17.8704 N.
-- **Open:** both places lie north of the 3D study area (17.86 N), so the pin sits on blank ground. Extending the study area north to about 17.93 N means rerunning buildings, heights, roads, land use, trees and tiles (+~30 % data and area). Waiting for the user's decision. Item 4 (buildings) still later.
+- **Study area extended north to 17.93 N (2026-12-15):** see `scripts/data/README.md` ("Extending the area north"). NSRIT's campus now shows; Anandapuram village has roads but few buildings (OSM unmapped, no Microsoft data north of 17.862). Frame rate about 6-12 % lower in city views (alternating runs, noisy). Heights bug fixed on the way (24,152 buildings were outside the first Google raster). Buses still end at 17.86 N. Option not taken: Google Open Buildings v3 polygons for the strip (~1 GB download, needs an S2 cell lookup; `pip install s2sphere` failed here).
 
 ## User report, 2026-12-15 evening (earlier notes, now mostly addressed above)
 

@@ -30,7 +30,7 @@ from shapely.geometry import Polygon
 
 URL = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N15E081_Map.tif'
 # The drawn map's terrain area (a little beyond the 83.15-83.45 E, 17.60-17.86 N study area).
-W, S, E, N = 83.14, 17.58, 83.46, 17.88
+W, S, E, N = 83.14, 17.58, 83.46, 17.95
 # WorldCover class -> code. 0 is left blank.
 CODES = {10: 1, 20: 2, 30: 3, 40: 4, 90: 5, 95: 5}
 NAMES = {1: 'tree cover', 2: 'shrub', 3: 'grass', 4: 'cropland', 5: 'wetland / mangrove'}

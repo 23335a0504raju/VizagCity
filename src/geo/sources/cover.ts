@@ -10,7 +10,7 @@ const URL = `${import.meta.env.BASE_URL}data/cover/vizag-cover.png`;
 const WEST = 83.14;
 const SOUTH = 17.58;
 const EAST = 83.46;
-const NORTH = 17.88;
+const NORTH = 17.95;
 /** Width of the fade at the edge of that area (degrees, about 1.5 km), so the cover doesn't end in a hard line. */
 const FADE = 0.014;
 

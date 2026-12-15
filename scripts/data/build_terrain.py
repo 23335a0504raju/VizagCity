@@ -30,7 +30,7 @@ from rasterio.enums import Resampling
 
 GRIDS = {
     # name: (west, south, east, north, arc-seconds per sample)
-    'core': (83.14, 17.58, 83.46, 17.88, 1),
+    'core': (83.14, 17.58, 83.46, 17.95, 1),
     'outer': (82.70, 17.25, 83.90, 18.15, 6),
 }
 

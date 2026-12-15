@@ -21,6 +21,7 @@ build_tiles.py drops the walls down to it so no gap shows on the downhill side.
 
 Usage:
   python build_buildings.py --reground <buildings.npz> <terrain_dir>     (recompute ground and floor only)
+  python build_buildings.py --reheight <buildings.npz> <google_heights.npz>   (recompute Google heights only)
   python build_buildings.py <osm_buildings.json> <ms_quadkey.csv.gz> <google_heights.npz> \
                             <terrain_dir> <out_buildings.npz> <out_report.json>
 """
@@ -170,13 +171,7 @@ def ground_levels(geoms, terrain):
 def reground(npz_path, terrain_dir):
     """Recomputes ground and ground_lo in an existing buildings.npz, from its own footprints."""
     d = dict(np.load(npz_path))
-    rc, rl, co = d['ring_counts'], d['ring_lengths'], d['coords']
-    rs = np.concatenate([[0], np.cumsum(rc)])
-    ps = np.concatenate([[0], np.cumsum(rl)])
-    geoms = []
-    for i in range(len(rc)):
-        rings = [co[ps[r]:ps[r + 1]] for r in range(rs[i], rs[i + 1])]
-        geoms.append(Polygon(rings[0], rings[1:]))
+    geoms = npz_geoms(d)
     old = d['ground'].copy()
     g, lo, hi = ground_levels(geoms, Terrain(terrain_dir))
     d['ground'], d['ground_lo'], d['ground_hi'] = g.astype(np.float32), lo.astype(np.float32), hi.astype(np.float32)
@@ -184,6 +179,82 @@ def reground(npz_path, terrain_dir):
     delta = g - old
     print('buildings', len(g), 'ground moved: median %.2f m, 90th pct %.2f m, max %.1f m' % (np.median(delta), np.percentile(delta, 90), delta.max()))
     print('floor below ground: median %.2f m, 90th pct %.2f m, max %.1f m' % (np.median(g - lo), np.percentile(g - lo, 90), (g - lo).max()))
+
+
+def google_median(utm, gz):
+    """Median of the Google 2.5D height pixels (4 m, UTM 44N) whose centres fall inside each footprint; NaN where none."""
+    H = gz['height']
+    x0, y1, res = float(gz['x0']), float(gz['y1']), float(gz['res'])
+    g_h = np.full(len(utm), np.nan)
+    for i, g in enumerate(utm):
+        minx, miny, maxx, maxy = g.bounds
+        c0, c1 = int((minx - x0) / res), int((maxx - x0) / res) + 1
+        r0, r1 = int((y1 - maxy) / res), int((y1 - miny) / res) + 1
+        if c1 <= 0 or r1 <= 0 or c0 >= H.shape[1] or r0 >= H.shape[0]:
+            continue
+        c0, r0 = max(c0, 0), max(r0, 0)
+        cc, rr = np.meshgrid(np.arange(c0, min(c1, H.shape[1])), np.arange(r0, min(r1, H.shape[0])))
+        px = x0 + (cc + 0.5) * res
+        py = y1 - (rr + 0.5) * res
+        inside = shapely.contains_xy(g, px, py)
+        vals = H[rr[inside], cc[inside]] if inside.any() else np.array([])
+        if vals.size == 0:
+            p = g.representative_point()
+            c, r = int((p.x - x0) / res), int((y1 - p.y) / res)
+            if 0 <= r < H.shape[0] and 0 <= c < H.shape[1]:
+                vals = np.array([H[r, c]])
+        vals = vals[np.isfinite(vals)]
+        if vals.size:
+            g_h[i] = float(np.median(vals))
+    return g_h
+
+
+def pick_height(blds, g_h):
+    """Height and its source for each building: OSM height, OSM levels, Google 2.5D, else the default."""
+    height = np.zeros(len(blds))
+    src = np.zeros(len(blds), dtype=np.uint8)
+    for i, b in enumerate(blds):
+        if b['height'] and 2 <= b['height'] <= 300:
+            height[i], src[i] = b['height'], 0
+        elif b['levels'] and 1 <= b['levels'] <= 80:
+            height[i], src[i] = b['levels'] * LEVEL_M, 1
+        elif np.isfinite(g_h[i]) and g_h[i] >= 2.5:
+            height[i], src[i] = round(g_h[i] * 2) / 2, 2
+        else:
+            height[i], src[i] = DEFAULT_M, 3
+    return height, src
+
+
+def npz_geoms(d):
+    """The footprints (lon/lat polygons) stored in a buildings.npz."""
+    rc, rl, co = d['ring_counts'], d['ring_lengths'], d['coords']
+    rs = np.concatenate([[0], np.cumsum(rc)])
+    ps = np.concatenate([[0], np.cumsum(rl)])
+    out = []
+    for i in range(len(rc)):
+        rings = [co[ps[r]:ps[r + 1]] for r in range(rs[i], rs[i + 1])]
+        out.append(Polygon(rings[0], rings[1:]))
+    return out
+
+
+def reheight(npz_path, google_path):
+    """Recomputes the Google heights of an existing buildings.npz from another raster. A building whose height came
+    from OSM (source 0 or 1) keeps it; the rest take the Google median, or the default where the raster has none."""
+    d = dict(np.load(npz_path))
+    utm = [utm_geom(g) for g in npz_geoms(d)]
+    g_h = google_median(utm, np.load(google_path))
+    src_old, h_old = d['src'].copy(), d['height'].copy()
+    redo = src_old >= 2
+    for i in np.flatnonzero(redo):
+        if np.isfinite(g_h[i]) and g_h[i] >= 2.5:
+            d['height'][i], d['src'][i] = round(g_h[i] * 2) / 2, 2
+        else:
+            d['height'][i], d['src'][i] = DEFAULT_M, 3
+    d['google'] = g_h.astype(np.float32)
+    np.savez_compressed(npz_path, **d)
+    print('buildings', len(g_h), 'recomputed', int(redo.sum()))
+    print('default (3 m) before %d, after %d' % ((src_old == 3).sum(), (d['src'] == 3).sum()))
+    print('changed height: %d buildings; median change %.1f m' % ((d['height'] != h_old).sum(), float(np.median((d['height'] - h_old)[d['height'] != h_old]))))
 
 
 def main(osm_path, ms_path, google_path, terrain_dir, out_path, report_path):
@@ -213,43 +284,10 @@ def main(osm_path, ms_path, google_path, terrain_dir, out_path, report_path):
     area = area[~small]
 
     # --- Google 2.5D heights: median of 4 m pixels whose centres fall inside the footprint.
-    gz = np.load(google_path)
-    H = gz['height']
-    x0, y1, res = float(gz['x0']), float(gz['y1']), float(gz['res'])
-    g_h = np.full(len(blds), np.nan)
-    for i, g in enumerate(utm):
-        minx, miny, maxx, maxy = g.bounds
-        c0, c1 = int((minx - x0) / res), int((maxx - x0) / res) + 1
-        r0, r1 = int((y1 - maxy) / res), int((y1 - miny) / res) + 1
-        if c1 <= 0 or r1 <= 0 or c0 >= H.shape[1] or r0 >= H.shape[0]:
-            continue
-        c0, r0 = max(c0, 0), max(r0, 0)
-        cc, rr = np.meshgrid(np.arange(c0, min(c1, H.shape[1])), np.arange(r0, min(r1, H.shape[0])))
-        px = x0 + (cc + 0.5) * res
-        py = y1 - (rr + 0.5) * res
-        inside = shapely.contains_xy(g, px, py)
-        vals = H[rr[inside], cc[inside]] if inside.any() else np.array([])
-        if vals.size == 0:
-            p = g.representative_point()
-            c, r = int((p.x - x0) / res), int((y1 - p.y) / res)
-            if 0 <= r < H.shape[0] and 0 <= c < H.shape[1]:
-                vals = np.array([H[r, c]])
-        vals = vals[np.isfinite(vals)]
-        if vals.size:
-            g_h[i] = float(np.median(vals))
+    g_h = google_median(utm, np.load(google_path))
 
     # --- Choose height and record where it came from.
-    height = np.zeros(len(blds))
-    src = np.zeros(len(blds), dtype=np.uint8)
-    for i, b in enumerate(blds):
-        if b['height'] and 2 <= b['height'] <= 300:
-            height[i], src[i] = b['height'], 0
-        elif b['levels'] and 1 <= b['levels'] <= 80:
-            height[i], src[i] = b['levels'] * LEVEL_M, 1
-        elif np.isfinite(g_h[i]) and g_h[i] >= 2.5:
-            height[i], src[i] = round(g_h[i] * 2) / 2, 2
-        else:
-            height[i], src[i] = DEFAULT_M, 3
+    height, src = pick_height(blds, g_h)
 
     # --- Compare Google 2.5D against OSM where OSM has a value.
     def compare(mask, ref):
@@ -312,5 +350,7 @@ def main(osm_path, ms_path, google_path, terrain_dir, out_path, report_path):
 if __name__ == '__main__':
     if sys.argv[1] == '--reground':
         reground(*sys.argv[2:4])
+    elif sys.argv[1] == '--reheight':
+        reheight(*sys.argv[2:4])
     else:
         main(*sys.argv[1:7])

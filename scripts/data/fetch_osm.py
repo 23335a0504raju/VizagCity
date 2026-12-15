@@ -6,7 +6,7 @@ pause between requests, small cells, and results cached per cell so an
 interrupted run resumes instead of starting over. Cells that time out are split
 into four and retried.
 
-Usage: python fetch_osm.py buildings|roads|landuse|coast|trees|landmarks|bus|busstops|statues|attractions <out.json> <cache_dir>
+Usage: [OSM_BBOX=south,west,north,east] python fetch_osm.py buildings|roads|landuse|coast|trees|landmarks|bus|busstops|statues|attractions <out.json> <cache_dir>
 Licence of the output: © OpenStreetMap contributors, ODbL 1.0.
 """
 import json
@@ -125,6 +125,11 @@ def main(kind, out, cache):
     os.makedirs(cache, exist_ok=True)
     nx, ny = {'buildings': (6, 5), 'roads': (8, 7), 'landuse': (4, 4), 'coast': (2, 2), 'trees': (2, 2), 'landmarks': (1, 1), 'bus': (1, 1), 'busstops': (1, 1), 'statues': (1, 1), 'attractions': (1, 1), 'places': (3, 3)}[kind]
     s0, w0, n0, e0 = COAST_BBOX if kind == 'coast' else PLACES_BBOX if kind == 'places' else (S, W, N, E)
+    strip = os.environ.get('OSM_BBOX')  # "south,west,north,east": fetch only this box (e.g. a strip added to the study area)
+    if strip:
+        s1, w1, n1, e1 = (float(v) for v in strip.split(','))
+        nx, ny = max(1, round(nx * (e1 - w1) / (e0 - w0))), max(1, round(ny * (n1 - s1) / (n0 - s0)))
+        s0, w0, n0, e0 = s1, w1, n1, e1
     elems, base = {}, None
     for i in range(nx):
         for j in range(ny):

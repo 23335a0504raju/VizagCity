@@ -22,7 +22,7 @@ from shapely import make_valid
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import linemerge, polygonize, split, unary_union
 
-STUDY = box(83.15, 17.60, 83.45, 17.86)
+STUDY = box(83.15, 17.60, 83.45, 17.93)
 COAST_BOX = box(82.95, 17.40, 83.65, 18.00)
 Q = 1e5
 SIMPLIFY = 0.000008  # ~0.9 m

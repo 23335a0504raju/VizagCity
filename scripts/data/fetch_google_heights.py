@@ -13,6 +13,7 @@ its UTM 44N transform and the source tile list.
 Usage: python fetch_google_heights.py <out.npz>
 """
 import json
+import os
 import sys
 import urllib.request
 
@@ -26,6 +27,9 @@ MANIFEST = f'{BUCKET}/v1/manifests/3b_EPSG_32644_2023_06_30.json'
 # City bounding box in UTM 44N (EPSG:32644), covering 83.15-83.45 E, 17.60-17.86 N.
 X0, Y0, X1, Y1 = 733000.0, 1946500.0, 757500.0, 1975500.0
 RES = 4.0
+# GH_BOX="x0,y0,x1,y1" (UTM 44N metres, multiples of 4) reads another box, e.g. a strip added north of the first one.
+if os.environ.get('GH_BOX'):
+    X0, Y0, X1, Y1 = (float(v) for v in os.environ['GH_BOX'].split(','))
 
 
 def main(out: str) -> None:
