@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useCityStore } from '../../store/useCityStore';
-import { WaveMark } from './icons';
+import { LogoMark } from './icons';
 
 const FADE_MS = 900;
 
@@ -28,8 +28,8 @@ export function LoadingScreen() {
       style={{ transitionDuration: `${FADE_MS}ms`, transitionDelay: '200ms' }}
     >
       <div className="w-[min(320px,78vw)] text-center">
-        <div className="mx-auto mb-[22px] h-14 w-14 animate-[float_3.2s_ease-in-out_infinite] rounded-[18px] bg-card p-3 shadow-[0_0_0_1px_rgba(30,26,21,0.1)]">
-          <WaveMark />
+        <div className="mx-auto mb-[22px] h-16 w-16 animate-[float_3.2s_ease-in-out_infinite] drop-shadow-[0_8px_16px_rgba(14,52,64,0.28)]">
+          <LogoMark />
         </div>
         <h2 className="text-[22px] font-bold tracking-[-0.02em]">
           Vizag <em className="font-display font-medium text-laterite italic">Explorer</em>

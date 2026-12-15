@@ -164,7 +164,7 @@ export function SearchBox() {
             inputRef.current?.blur();
           }
         }}
-        className="h-[38px] w-full rounded-xl bg-ink/[0.05] pr-3.5 pl-9 text-[16px] text-ink shadow-[inset_0_0_0_1px_rgba(30,26,21,0.09)] transition-[background,box-shadow] duration-200 outline-none placeholder:text-ink/55 focus:bg-ink/[0.07] focus:shadow-[inset_0_0_0_1px_rgba(180,71,43,0.6),0_0_0_4px_rgba(180,71,43,0.12)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+        className="h-[38px] w-full rounded-xl bg-white/35 pr-3.5 pl-9 text-[16px] text-ink shadow-[inset_0_0_0_1px_rgba(255,255,255,0.55),0_1px_2px_rgba(30,26,21,0.06)] transition-[background,box-shadow] duration-200 outline-none placeholder:text-ink/55 focus:bg-white/70 focus:shadow-[inset_0_0_0_1px_rgba(180,71,43,0.6),0_0_0_4px_rgba(180,71,43,0.12)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
       {open && (
         <div

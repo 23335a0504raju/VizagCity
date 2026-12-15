@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType, type SVGProps } from 'react';
 import { useCityStore } from '../../store/useCityStore';
 import type { TimeOfDay } from '../../types';
 import { scrollToSection } from '../../utils/scroll';
-import { MoonIcon, SunriseIcon, SunsetIcon, WaveMark } from './icons';
+import { MoonIcon, SunriseIcon, SunsetIcon, LogoMark } from './icons';
 import { SearchBox } from './SearchBox';
 
 const TIMES: { id: TimeOfDay; label: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
@@ -38,8 +38,8 @@ export function Navbar() {
 
   return (
     <header
-      className={`glass fixed top-2.5 left-1/2 z-40 flex h-[52px] w-[calc(100%-20px)] -translate-x-1/2 items-center gap-2.5 rounded-[18px] pr-2 pl-3 transition-[background] duration-500 sm:top-3.5 sm:h-[58px] sm:w-[min(1240px,calc(100%-28px))] sm:gap-4 sm:rounded-[20px] sm:pr-2.5 sm:pl-4 ${
-        solid ? '!bg-card' : ''
+      className={`glass-nav fixed top-2.5 left-1/2 z-40 flex h-[52px] w-[calc(100%-20px)] -translate-x-1/2 items-center gap-2.5 rounded-[18px] pr-2 pl-3 transition-[background] duration-500 sm:top-3.5 sm:h-[58px] sm:w-[min(1240px,calc(100%-28px))] sm:gap-4 sm:rounded-[20px] sm:pr-2.5 sm:pl-4 ${
+        solid ? 'glass-nav-solid' : ''
       }`}
     >
       <button
@@ -48,19 +48,20 @@ export function Navbar() {
         className="flex flex-none items-center gap-2.5"
         aria-label="Vizag 3D — back to top"
       >
-        <WaveMark className="h-7 w-7" />
-        <span className="hidden text-[12.5px] font-bold tracking-[0.14em] whitespace-nowrap sm:inline">
-          VIZAG <b className="text-laterite">3D</b>
+        <LogoMark className="h-8 w-8 drop-shadow-[0_2px_4px_rgba(14,52,64,0.25)]" />
+        <span className="hidden items-center gap-1.5 text-[16px] leading-none font-semibold tracking-[-0.02em] whitespace-nowrap sm:inline-flex">
+          Vizag
+          <b className="rounded-md bg-laterite px-1.5 py-[3px] text-[10.5px] font-bold tracking-[0.06em] text-white">3D</b>
         </span>
       </button>
 
-      <nav className="hidden gap-0.5 rounded-[14px] bg-ink/[0.05] p-1 shadow-[inset_0_0_0_1px_rgba(30,26,21,0.09)] xl:flex">
+      <nav className="hidden gap-0.5 rounded-[14px] bg-white/35 p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.55),0_1px_2px_rgba(30,26,21,0.06)] xl:flex">
         {links.map((l) => (
           <button
             key={l.label}
             type="button"
             onClick={l.onClick}
-            className="rounded-[10px] px-3.5 py-[7px] text-[13.5px] font-semibold text-ink/75 transition-colors hover:bg-ink/[0.06] hover:text-ink"
+            className="rounded-[10px] px-3.5 py-[7px] text-[13.5px] font-semibold text-ink/75 transition-colors hover:bg-white/60 hover:text-ink"
           >
             {l.label}
           </button>
@@ -69,7 +70,7 @@ export function Navbar() {
 
       <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2">
         <SearchBox />
-        <div role="radiogroup" aria-label="Time of day" className="flex flex-none rounded-[14px] bg-ink/[0.05] p-1 shadow-[inset_0_0_0_1px_rgba(30,26,21,0.09)]">
+        <div role="radiogroup" aria-label="Time of day" className="flex flex-none rounded-[14px] bg-white/35 p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.55),0_1px_2px_rgba(30,26,21,0.06)]">
           {TIMES.map(({ id, label, Icon }) => {
             const active = id === timeOfDay;
             return (
@@ -83,7 +84,7 @@ export function Navbar() {
                 onClick={() => setTimeOfDay(id)}
                 className={`flex h-[30px] items-center gap-1.5 rounded-[10px] px-2 text-[13px] font-semibold transition-all duration-300 sm:px-2.5 ${
                   active
-                    ? 'bg-ink text-paper'
+                    ? 'bg-white/90 text-ink shadow-[0_1px_3px_rgba(30,26,21,0.18)]'
                     : 'text-ink/65 hover:text-ink'
                 }`}
               >

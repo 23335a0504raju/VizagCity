@@ -76,16 +76,28 @@ export const ArrowIcon = ({ direction = 'right', ...p }: IconProps & { direction
   </svg>
 );
 
-export const WaveMark = (p: IconProps) => (
+/** Brand mark: the sun rising behind a headland (Dolphin's Nose) over the Bay of Bengal. Same artwork as public/favicon.svg. */
+export const LogoMark = (p: IconProps) => (
   <svg viewBox="0 0 64 64" fill="none" aria-hidden {...p}>
     <defs>
-      <linearGradient id="vizag-sun" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="#E0A23A" />
-        <stop offset="1" stopColor="#B4472B" />
+      <linearGradient id="vz-bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#1F5560" />
+        <stop offset="1" stopColor="#0E3440" />
       </linearGradient>
+      <linearGradient id="vz-sun" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#F2B84B" />
+        <stop offset="1" stopColor="#D2562F" />
+      </linearGradient>
+      <clipPath id="vz-clip">
+        <rect width="64" height="64" rx="15" />
+      </clipPath>
     </defs>
-    <circle cx="40" cy="22" r="9" fill="url(#vizag-sun)" />
-    <path d="M6 40c8-6 14-6 22 0s14 6 30 0" stroke="#13706E" strokeWidth="4" strokeLinecap="round" />
-    <path d="M6 50c8-6 14-6 22 0s14 6 30 0" stroke="#13706E" strokeWidth="4" strokeLinecap="round" opacity="0.45" />
+    <g clipPath="url(#vz-clip)">
+      <rect width="64" height="64" fill="url(#vz-bg)" />
+      <circle cx="43" cy="24" r="9.5" fill="url(#vz-sun)" />
+      <path d="M0 47C10 42 14 27 28 25c10-1 14 9 36 19v20H0Z" fill="#F3ECE0" />
+      <path d="M-2 53q9-5 18 0t18 0 18 0 18 0" stroke="#5CB9B0" strokeWidth="3.4" strokeLinecap="round" />
+      <path d="M-2 60q9-5 18 0t18 0 18 0 18 0" stroke="#5CB9B0" strokeWidth="3.4" strokeLinecap="round" opacity="0.55" />
+    </g>
   </svg>
 );
