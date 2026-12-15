@@ -16,6 +16,7 @@ import {
   type CesiumWidget,
   type PointPrimitive,
 } from 'cesium';
+import type { StopId } from './busStopsLayer';
 
 /**
  * The selected bus route on the map: a cased line that draws itself from its start, then carries chevrons
@@ -26,7 +27,8 @@ export interface RouteLineInput {
   /** Each path as [lon, lat] arrays, in the direction of travel. */
   paths: { lon: Float64Array; lat: Float64Array; along: Float64Array }[];
   /** Stops in order; only those inside the map. */
-  stops: { lon: number; lat: number; name: string; number: number }[];
+  /** `place` is the stop a click on it opens. */
+  stops: { lon: number; lat: number; name: string; number: number; place?: number }[];
 }
 
 const DRAW_MS = 1800;
@@ -106,7 +108,9 @@ export class BusRouteLine {
       const end = i === 0 ? '#2f8a4c' : i === input.stops.length - 1 ? '#b4472b' : undefined;
       const position = Cartesian3.fromDegrees(stop.lon, stop.lat, heightAt(stop.lon, stop.lat) + 3);
       const size = end ? 15 : 9;
+      const id = stop.place === undefined ? undefined : ({ stop: stop.place } satisfies StopId);
       const dot = this.points!.add({
+        id,
         position,
         pixelSize: this.still ? size : 0,
         color: end ? Color.fromCssColorString(end) : Color.fromCssColorString('#fffaf0'),
@@ -116,6 +120,7 @@ export class BusRouteLine {
       });
       this.dots.push({ dot, at: input.stops.length > 1 ? i / (input.stops.length - 1) : 0, size });
       this.labels!.add({
+        id,
         position,
         text: `${stop.number}  ${stop.name}`,
         font: `${end ? 700 : 600} ${end ? 14 : 12}px Manrope, sans-serif`,

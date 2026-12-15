@@ -10,11 +10,11 @@ import { useCityStore } from '../../store/useCityStore';
 import { scrollToSection } from '../../utils/scroll';
 import { SearchIcon } from './icons';
 
-type Row = { kind: 'landmark'; id: string } | { kind: 'bus'; route: number } | { kind: 'search' } | { kind: 'place'; place: Place };
+type Row = { kind: 'landmark'; id: string } | { kind: 'bus'; route: number } | { kind: 'stop'; stop: number } | { kind: 'search' } | { kind: 'place'; place: Place };
 
 /**
  * Destination and bus route search with keyboard navigation. Press "/" anywhere to focus it.
- * Landmarks and bus routes (by number or stop name) match locally as you type. Other places are looked up with the
+ * Landmarks, bus stops and bus routes (by number or stop name) match locally as you type. Other places are looked up with the
  * configured geocoder only when asked (Enter, or the "Search places" row), so
  * typing never spends API quota.
  */
@@ -22,6 +22,7 @@ export function SearchBox() {
   const select = useCityStore((s) => s.selectLandmark);
   const showPlace = useCityStore((s) => s.showPlace);
   const selectBusRoute = useCityStore((s) => s.selectBusRoute);
+  const selectBusStop = useCityStore((s) => s.selectBusStop);
   const [buses, setBuses] = useState<BusSchedule>();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -48,6 +49,7 @@ export function SearchBox() {
 
   const rows: Row[] = useMemo(() => {
     const r: Row[] = hits.map((l) => ({ kind: 'landmark', id: l.id }));
+    if (buses && q.length >= 2) r.push(...buses.searchStops(q).slice(0, 3).map((p) => ({ kind: 'stop' as const, stop: p.id })));
     if (buses && q.length >= 2) r.push(...buses.search(q).slice(0, 4).map((route) => ({ kind: 'bus' as const, route })));
     if (geocoding && q.length >= 3) {
       if (places && places.query === q) r.push(...places.items.map((place) => ({ kind: 'place' as const, place })));
@@ -110,6 +112,12 @@ export function SearchBox() {
       close();
     } else if (row.kind === 'bus') {
       selectBusRoute(row.route);
+      scrollToSection('world');
+      close();
+    } else if (row.kind === 'stop') {
+      const p = buses!.places()[row.stop];
+      selectBusRoute(null);
+      selectBusStop(p.id, { lon: p.lon, lat: p.lat });
       scrollToSection('world');
       close();
     } else if (row.kind === 'place') {
@@ -201,6 +209,18 @@ export function SearchBox() {
                   <span className="min-w-0">
                     <span className="block truncate">{r.name}</span>
                     <small className="block truncate text-xs font-medium text-ink/55">Bus route · {buses!.types[r.type]}</small>
+                  </span>
+                </button>
+              );
+            }
+            if (row.kind === 'stop') {
+              const p = buses!.places()[row.stop];
+              return (
+                <button key={`stop${p.id}`} {...common}>
+                  <span className="h-2.5 w-2.5 flex-none rounded-full border-[2.5px] border-ink bg-card" />
+                  <span className="min-w-0">
+                    <span className="block truncate">{p.name}</span>
+                    <small className="block truncate text-xs font-medium text-ink/55">Bus stop · next buses</small>
                   </span>
                 </button>
               );

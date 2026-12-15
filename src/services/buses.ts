@@ -20,6 +20,12 @@ export interface BusStop {
   lat: number;
   name: string;
 }
+/** The stop points that share a name and stand together (often the two sides of a road), shown as one. */
+export interface StopPlace extends BusStop {
+  id: number;
+}
+/** Same-named stop points closer than this are one place (m). */
+const SAME_STOP_M = 150;
 export interface BusRoute {
   name: string;
   /** Index into `types`: City Ordinary, Metro Express, Metro Luxury. */
@@ -79,6 +85,9 @@ const M_LON = 111_320 * Math.cos((17.73 * Math.PI) / 180);
 /** Half the distance between the road points that set a bus's heading and slope (about its wheelbase), metres. */
 export const AXLE_M = 3.2;
 
+export const metresBetween = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
+  Math.hypot((a.lon - b.lon) * M_LON, (a.lat - b.lat) * M_LAT);
+
 export class BusSchedule {
   readonly types: string[];
   readonly stops: BusStop[];
@@ -87,6 +96,7 @@ export class BusSchedule {
   readonly patterns: Pattern[];
   readonly trips: Trip[];
   private stopIndex: string[] | undefined;
+  private stopPlaces: StopPlace[] | undefined;
 
   constructor(doc: BusDoc) {
     this.types = doc.types;
@@ -209,6 +219,50 @@ export class BusSchedule {
     const names = this.routes.map(() => new Set<string>());
     for (const p of this.patterns) for (const [, stop] of p.points) if (stop >= 0) names[p.route].add(this.stops[stop].name.toLowerCase());
     return names.map((set) => [...set].join('|'));
+  }
+
+  /** Every stop inside the map, same-named neighbours merged, at the middle of its points. */
+  places(): StopPlace[] {
+    if (this.stopPlaces) return this.stopPlaces;
+    const groups: BusStop[][] = [];
+    const byName = new Map<string, BusStop[][]>();
+    for (const stop of this.stops.filter(inMap)) {
+      const same = byName.get(stop.name) ?? [];
+      byName.set(stop.name, same);
+      let group = same.find((g) => g.some((o) => metresBetween(o, stop) < SAME_STOP_M));
+      if (!group) {
+        group = [];
+        same.push(group);
+        groups.push(group);
+      }
+      group.push(stop);
+    }
+    this.stopPlaces = groups.map((g, id) => ({
+      id,
+      name: g[0].name,
+      lon: g.reduce((a, s) => a + s.lon, 0) / g.length,
+      lat: g.reduce((a, s) => a + s.lat, 0) / g.length,
+    }));
+    return this.stopPlaces;
+  }
+
+  /** The place a stop point belongs to. */
+  placeOf(stop: BusStop): StopPlace | undefined {
+    let best: StopPlace | undefined;
+    for (const p of this.places()) {
+      if (p.name === stop.name && (!best || metresBetween(p, stop) < metresBetween(best, stop))) best = p;
+    }
+    return best && metresBetween(best, stop) < SAME_STOP_M ? best : undefined;
+  }
+
+  /** Stops whose name contains the query, those starting with it first. */
+  searchStops(query: string): StopPlace[] {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const starts = (p: StopPlace) => (p.name.toLowerCase().startsWith(q) ? 0 : 1);
+    return this.places()
+      .filter((p) => p.name.toLowerCase().includes(q))
+      .sort((a, b) => starts(a) - starts(b) || a.name.localeCompare(b.name));
   }
 
   /** Routes matching a place, route code or route number, best first (name and number before a stop on the way). */

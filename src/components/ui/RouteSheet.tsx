@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BUS_TYPE_COLORS } from '../../geo/busColors';
-import { busClock, formatClock, inMap, loadBuses, type BusSchedule } from '../../services/buses';
+import { busClock, formatClock, inMap, loadBuses, type BusSchedule, type BusStop } from '../../services/buses';
 import { currentTrip, loadTimetable, progress, type Direction, type Progress, type Timetable, type TimetableTrip } from '../../services/timetable';
 import { useCityStore } from '../../store/useCityStore';
 import { CloseIcon } from './icons';
@@ -16,7 +16,9 @@ export function RouteSheet() {
   const route = useCityStore((s) => s.busRoute);
   const busesOn = useCityStore((s) => s.busesOn);
   const isExploring = useCityStore((s) => s.isExploring);
-  const open = route !== null && busesOn && isExploring;
+  const busStop = useCityStore((s) => s.busStop);
+  // A stop's panel lies over this one; the route stays selected and drawn.
+  const open = route !== null && busStop === null && busesOn && isExploring;
 
   const [data, setData] = useState<{ schedule: BusSchedule; timetable: Timetable }>();
   const [failed, setFailed] = useState(false);
@@ -206,7 +208,15 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
               {!legs.length ? 'Not drawn' : following ? 'Stop following' : onMap !== undefined ? 'Follow bus' : 'Play on map'}
             </button>
           </div>
-          <Timeline trip={trip} state={state} color={color} />
+          <Timeline
+            trip={trip}
+            state={state}
+            color={color}
+            onStop={(stop) => {
+              const place = schedule.placeOf(stop);
+              if (place) actions.selectBusStop(place.id, { lon: place.lon, lat: place.lat });
+            }}
+          />
         </section>
 
         <section className="mt-4">
@@ -256,7 +266,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 /** The departure's stops in order, with their published times and the bus moving down them. */
-function Timeline({ trip, state, color }: { trip: TimetableTrip; state: Progress; color: string }) {
+function Timeline({ trip, state, color, onStop }: { trip: TimetableTrip; state: Progress; color: string; onStop: (stop: BusStop) => void }) {
   const at = state.stop + state.fraction;
   const bus = useRef<HTMLSpanElement>(null);
   // Bring the bus into view when another departure is shown, not on every tick.
@@ -287,8 +297,8 @@ function Timeline({ trip, state, color }: { trip: TimetableTrip; state: Progress
             <button
               type="button"
               disabled={!here}
-              onClick={() => useCityStore.getState().showBusStop({ lon: stop.lon, lat: stop.lat })}
-              title={here ? `Show ${stop.name} on the map` : `${stop.name} is outside the map`}
+              onClick={() => onStop(stop)}
+              title={here ? `Buses at ${stop.name}` : `${stop.name} is outside the map`}
               className="flex h-full w-full items-center gap-3 rounded-xl pr-2 text-left enabled:hover:bg-ink/[0.05] disabled:cursor-default"
             >
               <span className="relative grid w-[21px] flex-none place-items-center">

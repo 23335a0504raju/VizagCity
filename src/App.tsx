@@ -14,6 +14,7 @@ import { MapCards } from './components/ui/MapCards';
 import { Navbar } from './components/ui/Navbar';
 import { PinLabel } from './components/ui/PinLabel';
 import { RouteSheet } from './components/ui/RouteSheet';
+import { StopSheet } from './components/ui/StopSheet';
 import { useCityStore } from './store/useCityStore';
 
 /** CesiumJS is large, so the map is code-split and loaded after the page shell. */
@@ -63,6 +64,7 @@ export default function App() {
           <ScrollCue />
           <LandmarkDrawer />
           <RouteSheet />
+          <StopSheet />
         </section>
         <AboutSection />
         <AttractionsSection />

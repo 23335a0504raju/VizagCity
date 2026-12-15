@@ -88,6 +88,8 @@ interface CityState {
   busDirection: number | null;
   busDeparture: number | null;
   busPath: BusPath | null;
+  /** The bus stop whose panel is open (an id of BusSchedule.places), over the route's if one is selected. */
+  busStop: number | null;
   busFollow: boolean;
   /** The next path set should also move the camera to it. */
   busFrame: boolean;
@@ -143,8 +145,10 @@ interface CityState {
   setBusPath: (path: BusPath | null) => void;
   /** Keep the camera with the selected bus. */
   setBusFollow: (follow: boolean) => void;
-  /** Go to a stop of the selected route. */
-  showBusStop: (location: LonLat) => void;
+  /** Open a stop's panel (null: close it); `location` also moves the camera there. */
+  selectBusStop: (stop: number | null, location?: LonLat) => void;
+  /** From a stop's panel: the route and departure of a bus calling there. */
+  openBusDeparture: (route: number, departure: number) => void;
   /** Select a bus, and its route without moving the camera. */
   selectBusTrip: (trip: number | null, route?: number) => void;
   showPlace: (place: Place | null) => void;
@@ -159,7 +163,7 @@ interface CityState {
 }
 
 /** No bus route selected. */
-const NO_ROUTE = { busRoute: null, busTrip: null, busDirection: null, busDeparture: null, busPath: null, busFollow: false, busFrame: false };
+const NO_ROUTE = { busRoute: null, busTrip: null, busDirection: null, busDeparture: null, busPath: null, busStop: null, busFollow: false, busFrame: false };
 
 const TIMES: readonly TimeOfDay[] = ['morning', 'sunset', 'night'];
 
@@ -195,6 +199,7 @@ export const useCityStore = create<CityState>((set, get) => ({
   busDirection: null,
   busDeparture: null,
   busPath: null,
+  busStop: null,
   busFollow: false,
   busFrame: false,
   busRoute: null,
@@ -298,8 +303,28 @@ export const useCityStore = create<CityState>((set, get) => ({
   setBusDeparture: (busDeparture) => set({ busDeparture, busTrip: null, busFollow: false }),
   setBusPath: (busPath) => set((s) => (s.busPath?.key === busPath?.key ? {} : { busPath, busFocus: s.busFrame ? s.busFocus + 1 : s.busFocus, busFrame: false })),
   setBusFollow: (busFollow) => set((s) => (s.busFollow === busFollow ? {} : { busFollow, autoRotate: false })),
-  showBusStop: (location) =>
-    set((s) => ({ busFollow: false, autoRotate: false, cameraRequest: { kind: 'place', location, key: s.cameraRequest.key + 1 } })),
+  selectBusStop: (busStop, location) =>
+    set((s) =>
+      busStop === null
+        ? { busStop }
+        : {
+            busStop,
+            busesOn: true,
+            isExploring: true,
+            busFollow: false,
+            autoRotate: false,
+            isDrawerOpen: false,
+            selectedLandmarkId: null,
+            dataPanelOpen: false,
+            ...(location && { cameraRequest: { kind: 'place' as const, location, key: s.cameraRequest.key + 1 } }),
+          },
+    ),
+  openBusDeparture: (route, departure) =>
+    set((s) =>
+      route === s.busRoute
+        ? { busStop: null, busDeparture: departure, busTrip: null, busDirection: null, busFollow: false, busFocus: s.busFocus + 1 }
+        : { ...NO_ROUTE, busRoute: route, busDeparture: departure, busFrame: true },
+    ),
 
   showPlace: (place) =>
     set((s) =>

@@ -1,3 +1,5 @@
+import { metresBetween } from './buses';
+
 /**
  * The published timetable of the map's bus routes (public/data/buses/vizag-timetable.json, built by
  * scripts/data/build_buses.py): every trip with its service number and the time at every stop, including stops
@@ -35,12 +37,47 @@ export interface Direction {
   trips: TimetableTrip[];
 }
 
+/** A bus calling at a stop and going on from it. */
+export interface Call {
+  route: number;
+  /** Index among the route's trips. */
+  trip: number;
+  service: string;
+  destination: string;
+  /** Published minutes after midnight IST at this stop. */
+  time: number;
+}
+
 export class Timetable {
   private readonly stops: TimetableStop[];
   private readonly cache = new Map<number, Direction[]>();
+  private readonly callCache = new Map<string, Call[]>();
 
   constructor(private readonly doc: TimetableDoc) {
     this.stops = doc.stops.map(([x, y, name]) => ({ lon: x / 1e5, lat: y / 1e5, name }));
+  }
+
+  /**
+   * Every departure of the day from the stop points of this name within reach of `at`, in order of time.
+   * A bus ending its run there is not one to board, so it is left out.
+   */
+  callsAt(at: { name: string; lon: number; lat: number }): Call[] {
+    const key = `${at.name}|${at.lon}|${at.lat}`;
+    let out = this.callCache.get(key);
+    if (out) return out;
+    const here = this.stops.map((s) => s.name === at.name && metresBetween(s, at) < 200);
+    out = [];
+    for (const [route, { seqs, trips }] of this.doc.routes.entries()) {
+      for (const [trip, [seq, service, , times]] of trips.entries()) {
+        const stops = seqs[seq];
+        const i = stops.findIndex((s, n) => n < stops.length - 1 && here[s]);
+        if (i < 0) continue;
+        out.push({ route, trip, service, destination: this.stops[stops[stops.length - 1]].name, time: times[i] % 1440 });
+      }
+    }
+    out.sort((a, b) => a.time - b.time);
+    this.callCache.set(key, out);
+    return out;
   }
 
   /** A route's directions, the busiest first; each one's trips in order of departure. */

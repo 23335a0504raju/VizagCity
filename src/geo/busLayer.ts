@@ -18,6 +18,7 @@ import { AXLE_M, busClock, loadBuses, type BusPath, type BusSchedule } from '../
 import type { LonLat } from '../types';
 import { BUS_TYPE_COLORS } from './busColors';
 import { BusRouteLine } from './busRouteLine';
+import { BusStopsLayer } from './busStopsLayer';
 
 /**
  * Scheduled buses on the map. Every bus on the road is a dot coloured by service type; near the camera it is
@@ -69,6 +70,8 @@ export class BusLayer {
   private route: number | null = null;
   private trip: number | null = null;
   private path: BusPath | null = null;
+  private stop: number | null = null;
+  private stops: BusStopsLayer | undefined;
   private follow = false;
   /** Heading of the following camera, and where it swung in from. */
   private chase: { heading: number; started: number; from: Cartesian3; direction: Cartesian3; up: Cartesian3 } | undefined;
@@ -101,9 +104,9 @@ export class BusLayer {
 
   private readonly followEnded: () => void;
 
-  async setState(next: { on: boolean; offset: number; route: number | null; trip: number | null; path: BusPath | null; follow: boolean }) {
+  async setState(next: { on: boolean; offset: number; route: number | null; trip: number | null; path: BusPath | null; stop: number | null; follow: boolean }) {
     const toggled = next.on !== this.on;
-    ({ on: this.on, offset: this.offset, route: this.route, trip: this.trip, path: this.path, follow: this.follow } = next);
+    ({ on: this.on, offset: this.offset, route: this.route, trip: this.trip, path: this.path, stop: this.stop, follow: this.follow } = next);
     if (!this.follow) this.chase = undefined;
     if (toggled) {
       if (this.on) this.widget.creditDisplay.addStaticCredit(BUS_CREDIT);
@@ -112,6 +115,9 @@ export class BusLayer {
     if (!this.on) return this.clear();
     this.schedule = await loadBuses();
     if (this.widget.isDestroyed() || !this.on) return;
+    this.stops ??= new BusStopsLayer(this.widget, this.schedule.places(), this.heightAt);
+    // With a route on the map its own numbered stops stand for the rest.
+    this.stops.show(this.path === null, this.stop);
     this.showRoute();
     this.tick();
   }
@@ -324,7 +330,7 @@ export class BusLayer {
       {
         color: BUS_TYPE_COLORS[schedule.routes[this.path.route].type],
         paths: this.path.shapes.map((i) => schedule.shapes[i]),
-        stops: this.path.stops,
+        stops: this.path.stops.map((s) => ({ ...s, place: schedule.placeOf(s)?.id })),
       },
       this.heightAt,
     );
@@ -341,6 +347,8 @@ export class BusLayer {
     cancelAnimationFrame(this.raf);
     this.clearRoute();
     if (this.widget.isDestroyed()) return;
+    this.stops?.destroy();
+    this.stops = undefined;
     const { scene } = this.widget;
     if (this.points) scene.primitives.remove(this.points);
     this.points = undefined;
