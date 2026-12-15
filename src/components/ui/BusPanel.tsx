@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BUS_TYPE_COLORS } from '../../geo/busColors';
+import { BUS_TYPE_COLORS, MAPPED_ROUTE_COLOR } from '../../geo/busColors';
+import { loadMappedBuses, type MappedBuses } from '../../services/osmBuses';
 import { busClock, formatClock, loadBuses, metresBetween, type BusSchedule } from '../../services/buses';
 import { useCityStore } from '../../store/useCityStore';
 import { CloseIcon } from './icons';
@@ -21,6 +22,7 @@ export function BusPanel() {
   const { toggleBuses, setBusOffset, setBusSpeed, busNow, selectBusRoute } = useCityStore.getState();
 
   const [schedule, setSchedule] = useState<BusSchedule>();
+  const [mapped, setMapped] = useState<MappedBuses>();
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [near, setNear] = useState<{ busy?: boolean; error?: string; stops?: { id: number; name: string; metres: number }[] }>();
@@ -32,6 +34,7 @@ export function BusPanel() {
     if (!on) return;
     setFailed(false);
     loadBuses().then(setSchedule, () => setFailed(true));
+    loadMappedBuses().then(setMapped, () => undefined);
     const tick = () => setMinute(Math.floor(busClock(offset)));
     tick();
     const timer = window.setInterval(tick, speed === 1 ? 2000 : 250);
@@ -58,6 +61,9 @@ export function BusPanel() {
       : schedule.routes.map((_, id) => id).sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || schedule.routes[a].name.localeCompare(schedule.routes[b].name));
     return ids.map((id) => ({ ...schedule.routes[id], id }));
   }, [schedule, query, counts]);
+
+  /** Routes OSM maps by a number the timetable doesn't carry, for a typed search. */
+  const mappedList = useMemo(() => (mapped && query.trim() ? mapped.search(query).slice(0, 8) : []), [mapped, query]);
 
   /** The three nearest stops to where the person is (straight-line), if they are anywhere near the map. */
   const findNear = async () => {
@@ -208,7 +214,17 @@ export function BusPanel() {
             </button>
           </li>
         ))}
-        {schedule && !list.length && <li className="px-2 py-1.5 text-[12.5px] text-ink/55">No route matches.</li>}
+        {schedule && !list.length && !mappedList.length && <li className="px-2 py-1.5 text-[12.5px] text-ink/55">No route matches.</li>}
+        {mappedList.length > 0 && <li className="px-2 pt-2 pb-0.5 text-[10.5px] font-bold tracking-[0.05em] text-ink/50 uppercase">Mapped in OpenStreetMap · no timetable</li>}
+        {mappedList.map((id) => (
+          <li key={`m${id}`}>
+            <button type="button" onClick={() => useCityStore.getState().selectMappedRoute(id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] hover:bg-ink/[0.06]">
+              <span className="mt-[3px] inline-block h-2.5 w-2.5 flex-none self-start rounded-full" style={{ background: MAPPED_ROUTE_COLOR }} />
+              <b className="w-[38px] flex-none font-mono text-[11px] font-semibold">{mapped!.routes[id].ref || '—'}</b>
+              <span className="min-w-0 flex-1 truncate">{mapped!.label(id)}</span>
+            </button>
+          </li>
+        ))}
       </ul>
 
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-ink/60">

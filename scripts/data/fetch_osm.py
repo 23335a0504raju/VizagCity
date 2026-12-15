@@ -6,7 +6,7 @@ pause between requests, small cells, and results cached per cell so an
 interrupted run resumes instead of starting over. Cells that time out are split
 into four and retried.
 
-Usage: python fetch_osm.py buildings|roads|landuse|coast|trees|landmarks|bus|statues|attractions <out.json> <cache_dir>
+Usage: python fetch_osm.py buildings|roads|landuse|coast|trees|landmarks|bus|busstops|statues|attractions <out.json> <cache_dir>
 Licence of the output: © OpenStreetMap contributors, ODbL 1.0.
 """
 import json
@@ -55,6 +55,10 @@ def query(kind, bb):
     if kind == 'bus':
         # Mapped bus routes, only used to cross-check the timetable feed (see build_buses.py).
         return f'[out:json][timeout:120];relation["route"="bus"]({bb});out geom;'
+    if kind == 'busstops':
+        # Named bus stops: the stop members of mapped routes, and every bus stop or platform node (build_osm_bus.py).
+        return (f'[out:json][timeout:120];(relation["route"="bus"]({bb});node(r);node["highway"="bus_stop"]({bb});'
+                f'node["public_transport"="platform"]["bus"="yes"]({bb}););out tags center;')
     if kind == 'coast':
         return f'[out:json][timeout:90];way["natural"="coastline"]({bb});out tags geom;'
     if kind == 'landuse':
@@ -101,7 +105,7 @@ def fetch(kind, s, w, n, e, cache, depth=0):
 
 def main(kind, out, cache):
     os.makedirs(cache, exist_ok=True)
-    nx, ny = {'buildings': (6, 5), 'roads': (8, 7), 'landuse': (4, 4), 'coast': (2, 2), 'trees': (2, 2), 'landmarks': (1, 1), 'bus': (1, 1), 'statues': (1, 1), 'attractions': (1, 1)}[kind]
+    nx, ny = {'buildings': (6, 5), 'roads': (8, 7), 'landuse': (4, 4), 'coast': (2, 2), 'trees': (2, 2), 'landmarks': (1, 1), 'bus': (1, 1), 'busstops': (1, 1), 'statues': (1, 1), 'attractions': (1, 1)}[kind]
     s0, w0, n0, e0 = COAST_BBOX if kind == 'coast' else (S, W, N, E)
     elems, base = {}, None
     for i in range(nx):

@@ -113,6 +113,17 @@ Smaller open items: restrict the Cesium ion token to the Vercel URL (user, in th
 
 Live bus positions (the feed's GTFS-Realtime) were left out on purpose: APSRTC's terms for that data are unclear. Don't add without asking.
 
+## Fix notes (2026-12-15, after the user's report: 111V not found, places and their buses missing, search "not working", profile)
+
+What was found, then what was done:
+
+- **Search did work** for landmarks, timetabled stops and APSRTC codes (checked on the live site). What failed: public bus numbers (28A, 222V) and many well-known stop names, because APSRTC's open timetable uses internal codes (IT02, B011) and has only 210 stops; RK Beach, Dwaraka Nagar, Seethammadhara, Andhra University, Lawsons Bay, Sheela Nagar and others had no stop.
+- **111V is in neither source.** Not in the city timetable (the raw feed has V111, an intercity Parvathipuram–Rajamahendravaram route) and not in OpenStreetMap's 48 Vizag route relations (it has 211V and 222V). Search now says so instead of showing nothing. If the user knows its ends and stops, it could be mapped in OSM (by them) and then rebuilt with step 22.
+- **Added:** OSM's numbered routes the timetable doesn't carry (38 directions, 28 numbers) and 181 named OSM bus stops, in the top search, the bus panel search and the map, marked "mapped, no timetable" (`build_osm_bus.py`, `services/osmBuses.ts`, `MappedSheet.tsx`, `geo/mappedRouteLayer.ts`). A mapped stop lists timetabled stops within 900 m. Still no stop named Lawsons Bay, PM Palem or Steel Plant in either source.
+- **Fixed:** a place lookup finishing late left its "No places found" under the next query (typing now aborts it). Picking a mapped stop from search while a mapped route was open kept the route.
+- **Profile:** square head-and-shoulders crop (all portfolio photos are black and white; ask for a colour photo if wanted), profile header with GitHub (@23335a0504raju) and LinkedIn buttons, then Portfolio, Résumé, LeetCode; less space before the footer.
+- **Places the user still has to name:** "few places are missing" may mean more than bus stops; ask which.
+
 ## Not yet verified (bus work)
 
 - A real phone (only an emulated 390x844 screen), touch-drag releasing the follow camera, and follow on a phone.

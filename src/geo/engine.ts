@@ -25,6 +25,7 @@ import { LandmarkLayer } from './landmarkLayer';
 import { LandmarkModels, MODELS_CREDIT } from './landmarkModels';
 import { describeIonError } from './layers';
 import { LightingController } from './lighting';
+import { MappedRouteLayer } from './mappedRouteLayer';
 import { OverlayLayer } from './overlays';
 import { PlaceMarker } from './placeMarker';
 import { RoadsLayer } from './roadsLayer';
@@ -62,6 +63,7 @@ export class GeoEngine {
   private readonly roads: RoadsLayer;
   private readonly trees: TreesLayer;
   private readonly buses: BusLayer;
+  private readonly mapped: MappedRouteLayer;
   private readonly surf: SurfLayer;
   private readonly groynes: GroyneLayer;
   private readonly models: LandmarkModels;
@@ -136,6 +138,7 @@ export class GeoEngine {
       () => useCityStore.getState().setBusFollow(false),
     );
     this.placeMarker = new PlaceMarker(this.widget);
+    this.mapped = new MappedRouteLayer(this.widget, (lon, lat) => this.heightAt(lon, lat));
     // 30 frames a second while surf is in view (20 on low-power devices).
     this.groynes = new GroyneLayer(this.widget, () => this.dem);
     this.surf = new SurfLayer(this.widget, this.lowPower ? 50 : 33, () => this.dem, useCityStore.getState().timeOfDay);
@@ -399,6 +402,18 @@ export class GeoEngine {
       .catch((e) => this.notice('buses', 'warning', `The bus timetable could not be loaded (${e instanceof Error ? e.message : String(e)}).`));
   }
 
+  private syncMapped() {
+    const s = useCityStore.getState();
+    void this.mapped
+      .show(s.mappedRoute, s.mappedStop)
+      .then((points) => {
+        if (this.destroyed || !points?.length) return;
+        const mid = points[Math.floor(points.length / 2)];
+        this.camera.frameRoute(points, this.heightAt(mid.lon, mid.lat));
+      })
+      .catch((e) => this.notice('mapped-buses', 'warning', `The mapped bus routes could not be loaded (${e instanceof Error ? e.message : String(e)}).`));
+  }
+
   private async frameBusRoute(shapes: number[]) {
     const points = await this.buses.routePoints(shapes);
     if (this.destroyed || !points.length) return;
@@ -491,7 +506,7 @@ export class GeoEngine {
       else this.camera.flyTo(l.location, h, l.view, { panel: st.isDrawerOpen });
     } else if (req.kind === 'place') {
       const h = this.heightAt(req.location.lon, req.location.lat);
-      this.camera.flyTo(req.location, h, { heading: 0, pitch: -40, range: st.busRoute === null && st.busStop === null ? 1400 : 500 }, { panel: st.busRoute !== null || st.busStop !== null });
+      this.camera.flyTo(req.location, h, { heading: 0, pitch: -40, range: st.busRoute === null && st.busStop === null && st.mappedStop === null ? 1400 : 500 }, { panel: st.busRoute !== null || st.busStop !== null || st.mappedStop !== null || st.mappedRoute !== null });
     } else if (req.kind === 'route') {
       const route = st.routing.route;
       if (!route) return;
@@ -551,6 +566,7 @@ export class GeoEngine {
       this.syncBuses();
     }
     if (s.busFocus !== prev.busFocus && s.busPath) void this.frameBusRoute(s.busPath.shapes);
+    if (this.initialised && (s.mappedRoute !== prev.mappedRoute || s.mappedStop !== prev.mappedStop)) this.syncMapped();
     if (s.routing.route !== prev.routing.route) this.routeLayer.show(s.routing.route);
     if (this.initialised) {
       if (s.sources.terrain !== prev.sources.terrain)
@@ -575,6 +591,7 @@ export class GeoEngine {
     this.models.destroy();
     this.routeLayer.destroy();
     this.buses.destroy();
+    this.mapped.destroy();
     this.surf.destroy();
     this.groynes.destroy();
     this.placeMarker.destroy();

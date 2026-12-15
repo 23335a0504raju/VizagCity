@@ -7,7 +7,7 @@ import { useCityStore } from '../../store/useCityStore';
 /** Bottom dock: one slim quick-jump row of the landmarks (narrowed by the category picked in the About section). */
 export function LandmarkDock() {
   const isExploring = useCityStore((s) => s.isExploring);
-  const isDrawerOpen = useCityStore((s) => s.isDrawerOpen || s.busRoute !== null || s.busStop !== null);
+  const isDrawerOpen = useCityStore((s) => s.isDrawerOpen || s.busRoute !== null || s.busStop !== null || s.mappedRoute !== null || s.mappedStop !== null);
   const night = useCityStore((s) => s.timeOfDay === 'night');
   const selectedId = useCityStore((s) => s.selectedLandmarkId);
   const hoveredId = useCityStore((s) => s.hoveredLandmarkId);

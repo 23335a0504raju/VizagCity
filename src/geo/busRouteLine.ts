@@ -122,7 +122,7 @@ export class BusRouteLine {
       this.labels!.add({
         id,
         position,
-        text: `${stop.number}  ${stop.name}`,
+        text: stop.number ? `${stop.number}  ${stop.name}` : stop.name,
         font: `${end ? 700 : 600} ${end ? 14 : 12}px Manrope, sans-serif`,
         fillColor: Color.fromCssColorString('#1e1a15'),
         outlineColor: Color.fromCssColorString('#fffaf0'),

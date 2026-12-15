@@ -1,16 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES } from '../../data/categories';
 import { LANDMARKS } from '../../data/landmarks';
-import { BUS_TYPE_COLORS } from '../../geo/busColors';
+import { BUS_TYPE_COLORS, MAPPED_ROUTE_COLOR } from '../../geo/busColors';
 import { formatLonLat } from '../../geo/distance';
 import { loadBuses, type BusSchedule } from '../../services/buses';
+import { loadMappedBuses, type MappedBuses } from '../../services/osmBuses';
 import { geocoding } from '../../services/registry';
 import { ServiceError, type Place } from '../../services/types';
 import { useCityStore } from '../../store/useCityStore';
 import { scrollToSection } from '../../utils/scroll';
 import { SearchIcon } from './icons';
 
-type Row = { kind: 'landmark'; id: string } | { kind: 'bus'; route: number } | { kind: 'stop'; stop: number } | { kind: 'search' } | { kind: 'place'; place: Place };
+type Row =
+  | { kind: 'landmark'; id: string }
+  | { kind: 'bus'; route: number }
+  | { kind: 'stop'; stop: number }
+  | { kind: 'mroute'; route: number }
+  | { kind: 'mstop'; stop: number }
+  | { kind: 'search' }
+  | { kind: 'place'; place: Place };
+
+/** Looks like a bus number (has a digit, short): worth saying so when no route has it. */
+const looksLikeNumber = (q: string) => /\d/.test(q) && q.replace(/\s/g, '').length <= 6;
 
 /**
  * Destination and bus route search with keyboard navigation. Press "/" anywhere to focus it.
@@ -23,7 +34,10 @@ export function SearchBox() {
   const showPlace = useCityStore((s) => s.showPlace);
   const selectBusRoute = useCityStore((s) => s.selectBusRoute);
   const selectBusStop = useCityStore((s) => s.selectBusStop);
+  const selectMappedRoute = useCityStore((s) => s.selectMappedRoute);
+  const selectMappedStop = useCityStore((s) => s.selectMappedStop);
   const [buses, setBuses] = useState<BusSchedule>();
+  const [mapped, setMapped] = useState<MappedBuses>();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
@@ -44,19 +58,29 @@ export function SearchBox() {
   // The timetable is fetched once someone starts typing.
   const wantBuses = q.length >= 2;
   useEffect(() => {
-    if (wantBuses) loadBuses().then(setBuses, () => undefined);
+    if (!wantBuses) return;
+    loadBuses().then(setBuses, () => undefined);
+    loadMappedBuses().then(setMapped, () => undefined);
   }, [wantBuses]);
 
   const rows: Row[] = useMemo(() => {
     const r: Row[] = hits.map((l) => ({ kind: 'landmark', id: l.id }));
-    if (buses && q.length >= 2) r.push(...buses.searchStops(q).slice(0, 3).map((p) => ({ kind: 'stop' as const, stop: p.id })));
-    if (buses && q.length >= 2) r.push(...buses.search(q).slice(0, 4).map((route) => ({ kind: 'bus' as const, route })));
+    if (q.length >= 2) {
+      // Timetabled stops first; mapped stops fill in names the timetable doesn't have.
+      const stops = buses ? buses.searchStops(q).slice(0, 3) : [];
+      r.push(...stops.map((p) => ({ kind: 'stop' as const, stop: p.id })));
+      const have = new Set(stops.map((p) => p.name.toLowerCase()));
+      if (mapped) r.push(...mapped.searchStops(q).filter((id) => !have.has(mapped.stops[id].name.toLowerCase())).slice(0, Math.max(1, 4 - stops.length)).map((stop) => ({ kind: 'mstop' as const, stop })));
+      const routes = buses ? buses.search(q).slice(0, 4) : [];
+      r.push(...routes.map((route) => ({ kind: 'bus' as const, route })));
+      if (mapped) r.push(...mapped.search(q).slice(0, routes.length ? 3 : 5).map((route) => ({ kind: 'mroute' as const, route })));
+    }
     if (geocoding && q.length >= 3) {
       if (places && places.query === q) r.push(...places.items.map((place) => ({ kind: 'place' as const, place })));
       else r.push({ kind: 'search' });
     }
     return r;
-  }, [hits, places, q, buses]);
+  }, [hits, places, q, buses, mapped]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -120,6 +144,17 @@ export function SearchBox() {
       selectBusStop(p.id, { lon: p.lon, lat: p.lat });
       scrollToSection('world');
       close();
+    } else if (row.kind === 'mroute') {
+      selectMappedRoute(row.route);
+      scrollToSection('world');
+      close();
+    } else if (row.kind === 'mstop') {
+      const p = mapped!.stops[row.stop];
+      // From search the stop stands alone: close any mapped route first.
+      selectMappedRoute(null);
+      selectMappedStop(row.stop, { lon: p.lon, lat: p.lat });
+      scrollToSection('world');
+      close();
     } else if (row.kind === 'place') {
       showPlace(row.place);
       scrollToSection('world');
@@ -143,6 +178,8 @@ export function SearchBox() {
         aria-expanded={open}
         aria-controls="search-results"
         onChange={(e) => {
+          // A place lookup still running belongs to the old text: drop it, so its answer can't land under the new one.
+          abortRef.current?.abort();
           setQuery(e.target.value);
           setHighlight(0);
           setOpen(true);
@@ -173,6 +210,11 @@ export function SearchBox() {
           className="glass-dark thin-scrollbar absolute top-12 right-0 left-0 max-h-[420px] animate-[pop_0.25s_var(--ease-out-soft)] overflow-auto rounded-[18px] p-1.5 sm:min-w-[320px]"
         >
           {rows.length === 0 && <p className="px-3 py-2.5 text-sm text-ink/60">No destinations match “{query}”.</p>}
+          {buses && mapped && looksLikeNumber(q) && !rows.some((r) => r.kind === 'bus' || r.kind === 'mroute') && (
+            <p className="px-3 py-2 text-[12.5px] leading-snug text-ink/60">
+              No bus numbered “{q.toUpperCase()}” in APSRTC’s open timetable or in OpenStreetMap. Try a stop or area name instead.
+            </p>
+          )}
           {rows.map((row, i) => {
             const cls = `flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm font-semibold ${i === highlight ? 'bg-ink/[0.06]' : ''}`;
             const common = {
@@ -223,6 +265,33 @@ export function SearchBox() {
                   <span className="min-w-0">
                     <span className="block truncate">{p.name}</span>
                     <small className="block truncate text-xs font-medium text-ink/55">Bus stop · next buses</small>
+                  </span>
+                </button>
+              );
+            }
+            if (row.kind === 'mroute') {
+              const r = mapped!.routes[row.route];
+              return (
+                <button key={`mroute${row.route}`} {...common}>
+                  <span className="flex-none rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold text-white" style={{ background: MAPPED_ROUTE_COLOR }}>
+                    {r.ref || '—'}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate">{mapped!.label(row.route)}</span>
+                    <small className="block truncate text-xs font-medium text-ink/55">Bus route · mapped, no timetable</small>
+                  </span>
+                </button>
+              );
+            }
+            if (row.kind === 'mstop') {
+              const p = mapped!.stops[row.stop];
+              const n = mapped!.routesAt(row.stop).length;
+              return (
+                <button key={`mstop${row.stop}`} {...common}>
+                  <span className="h-2.5 w-2.5 flex-none rounded-full border-[2.5px] bg-card" style={{ borderColor: MAPPED_ROUTE_COLOR }} />
+                  <span className="min-w-0">
+                    <span className="block truncate">{p.name}</span>
+                    <small className="block truncate text-xs font-medium text-ink/55">Bus stop · mapped{n ? `, ${n} ${n === 1 ? 'route' : 'routes'}` : ''} · nearby timetabled stops</small>
                   </span>
                 </button>
               );

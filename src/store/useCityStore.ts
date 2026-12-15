@@ -97,6 +97,10 @@ interface CityState {
   busFrame: boolean;
   /** Changes when the camera should frame the selected route. */
   busFocus: number;
+  /** A route known only from OpenStreetMap, by its public number (services/osmBuses.ts): no timetable. */
+  mappedRoute: number | null;
+  /** A named stop from OpenStreetMap whose sheet is open (an id of MappedBuses.stops). */
+  mappedStop: number | null;
   /** A place picked from search (not a landmark): shown with a pin. */
   place: Place | null;
   routing: RouteState;
@@ -157,6 +161,10 @@ interface CityState {
   openBusDeparture: (route: number, departure: number) => void;
   /** Select a bus, and its route without moving the camera. */
   selectBusTrip: (trip: number | null, route?: number) => void;
+  /** Open a route mapped in OpenStreetMap and frame it (null: close it). */
+  selectMappedRoute: (route: number | null) => void;
+  /** Open an OpenStreetMap stop's sheet; `location` also moves the camera there (null: close it). */
+  selectMappedStop: (stop: number | null, location?: LonLat) => void;
   showPlace: (place: Place | null) => void;
   setRouteEnds: (ends: Partial<Pick<RouteState, 'from' | 'to' | 'mode'>>) => void;
   setRouteResult: (r: Pick<RouteState, 'status' | 'route' | 'error'>) => void;
@@ -169,7 +177,7 @@ interface CityState {
 }
 
 /** No bus route selected. */
-const NO_ROUTE = { busRoute: null, busTrip: null, busDirection: null, busDeparture: null, busPath: null, busStop: null, busFollow: false, busFrame: false };
+const NO_ROUTE = { busRoute: null, busTrip: null, busDirection: null, busDeparture: null, busPath: null, busStop: null, busFollow: false, busFrame: false, mappedRoute: null, mappedStop: null };
 
 const TIMES: readonly TimeOfDay[] = ['morning', 'sunset', 'night'];
 
@@ -212,6 +220,8 @@ export const useCityStore = create<CityState>((set, get) => ({
   busRoute: null,
   busTrip: null,
   busFocus: 0,
+  mappedRoute: null,
+  mappedStop: null,
   place: null,
   routing: { status: 'idle', from: null, to: null, mode: 'walk' },
   pickedBuilding: null,
@@ -331,6 +341,8 @@ export const useCityStore = create<CityState>((set, get) => ({
         ? { busStop }
         : {
             busStop,
+            mappedStop: null,
+            mappedRoute: null,
             busesOn: true,
             isExploring: true,
             busFollow: false,
@@ -346,6 +358,29 @@ export const useCityStore = create<CityState>((set, get) => ({
       route === s.busRoute
         ? { busStop: null, busDeparture: departure, busTrip: null, busDirection: null, busFollow: false, busFocus: s.busFocus + 1 }
         : { ...NO_ROUTE, busRoute: route, busDeparture: departure, busFrame: true },
+    ),
+
+  selectMappedRoute: (mappedRoute) =>
+    set(
+      mappedRoute === null
+        ? { mappedRoute }
+        : { ...NO_ROUTE, mappedRoute, isExploring: true, autoRotate: false, isDrawerOpen: false, selectedLandmarkId: null, dataPanelOpen: false },
+    ),
+  selectMappedStop: (mappedStop, location) =>
+    set((s) =>
+      mappedStop === null
+        ? { mappedStop }
+        : {
+            mappedStop,
+            busStop: null,
+            isExploring: true,
+            busFollow: false,
+            autoRotate: false,
+            isDrawerOpen: false,
+            selectedLandmarkId: null,
+            dataPanelOpen: false,
+            ...(location && { cameraRequest: { kind: 'place' as const, location, key: s.cameraRequest.key + 1 } }),
+          },
     ),
 
   showPlace: (place) =>

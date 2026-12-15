@@ -13,7 +13,7 @@ interface RailButton {
 export function ControlRail() {
   const isExploring = useCityStore((s) => s.isExploring);
   // The landmark drawer and the bus route panel take the same place on the right.
-  const isDrawerOpen = useCityStore((s) => s.isDrawerOpen || s.busRoute !== null || s.busStop !== null);
+  const isDrawerOpen = useCityStore((s) => s.isDrawerOpen || s.busRoute !== null || s.busStop !== null || s.mappedRoute !== null || s.mappedStop !== null);
   const autoRotate = useCityStore((s) => s.autoRotate);
   const lens = useCityStore((s) => s.lens);
   const dataPanelOpen = useCityStore((s) => s.dataPanelOpen);
