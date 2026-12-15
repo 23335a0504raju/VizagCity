@@ -11,6 +11,8 @@ const WEST = 83.14;
 const SOUTH = 17.58;
 const EAST = 83.46;
 const NORTH = 17.88;
+/** Width of the fade at the edge of that area (degrees, about 1.5 km), so the cover doesn't end in a hard line. */
+const FADE = 0.014;
 
 /** Fill colour and opacity per code (over the shaded relief, which should stay visible). */
 const PAINT: [number, number, number, number][] = [
@@ -41,6 +43,12 @@ export class CoverIndex {
    * into `out` (r, g, b, a), where a is the covered share times the class opacity.
    */
   sample(lon: number, lat: number, out: Float32Array, o: number): void {
+    // Outside the area there is no data: don't stretch the edge cells outwards (they streaked the map).
+    const edge = Math.min(lon - WEST, EAST - lon, lat - SOUTH, NORTH - lat);
+    if (edge <= 0) {
+      out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0;
+      return;
+    }
     const fx = ((lon - WEST) / (EAST - WEST)) * this.cols - 0.5;
     const fy = ((NORTH - lat) / (NORTH - SOUTH)) * this.rows - 0.5;
     const x0 = Math.floor(fx);
@@ -63,7 +71,7 @@ export class CoverIndex {
     out[o] = a ? r / a : 0;
     out[o + 1] = a ? g / a : 0;
     out[o + 2] = a ? b / a : 0;
-    out[o + 3] = a;
+    out[o + 3] = edge < FADE ? a * (edge / FADE) : a;
   }
 }
 
