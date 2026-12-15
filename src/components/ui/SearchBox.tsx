@@ -237,7 +237,7 @@ export function SearchBox() {
         <div
           id="search-results"
           role="listbox"
-          className="glass-dark thin-scrollbar absolute top-12 right-0 left-0 max-h-[420px] animate-[pop_0.25s_var(--ease-out-soft)] overflow-auto rounded-[18px] p-1.5 sm:min-w-[320px]"
+          className="glass-dark thin-scrollbar absolute top-12 right-0 left-0 max-h-[420px] max-md:fixed max-md:inset-x-2 max-md:top-[76px] max-md:max-h-[62svh] animate-[pop_0.25s_var(--ease-out-soft)] overflow-auto rounded-[18px] p-1.5 sm:min-w-[320px]"
         >
           {rows.length === 0 && <p className="px-3 py-2.5 text-sm text-ink/60">No destinations match “{query}”.</p>}
           {buses && mapped && looksLikeNumber(q) && !rows.some((r) => r.kind === 'bus' || r.kind === 'mroute') && (
