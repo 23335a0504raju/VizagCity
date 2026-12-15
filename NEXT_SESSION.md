@@ -1,6 +1,6 @@
 # Handoff: next session
 
-Updated 2026-12-15 (bus routes and route panel). Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
+Updated 2026-12-15 evening. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
 
 ## Prompt for the next chat (paste this)
 
@@ -8,16 +8,29 @@ Updated 2026-12-15 (bus routes and route panel). Read this first, then `README.m
 Continue the Vizag 3D project (c:\projects\VizagCity). Read NEXT_SESSION.md, then README.md and
 scripts/data/README.md, before changing anything. Follow the "Rules to keep" in NEXT_SESSION.md.
 
-Where things stand (code pushed and live at https://vizagcity.vercel.app, commit 3d81bdb): an
-accurate-data miniature 3D map of Vizag with terrain, buildings, trees, beaches, landmarks and scheduled
-city buses. Last session redid the buses: paths snapped to OSM roads, a proper 3D bus, a route panel with
-the published timetable (search or click), an animated route line and a follow camera.
+Where things stand: live at https://vizagcity.vercel.app (origin at b3ed9cd). Eight local commits
+are NOT pushed (Sunset sea, sharp labels under tilt-shift, Night route labels, place names, map-edge
+streaks, reduced-motion route line, phone resolution, this handoff). Don't push until I say.
 
-This session: first tell me the "Next features" list in NEXT_SESSION.md in short, and wait for me to
-pick. Before changing anything for the one I pick, look at it in the running app and say what you see and
-what data exists. Keep positions and facts real, say what is invented, show me screenshots, measure frame
-rate before and after, commit when a piece is finished, and push only when I say.
+Work on my new report, in this order (details in "User report, 2026-12-15 evening"):
+1. Search bar doesn't suggest places as I type.
+2. Anandapuram, NSRIT college and a few other places are missing.
+3. On a phone the cards are too big and cover most of the map: make them smaller / fix them.
+4. Buildings (later, not now).
+
+For each: look at it in the running app first (phone size too) and say what you see and what data
+exists. Keep positions and facts real, say what is invented, show me screenshots, measure frame rate
+before and after, commit when a piece is finished, push only when I say.
 ```
+
+## User report, 2026-12-15 evening (to work on next)
+
+Quoted: "the search bar not suggesting places based on search", "anandhpuram and few places, NSRIT collages are missign", "phone covers most of it place with cards with big size reduce it or fix it", "buildings need to work but we can do later". Not investigated yet beyond these first findings:
+
+1. **No place suggestions while typing.** `src/components/ui/SearchBox.tsx`: typing lists only landmarks, timetabled stops and routes, and OSM-mapped buses; places (openrouteservice / Pelias, `OrsGeocoding` in `src/services/providers/openrouteservice.ts`) are looked up only when the "Search places for …" row is clicked or Enter is pressed (`searchPlaces`), behind a quota (`searchQuota`). Likely fix: debounced suggestions as you type (Pelias has `/pelias/v1/autocomplete`; check ORS quota and terms), keeping the abort-on-typing behaviour, and maybe a local index of OSM named places so common areas work without the network.
+2. **Missing places.** The geocoding box is 83.0–83.6 °E, 17.5–18.0 °N, but the 3D study area (buildings, roads, land use) is only 83.15–83.45 °E, 17.60–17.86 °N. Anandapuram is around 17.9 °N, north of the study area (verify its coordinates from OSM); NSRIT (Nadimpalli Satyanarayana Raju Institute of Technology) is said to be near Sontyam, also north (verify). Check what Pelias returns for "anandapuram" and "nsrit", what OSM has, and whether the study area or a lighter outer ring should grow to cover them (data pipeline: `scripts/data/fetch_osm.py` and the build scripts; watch file sizes and fps). Ask the user which other places they mean.
+3. **Phone cards too big.** At 390 px wide the landmark card, bus panels (BusPanel, route sheet, StopSheet, MappedSheet) and place card cover most of the map. Look at each at 390x844, then make them compact (bottom sheet with a peek height and drag/expand, smaller photo, fewer rows until expanded). Test with the emulated phone script approach in "How to test".
+4. **Buildings** — later, when the user says. Known: 29 % use the 3 m default height.
 
 ## Direction (decided by the user)
 
@@ -136,7 +149,7 @@ What was found, then what was done:
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `9358097` (2026-12-15). The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
+Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `b3ed9cd` (2026-12-15); later commits are local only. The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
 
 ## Waiting on the user
 
