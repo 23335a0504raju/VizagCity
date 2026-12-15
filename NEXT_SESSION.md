@@ -8,9 +8,8 @@ Updated 2026-12-15 evening. Read this first, then `README.md` (architecture, dat
 Continue the Vizag 3D project (c:\projects\VizagCity). Read NEXT_SESSION.md, then README.md and
 scripts/data/README.md, before changing anything. Follow the "Rules to keep" in NEXT_SESSION.md.
 
-Where things stand: live at https://vizagcity.vercel.app (origin at b3ed9cd). Eight local commits
-are NOT pushed (Sunset sea, sharp labels under tilt-shift, Night route labels, place names, map-edge
-streaks, reduced-motion route line, phone resolution, this handoff). Don't push until I say.
+Where things stand: everything is pushed and live at https://vizagcity.vercel.app (origin at
+1b2d04d, 2026-12-15). Don't push until I say.
 
 Work on my new report, in this order (details in "User report, 2026-12-15 evening"):
 1. Search bar doesn't suggest places as I type.
@@ -149,7 +148,7 @@ What was found, then what was done:
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `b3ed9cd` (2026-12-15); later commits are local only. The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
+Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `1b2d04d` (2026-12-15), plus this note. The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
 
 ## Waiting on the user
 
