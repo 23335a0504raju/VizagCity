@@ -5,6 +5,7 @@ import { currentTrip, loadTimetable, progress, type Direction, type Progress, ty
 import { useCityStore } from '../../store/useCityStore';
 import { CopyLink } from './CopyLink';
 import { CloseIcon } from './icons';
+import { SHEET_HEIGHT, SheetGrip, SheetMore, useSheet } from './PhoneSheet';
 
 /** Height of one stop in the timeline (px); the bus marker slides by it. */
 const ROW = 46;
@@ -36,6 +37,7 @@ export function RouteSheet() {
   const last = useRef<number>(null);
   if (route !== null) last.current = route;
   const shown = route ?? last.current;
+  const [size, setSize] = useSheet(open);
 
   useEffect(() => {
     if (!open) return;
@@ -51,12 +53,15 @@ export function RouteSheet() {
       aria-label="Bus route details"
       aria-hidden={!open}
       inert={!open}
-      className={`glass-dark absolute inset-x-2 bottom-2 z-20 flex h-[62svh] flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[420px] md:rounded-[32px] ${
+      data-sheet={size}
+      className={`group/sheet glass-dark absolute inset-x-2 bottom-2 z-20 flex ${SHEET_HEIGHT[size]} flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[420px] md:rounded-[32px] ${
         open ? 'translate-x-0 translate-y-0 opacity-100' : 'pointer-events-none invisible translate-y-20 opacity-0 md:translate-x-16 md:translate-y-0'
       }`}
     >
       {shown !== null && data && <Details key={shown} route={shown} open={open} {...data} />}
       {shown !== null && !data && <p className="p-6 text-[13px] text-ink/65">{failed ? 'The bus timetable could not be loaded.' : 'Loading the timetable…'}</p>}
+      <SheetGrip size={size} onSize={setSize} />
+      <SheetMore onSize={setSize} />
     </aside>
   );
 }

@@ -6,6 +6,7 @@ import { useCityStore } from '../../store/useCityStore';
 import type { Landmark } from '../../types';
 import { Directions, useElevation } from './Directions';
 import { ArrowIcon, CloseIcon, PinIcon } from './icons';
+import { SHEET_HEIGHT, SheetGrip, SheetMore, useSheet } from './PhoneSheet';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -38,7 +39,9 @@ export function LandmarkDrawer() {
     scrollRef.current?.scrollTo({ top: 0 });
     setTab('overview');
   }, [selectedId]);
+  const [size, setSize] = useSheet(open);
   const pick = (t: Tab) => {
+    setSize('full');
     setTab(t);
     scrollRef.current?.scrollTo({ top: 0 });
   };
@@ -65,13 +68,14 @@ export function LandmarkDrawer() {
       aria-label="Landmark details"
       aria-hidden={!open}
       inert={!open}
-      className={`glass-dark absolute inset-x-2 bottom-2 z-20 flex h-[66svh] flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[420px] md:rounded-[32px] ${
+      data-sheet={size}
+      className={`group/sheet glass-dark absolute inset-x-2 bottom-2 z-20 flex ${SHEET_HEIGHT[size]} flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[420px] md:rounded-[32px] ${
         open ? 'translate-x-0 translate-y-0 opacity-100' : 'pointer-events-none translate-y-20 opacity-0 md:translate-x-16 md:translate-y-0'
       }`}
     >
       {landmark && category && (
         <>
-          <div className="relative mx-2 mt-2 h-[150px] flex-none overflow-hidden rounded-[24px] bg-paper-2 shadow-[inset_0_0_0_1px_rgba(30,26,21,0.09)] md:h-[200px]">
+          <div className="relative mx-2 mt-2 h-[120px] flex-none overflow-hidden rounded-[24px] bg-paper-2 shadow-[inset_0_0_0_1px_rgba(30,26,21,0.09)] max-md:group-data-[sheet=peek]/sheet:hidden md:h-[200px]">
             {photo ? (
               <img
                 key={photo.src}
@@ -113,12 +117,21 @@ export function LandmarkDrawer() {
             </button>
           </div>
 
-          <div className="flex-none px-6 pt-4">
+          <div className="flex-none px-6 pt-4 max-md:group-data-[sheet=peek]/sheet:pt-6">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="font-display text-[26px] leading-[1.1] font-medium tracking-[-0.02em] text-balance">{landmark.name}</h2>
-              <span className="flex-none font-mono text-[11px] text-ink/45 tabular-nums">
+              <span className="flex-none font-mono text-[11px] text-ink/45 tabular-nums max-md:group-data-[sheet=peek]/sheet:hidden">
                 {String(index + 1).padStart(2, '0')}/{LANDMARKS.length}
               </span>
+              {/* On a phone the compact sheet has no photo, so its close button sits here. */}
+              <button
+                type="button"
+                onClick={closeDrawer}
+                aria-label="Close and return to the city"
+                className="grid h-8 w-8 flex-none place-items-center self-start rounded-full bg-ink/[0.06] text-ink md:hidden group-data-[sheet=full]/sheet:hidden"
+              >
+                <CloseIcon className="h-4 w-4" />
+              </button>
             </div>
             <div className="mt-1 flex items-center gap-1.5 text-[13px] text-ink/65">
               <PinIcon className="h-3.5 w-3.5 flex-none text-teal" />
@@ -264,7 +277,7 @@ export function LandmarkDrawer() {
             </div>
           </div>
 
-          <div className="mx-2 mb-2 flex flex-none items-center justify-between gap-2 border-t border-ink/[0.07] px-2 pt-2">
+          <div className="mx-2 mb-2 flex flex-none items-center justify-between gap-2 border-t border-ink/[0.07] px-2 pt-2 max-md:group-data-[sheet=peek]/sheet:hidden">
             <button
               type="button"
               onClick={() => stepLandmark(-1)}
@@ -285,6 +298,8 @@ export function LandmarkDrawer() {
           </div>
         </>
       )}
+      <SheetGrip size={size} onSize={setSize} />
+      <SheetMore onSize={setSize} />
     </aside>
   );
 }

@@ -41,8 +41,11 @@ const PANEL_PX = 444;
 /** And what the bus list covers on the left (BusPanel.tsx), shown from 1024 px wide while a route is open. */
 const LIST_PX = 340;
 const isDesktop = () => window.matchMedia('(min-width: 768px)').matches;
-/** On phones the drawer is a bottom sheet 66svh tall (LandmarkDrawer.tsx) under a navbar about 64 px tall. */
-const SHEET_SHARE = 0.66;
+/**
+ * On phones the drawer is a bottom sheet under a navbar about 64 px tall. It opens 30svh tall and expands to 62svh
+ * (PhoneSheet.tsx), so the target is framed for the middle, clear of the sheet at both sizes.
+ */
+const SHEET_SHARE = 0.4;
 const NAVBAR_PX = 64;
 
 export class CameraController {

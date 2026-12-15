@@ -1,0 +1,71 @@
+import { useEffect, useRef, useState } from 'react';
+
+/**
+ * Bottom-sheet behaviour for phones (under 768 px wide); on wider screens the panels are side panels and none of this applies.
+ * A sheet opens compact, so most of the map stays in view, and grows when its grip is dragged up or tapped.
+ * Heights: PEEK_SVH and FULL_SVH below; camera.ts frames the target for a sheet of SHEET_SHARE (between the two).
+ */
+export const PEEK_SVH = 30;
+export const FULL_SVH = 62;
+
+/** Tailwind needs the class names written out in full. */
+export const SHEET_HEIGHT = { peek: 'max-md:h-[30svh]', full: 'max-md:h-[62svh]' } as const;
+
+export type SheetSize = 'peek' | 'full';
+
+/** The sheet's size; it goes back to compact whenever it closes, so each opening starts small. */
+export function useSheet(open: boolean) {
+  const [size, setSize] = useState<SheetSize>('peek');
+  useEffect(() => {
+    if (!open) setSize('peek');
+  }, [open]);
+  return [size, setSize] as const;
+}
+
+/** The drag handle at the top of a phone sheet: drag or swipe up to expand, down to shrink, tap to switch. */
+export function SheetGrip({ size, onSize }: { size: SheetSize; onSize: (s: SheetSize) => void }) {
+  const start = useRef<number | null>(null);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={size === 'peek' ? 'Show more' : 'Show less'}
+      aria-expanded={size === 'full'}
+      onPointerDown={(e) => {
+        start.current = e.clientY;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerUp={(e) => {
+        if (start.current === null) return;
+        const dy = e.clientY - start.current;
+        start.current = null;
+        if (dy < -20) onSize('full');
+        else if (dy > 20) onSize('peek');
+        else onSize(size === 'peek' ? 'full' : 'peek');
+      }}
+      onPointerCancel={() => (start.current = null)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSize(size === 'peek' ? 'full' : 'peek');
+        }
+      }}
+      className="absolute inset-x-0 top-0 z-30 grid h-[22px] cursor-grab touch-none place-items-center md:hidden"
+    >
+      <span className="h-[4px] w-10 rounded-full bg-ink/30 shadow-[0_0_0_1px_rgba(255,255,255,0.45)]" />
+    </div>
+  );
+}
+
+/** A strip at the bottom of a compact sheet that opens it fully (the sheet needs the `group/sheet` class and `data-sheet`). */
+export function SheetMore({ onSize, label = 'Show more' }: { onSize: (s: SheetSize) => void; label?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSize('full')}
+      className="flex h-11 flex-none items-center justify-center gap-1.5 border-t border-ink/[0.07] text-[13px] font-semibold text-teal md:hidden group-data-[sheet=full]/sheet:hidden"
+    >
+      {label} <span aria-hidden>↑</span>
+    </button>
+  );
+}

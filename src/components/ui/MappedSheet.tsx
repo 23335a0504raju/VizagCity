@@ -4,6 +4,7 @@ import { loadBuses, metresBetween, type BusSchedule } from '../../services/buses
 import { loadMappedBuses, type MappedBuses } from '../../services/osmBuses';
 import { useCityStore } from '../../store/useCityStore';
 import { CloseIcon } from './icons';
+import { SHEET_HEIGHT, SheetGrip, SheetMore, useSheet } from './PhoneSheet';
 
 /** Timetabled stops this close to a mapped stop are offered from its sheet (m, straight line). */
 const NEAR_M = 900;
@@ -36,6 +37,7 @@ export function MappedSheet() {
   const last = useRef<{ route: number | null; stop: number | null }>({ route: null, stop: null });
   if (route !== null || stop !== null) last.current = { route, stop };
   const shown = last.current;
+  const [size, setSize] = useSheet(open);
 
   useEffect(() => {
     if (!open) return;
@@ -55,13 +57,16 @@ export function MappedSheet() {
       aria-label={shown.stop !== null ? 'Bus stop (mapped)' : 'Bus route (mapped)'}
       aria-hidden={!open}
       inert={!open}
-      className={`glass-dark absolute inset-x-2 bottom-2 z-20 flex h-[62svh] flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[400px] md:rounded-[32px] ${
+      data-sheet={size}
+      className={`group/sheet glass-dark absolute inset-x-2 bottom-2 z-20 flex ${SHEET_HEIGHT[size]} flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[400px] md:rounded-[32px] ${
         open ? 'translate-x-0 translate-y-0 opacity-100' : 'pointer-events-none invisible translate-y-20 opacity-0 md:translate-x-16 md:translate-y-0'
       }`}
     >
       {data && shown.stop !== null && <StopView key={`s${shown.stop}`} id={shown.stop} fromRoute={shown.route} {...data} />}
       {data && shown.stop === null && shown.route !== null && <RouteView key={`r${shown.route}`} id={shown.route} mapped={data.mapped} />}
       {!data && open && <p className="p-6 text-[13px] text-ink/65">{failed ? 'The mapped bus routes could not be loaded.' : 'Loading…'}</p>}
+      <SheetGrip size={size} onSize={setSize} />
+      <SheetMore onSize={setSize} />
     </aside>
   );
 }
