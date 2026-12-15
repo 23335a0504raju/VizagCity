@@ -141,7 +141,7 @@ The function forwards only the app's two calls (routes and place search), only f
 - **Elevation:** each landmark and place shows its height above sea level from the bundled Copernicus DEM, without an API call. Kailasagiri reads ≈173 m, which matches its published height.
 - **Landmarks:**
   - 13 pins clamped to the terrain;
-  - hover shows a tooltip; click flies there and opens the drawer (Previous/Next, ←/→/Esc);
+  - hover shows a tooltip; click flies there and opens a short card (photo, name, area) with tabs: Overview (key numbers, nearby), Story (history, culture, facts), Directions and Sources (coordinates, heights, references); Previous/Next, ←/→/Esc;
   - picking a category in the About section dims the pins that don't match and narrows the bottom strip; the chip in the strip clears it.
 - **Morning / Sunset / Night:**
   - real sun positions over Vizag on 15 January 2026, at 09:00, 16:45 and 21:00 IST;
