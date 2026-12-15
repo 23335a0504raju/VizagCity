@@ -6,7 +6,7 @@ import {
   type ImagerySourceId,
   type TerrainSourceId,
 } from '../geo/config';
-import type { BusPath } from '../services/buses';
+import { busClock, realClock, setPlayback, type BusPath } from '../services/buses';
 import type { Place, Route, TravelMode } from '../services/types';
 import type { CategoryId, LonLat, TimeOfDay } from '../types';
 
@@ -83,6 +83,8 @@ interface CityState {
   busesOn: boolean;
   /** Minutes added to the current time in India for the bus positions (0 = now). */
   busOffset: number;
+  /** How fast the bus clock runs: 1 is real time, 0 stops it. */
+  busSpeed: number;
   busRoute: number | null;
   busTrip: number | null;
   busDirection: number | null;
@@ -135,6 +137,10 @@ interface CityState {
   setDataPanelOpen: (open: boolean) => void;
   toggleBuses: () => void;
   setBusOffset: (minutes: number) => void;
+  /** Change the playback speed without moving the clock. */
+  setBusSpeed: (speed: number) => void;
+  /** Back to the real time, at real speed. */
+  busNow: () => void;
   /** Select a route and frame it (null: all routes). */
   selectBusRoute: (route: number | null) => void;
   /** The direction shown in the route panel (null: the panel picks one). */
@@ -196,6 +202,7 @@ export const useCityStore = create<CityState>((set, get) => ({
   trees: true,
   dataPanelOpen: false,
   busOffset: 0,
+  busSpeed: 1,
   busDirection: null,
   busDeparture: null,
   busPath: null,
@@ -284,8 +291,23 @@ export const useCityStore = create<CityState>((set, get) => ({
   toggleTrees: () => set((s) => ({ trees: !s.trees })),
 
   setDataPanelOpen: (dataPanelOpen) => set({ dataPanelOpen }),
-  toggleBuses: () => set((s) => ({ busesOn: !s.busesOn, ...NO_ROUTE, busOffset: 0 })),
+  toggleBuses: () => {
+    setPlayback(1);
+    set((s) => ({ busesOn: !s.busesOn, ...NO_ROUTE, busOffset: 0, busSpeed: 1 }));
+  },
   setBusOffset: (busOffset) => set({ busOffset }),
+  setBusSpeed: (busSpeed) =>
+    set((s) => {
+      const now = Date.now();
+      // Where the clock stands now, kept across the change of speed.
+      const at = busClock(s.busOffset, now);
+      setPlayback(busSpeed, now);
+      return { busSpeed, busOffset: at - realClock(now) };
+    }),
+  busNow: () => {
+    setPlayback(1);
+    set({ busOffset: 0, busSpeed: 1 });
+  },
   selectBusRoute: (busRoute) =>
     set(
       busRoute === null

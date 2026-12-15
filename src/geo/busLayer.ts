@@ -14,7 +14,7 @@ import {
   type CesiumWidget,
   type PointPrimitive,
 } from 'cesium';
-import { AXLE_M, busClock, loadBuses, type BusPath, type BusSchedule } from '../services/buses';
+import { AXLE_M, busClock, loadBuses, playbackSpeed, type BusPath, type BusSchedule } from '../services/buses';
 import type { LonLat } from '../types';
 import { BUS_TYPE_COLORS } from './busColors';
 import { BusRouteLine } from './busRouteLine';
@@ -47,6 +47,14 @@ const FOLLOW_IN_MS = 1400;
 const PANEL_PX = 444;
 /** Dots are drawn over terrain and buildings up to this distance: depth-testing them cuts them in half from high up. */
 const SHOW_THROUGH = 40_000;
+
+/** Milliseconds between moves from high up: buses move more per second when time runs fast, so update more often. */
+const tickFar = (speed: number) => (speed === 1 ? 300 : speed >= 60 ? 66 : speed >= 10 ? 100 : 150);
+/** Parsed once: update() runs about 30 times a second for every bus on the road. */
+const DOT_COLORS = BUS_TYPE_COLORS.map((c) => Color.fromCssColorString(c));
+const FADED_COLORS = DOT_COLORS.map((c) => c.withAlpha(0.25));
+const INK = Color.fromCssColorString('#1e1a15');
+const FADED_OUTLINE = Color.WHITE.withAlpha(0.3);
 
 export interface BusId {
   bus: number;
@@ -137,7 +145,7 @@ export class BusLayer {
     if (!document.hidden && this.widget.useDefaultRenderLoop) this.update();
     // Every frame while the camera rides with a bus.
     if (this.follow) this.raf = requestAnimationFrame(this.tick);
-    else this.timer = window.setTimeout(this.tick, height < 3000 ? 33 : 300);
+    else this.timer = window.setTimeout(this.tick, height < 3000 ? 33 : tickFar(playbackSpeed()));
   };
 
   private update() {
@@ -180,9 +188,9 @@ export class BusLayer {
       }
       // Lifted clear of the roof, so the selected bus's marker doesn't cover it.
       dot.position = Cartesian3.fromDegrees(spot.lon, spot.lat, spot.height + (chosen ? 9 : 4));
-      dot.color = Color.fromCssColorString(BUS_TYPE_COLORS[type]).withAlpha(faded ? 0.25 : 1);
+      dot.color = faded ? FADED_COLORS[type] : DOT_COLORS[type];
       dot.pixelSize = chosen ? 15 : faded ? 6 : 9;
-      dot.outlineColor = chosen ? Color.fromCssColorString('#1e1a15') : Color.WHITE.withAlpha(faded ? 0.3 : 1);
+      dot.outlineColor = chosen ? INK : faded ? FADED_OUTLINE : Color.WHITE;
       dot.outlineWidth = chosen ? 3 : 1.5;
       // The camera riding with a bus needs no marker on it.
       dot.show = !(chosen && this.follow);

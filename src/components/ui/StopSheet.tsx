@@ -61,17 +61,19 @@ export function StopSheet() {
 
 function Details({ place, open, schedule, timetable }: { place: StopPlace; open: boolean; schedule: BusSchedule; timetable: Timetable }) {
   const offset = useCityStore((s) => s.busOffset);
+  const speed = useCityStore((s) => s.busSpeed);
   const route = useCityStore((s) => s.busRoute);
   const actions = useCityStore.getState();
 
-  const [now, setNow] = useState(() => Date.now());
+  // Whole minutes only: a re-render every minute of bus time is enough.
+  const [minute, setMinute] = useState(() => Math.floor(busClock(offset)));
   useEffect(() => {
     if (!open) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 2000);
+    const tick = () => setMinute(Math.floor(busClock(offset)));
+    tick();
+    const timer = window.setInterval(tick, speed === 1 ? 2000 : 250);
     return () => window.clearInterval(timer);
-  }, [open, offset]);
-  const minute = Math.floor(busClock(offset, now));
+  }, [open, offset, speed]);
 
   const calls = timetable.callsAt(place);
   /** Minutes from now to a time of day, wrapping into tomorrow. */

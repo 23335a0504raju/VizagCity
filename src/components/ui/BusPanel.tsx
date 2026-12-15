@@ -14,26 +14,27 @@ export function BusPanel() {
   const isExploring = useCityStore((s) => s.isExploring);
   const isDrawerOpen = useCityStore((s) => s.isDrawerOpen);
   const offset = useCityStore((s) => s.busOffset);
+  const speed = useCityStore((s) => s.busSpeed);
   const route = useCityStore((s) => s.busRoute);
   const stop = useCityStore((s) => s.busStop);
-  const { toggleBuses, setBusOffset, selectBusRoute } = useCityStore.getState();
+  const { toggleBuses, setBusOffset, setBusSpeed, busNow, selectBusRoute } = useCityStore.getState();
 
   const [schedule, setSchedule] = useState<BusSchedule>();
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<'routes' | 'plan'>('routes');
-  const [now, setNow] = useState(() => Date.now());
+  // Whole minutes only: the panel shows no seconds, so it re-renders once a minute of bus time, not on a timer.
+  const [minute, setMinute] = useState(() => Math.floor(busClock(useCityStore.getState().busOffset)));
 
   useEffect(() => {
     if (!on) return;
     setFailed(false);
     loadBuses().then(setSchedule, () => setFailed(true));
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 2000);
+    const tick = () => setMinute(Math.floor(busClock(offset)));
+    tick();
+    const timer = window.setInterval(tick, speed === 1 ? 2000 : 250);
     return () => window.clearInterval(timer);
-  }, [on]);
-
-  const minute = busClock(offset, now);
+  }, [on, speed, offset]);
   /** Buses on the road per route at the shown time. */
   const counts = useMemo(() => {
     const out = new Map<number, number>();
@@ -78,9 +79,28 @@ export function BusPanel() {
 
       <div className="mt-2 flex items-baseline justify-between gap-2">
         <span className="font-mono text-[20px] font-semibold tabular-nums">
-          {formatClock(minute)} <span className="text-[11px] font-normal text-ink/55">IST{offset === 0 ? ', now' : ''}</span>
+          {formatClock(minute)} <span className="text-[11px] font-normal text-ink/55">IST{offset === 0 && speed === 1 ? ', now' : speed === 0 ? ', paused' : speed > 1 ? `, ${speed}×` : ''}</span>
         </span>
         <span className="text-[12px] text-ink/65 tabular-nums">{schedule ? `${total} on the road` : failed ? '' : 'Loading…'}</span>
+      </div>
+      <div className="mt-1 flex items-center gap-1" role="group" aria-label="Playback speed">
+        {[
+          [0, 'Pause'],
+          [1, '1×'],
+          [10, '10×'],
+          [60, '60×'],
+        ].map(([v, name]) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => setBusSpeed(Number(v))}
+            aria-pressed={speed === v}
+            title={v === 0 ? 'Stop the clock' : `Run time ${v} times as fast`}
+            className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums ${speed === v ? 'bg-ink text-card' : 'bg-ink/[0.06] text-ink/70 hover:bg-ink/[0.12]'}`}
+          >
+            {name}
+          </button>
+        ))}
       </div>
       <div className="flex items-center gap-2">
         <input
@@ -90,13 +110,12 @@ export function BusPanel() {
           step={5}
           value={Math.min(1435, Math.floor(minute / 5) * 5)}
           onChange={(e) => {
-            setNow(Date.now());
             setBusOffset(Number(e.target.value) - busClock(0));
           }}
           aria-label="Time of day for the buses"
           className="min-w-0 flex-1 accent-[#b4472b]"
         />
-        <button type="button" onClick={() => setBusOffset(0)} disabled={offset === 0} className="rounded-full px-2.5 py-1 text-[11.5px] font-semibold text-laterite hover:bg-laterite/10 disabled:cursor-default disabled:opacity-40">
+        <button type="button" onClick={busNow} disabled={offset === 0 && speed === 1} className="rounded-full px-2.5 py-1 text-[11.5px] font-semibold text-laterite hover:bg-laterite/10 disabled:cursor-default disabled:opacity-40">
           Now
         </button>
       </div>

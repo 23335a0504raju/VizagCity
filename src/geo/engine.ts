@@ -547,7 +547,7 @@ export class GeoEngine {
       this.widget.scene.requestRender();
     }
     if (s.place !== prev.place) this.placeMarker.show(s.place);
-    if (this.initialised && (s.busesOn !== prev.busesOn || s.busOffset !== prev.busOffset || s.busRoute !== prev.busRoute || s.busTrip !== prev.busTrip || s.busPath !== prev.busPath || s.busStop !== prev.busStop || s.busFollow !== prev.busFollow)) {
+    if (this.initialised && (s.busesOn !== prev.busesOn || s.busOffset !== prev.busOffset || s.busSpeed !== prev.busSpeed || s.busRoute !== prev.busRoute || s.busTrip !== prev.busTrip || s.busPath !== prev.busPath || s.busStop !== prev.busStop || s.busFollow !== prev.busFollow)) {
       this.syncBuses();
     }
     if (s.busFocus !== prev.busFocus && s.busPath) void this.frameBusRoute(s.busPath.shapes);

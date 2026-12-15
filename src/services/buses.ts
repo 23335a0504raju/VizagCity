@@ -85,6 +85,9 @@ const M_LON = 111_320 * Math.cos((17.73 * Math.PI) / 180);
 /** Half the distance between the road points that set a bus's heading and slope (about its wheelbase), metres. */
 export const AXLE_M = 3.2;
 
+/** How long a bus stands at a stop before moving on, minutes. Not in the feed. */
+export const DWELL_MIN = 0.3;
+
 export const metresBetween = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
   Math.hypot((a.lon - b.lon) * M_LON, (a.lat - b.lat) * M_LAT);
 
@@ -144,7 +147,10 @@ export class BusSchedule {
     let next = 1;
     while (next < points.length - 1 && trip.offsets[next] < e) next++;
     const t0 = trip.offsets[next - 1];
-    const f = Math.min(1, Math.max(0, (e - t0) / Math.max(1e-6, trip.offsets[next] - t0)));
+    const span = trip.offsets[next] - t0;
+    // A short wait at a stop (invented: the feed gives one time per stop), when the stretch is long enough.
+    const dwell = points[next - 1][1] >= 0 && span > 3 * DWELL_MIN ? DWELL_MIN : 0;
+    const f = Math.min(1, Math.max(0, (e - t0 - dwell) / Math.max(1e-6, span - dwell)));
     return { metres: points[next - 1][0] + (points[next][0] - points[next - 1][0]) * f, next, shape };
   }
 
@@ -292,9 +298,23 @@ export function loadBuses(): Promise<BusSchedule> {
   return loading;
 }
 
-/** The time of day in India (UTC+5:30, no daylight saving), in minutes, shifted by `offset`. */
+/**
+ * Playback: the clock runs `speed` times as fast as real time since `since` (a real Date.now), so 1 is real time,
+ * 0 stops it. `offset` (the store's busOffset) is where it stood at that moment, as a shift from the real clock.
+ */
+let playback = { speed: 1, since: 0 };
+export function setPlayback(speed: number, since = Date.now()) {
+  playback = { speed, since };
+}
+export const playbackSpeed = () => playback.speed;
+
+/** The real time of day in India (UTC+5:30, no daylight saving), in minutes. */
+export const realClock = (now = Date.now()) => (((now / 60_000 + 330) % 1440) + 1440) % 1440;
+
+/** The time of day the buses show, in minutes: India's time shifted by `offset`, running at the playback speed. */
 export function busClock(offset: number, now = Date.now()): number {
-  return (((now / 60_000 + 330 + offset) % 1440) + 1440) % 1440;
+  const sped = playback.speed === 1 ? 0 : (playback.speed - 1) * Math.max(0, now - playback.since) / 60_000;
+  return (((now / 60_000 + 330 + offset + sped) % 1440) + 1440) % 1440;
 }
 
 export function formatClock(minute: number): string {

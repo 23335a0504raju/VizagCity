@@ -62,6 +62,7 @@ export function RouteSheet() {
 
 function Details({ route, open, schedule, timetable }: { route: number; open: boolean; schedule: BusSchedule; timetable: Timetable }) {
   const offset = useCityStore((s) => s.busOffset);
+  const speed = useCityStore((s) => s.busSpeed);
   const busTrip = useCityStore((s) => s.busTrip);
   const departure = useCityStore((s) => s.busDeparture);
   const chosenDirection = useCityStore((s) => s.busDirection);
@@ -72,9 +73,9 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
   useEffect(() => {
     if (!open) return;
     setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => setNow(Date.now()), speed === 1 ? 1000 : 250);
     return () => window.clearInterval(timer);
-  }, [open, offset]);
+  }, [open, offset, speed]);
   const minute = busClock(offset, now);
 
   const info = schedule.routes[route];
