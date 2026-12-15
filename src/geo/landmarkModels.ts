@@ -27,6 +27,7 @@ import {
  */
 const URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-landmark-objects.json`;
 const STATUES_URL = `${import.meta.env.BASE_URL}data/beach/vizag-beach-statues.json`;
+const ATTRACTIONS_URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-attractions.json`;
 
 export const MODELS_CREDIT = new Credit('Landmark models: stylised, built in code; positions, outlines and headings from OpenStreetMap (ODbL)');
 
@@ -70,9 +71,10 @@ type Shape =
 interface Part {
   shape: Shape;
   at: [number, number, number];
-  /** Degrees: yaw about z (counter-clockwise), pitch about x (90 lays a cylinder's top along -y; positive tilts +y upwards). */
+  /** Degrees: yaw about z (counter-clockwise), pitch about x (90 lays a cylinder's top along -y; positive tilts +y upwards), roll about y (negative tilts +x upwards). */
   yaw?: number;
   pitch?: number;
+  roll?: number;
   color: string;
 }
 
@@ -190,41 +192,170 @@ function memorial(): Part[] {
   ];
 }
 
-function temple(): Part[] {
-  const stone = '#d6c3a0';
-  const tiers: [number, number][] = [
-    [16, 6],
-    [13, 4],
-    [10, 4],
-    [7, 3.5],
-    [4.5, 3],
-  ];
+const deg = (rad: number) => (rad * 180) / Math.PI;
+
+/** A straight member from a to b (metres, model frame): `w` wide across, `h` tall. */
+function beam(a: [number, number, number], b: [number, number, number], w: number, h: number, color: string): Part {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const dz = b[2] - a[2];
+  const flat = Math.hypot(dx, dy);
+  return {
+    shape: { box: [w, Math.hypot(flat, dz), h] },
+    at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+    yaw: deg(Math.atan2(dy, dx)) - 90,
+    pitch: deg(Math.atan2(dz, flat)),
+    color,
+  };
+}
+
+/**
+ * A south Indian gateway tower (gopuram): a stone base with a door, then tiers narrowing upwards, a barrel
+ * roof and pot finials. `alongX`: the long side runs east-west (a gate in a north or south wall).
+ */
+function gopuram(cx: number, cy: number, z0: number, o: { long: number; deep: number; base: number; tiers: number; alongX: boolean; out: number }): Part[] {
   const parts: Part[] = [];
-  let z = 0.5;
-  for (const [s, h] of tiers) {
-    parts.push({ shape: { box: [s, s, h] }, at: [0, 0, z + h / 2], color: stone });
-    z += h;
+  const dims = (l: number, d: number, h: number): [number, number, number] => (o.alongX ? [l, d, h] : [d, l, h]);
+  const stone = '#a7adb0';
+  const tower = ['#ecd38c', '#e6c97c'];
+  parts.push({ shape: { box: dims(o.long, o.deep, o.base + 2) }, at: [cx, cy, z0 + o.base / 2 - 1], color: stone });
+  // Door on the outer face.
+  const doorAt: [number, number, number] = o.alongX ? [cx, cy + o.out * (o.deep / 2 + 0.05), z0 + 3.6] : [cx + o.out * (o.deep / 2 + 0.05), cy, z0 + 3.6];
+  parts.push({ shape: { box: dims(3.6, 0.3, 7.2) }, at: doorAt, color: '#3b332d' });
+  let z = z0 + o.base;
+  let l = o.long - 1.4;
+  let d = o.deep - 1.2;
+  for (let i = 0; i < o.tiers; i++) {
+    parts.push({ shape: { box: dims(l, d, 3.1) }, at: [cx, cy, z + 1.55], color: tower[i % 2] });
+    parts.push({ shape: { box: dims(l + 0.7, d + 0.7, 0.35) }, at: [cx, cy, z + 3.1], color: '#f3e6bb' });
+    z += 3.1;
+    l -= o.long * 0.09;
+    d -= o.deep * 0.08;
   }
-  parts.push({ shape: { ell: [2.4, 2.4, 1.8] }, at: [0, 0, z + 0.6], color: stone });
-  parts.push({ shape: { cyl: { length: 1.4, top: 0.2, bottom: 0.6, slices: 8 } }, at: [0, 0, z + 2.8], color: '#d9a441' });
+  const r = Math.max(1.4, d * 0.45);
+  parts.push({ shape: { cyl: { length: l, top: r, bottom: r, slices: 12 } }, at: [cx, cy, z + r * 0.55], pitch: 90, yaw: o.alongX ? 90 : 0, color: '#e9cd80' });
+  for (let k = -2; k <= 2; k++) {
+    const off = (k * l) / 5.2;
+    parts.push({ shape: { cyl: { length: 1.6, top: 0.12, bottom: 0.55, slices: 8 } }, at: o.alongX ? [cx + off, cy, z + r * 1.4 + 0.6] : [cx, cy + off, z + r * 1.4 + 0.6], color: '#d9a441' });
+  }
   return parts;
 }
 
+/** The temple's stepped-pyramid tower (pidha deula) on its cubical sanctum, with gold finials. */
+function vimana(cx: number, cy: number, z0: number): Part[] {
+  const parts: Part[] = [{ shape: { box: [12, 12, 9.5] }, at: [cx, cy, z0 + 4.75], color: '#d9c189' }];
+  let z = z0 + 9.5;
+  let s = 13;
+  for (let tier = 0; tier < 3; tier++) {
+    for (let k = 0; k < 3; k++) {
+      s -= 0.85;
+      parts.push({ shape: { box: [s, s, 1.25] }, at: [cx, cy, z + 0.62], color: k % 2 ? '#e7cb74' : '#efd98f' });
+      z += 1.25;
+    }
+    parts.push({ shape: { box: [s - 1.4, s - 1.4, 0.8] }, at: [cx, cy, z + 0.4], color: '#b99a54' });
+    z += 0.8;
+    s -= 0.6;
+  }
+  parts.push({ shape: { ell: [s * 0.42, s * 0.42, 1.1] }, at: [cx, cy, z + 0.5], color: '#e6c766' });
+  parts.push({ shape: { ell: [1.9, 1.9, 1.7] }, at: [cx, cy, z + 2.1], color: '#d9a441' });
+  parts.push({ shape: { cyl: { length: 2.2, top: 0.12, bottom: 0.6, slices: 8 } }, at: [cx, cy, z + 4.6], color: '#d9a441' });
+  return parts;
+}
+
+/**
+ * Simhachalam: the walled temple compound on its hillside. From OpenStreetMap: the compound outline (way
+ * 397989468) and the four ranges of halls along its walls (ways 921952420, -21, -23, -24, positions and sizes).
+ * From Wikipedia: it faces west, looks like a fortress from outside, has gateways on the west and north, a
+ * five-tier rajagopuram on the western gateway and a three-tier stepped-pyramid vimana with a gold dome.
+ * Invented: every height, the gopuram and vimana proportions, the hall layout on the axis, the colours (taken
+ * from Wikimedia Commons photos: grey stone, yellow towers, red-and-white striped walls).
+ * `rel`: ground at the west gate and the north gate, relative to the compound centre.
+ */
+function temple(o: ObjectDoc, rel: number[]): Part[] {
+  const ring = o.outline ?? [];
+  const parts: Part[] = [];
+  const edges = ring.map((p, i) => [p, ring[(i + 1) % ring.length]] as const);
+  const mid = ([a, b]: (typeof edges)[number]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as [number, number];
+  const west = edges.reduce((m, e) => (mid(e)[0] < mid(m)[0] ? e : m), edges[0]);
+  const north = edges.reduce((m, e) => (mid(e)[1] > mid(m)[1] ? e : m), edges[0]);
+  const [wx, wy] = mid(west);
+  const [nx, ny] = mid(north);
+  const [gw = -8, gn = -4] = rel;
+  const deck = 0.6;
+  // Striped parapet along the walls (clear of the gateways).
+  for (const e of edges) {
+    const [a, b] = e;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const n = Math.max(1, Math.round(len / 1.8));
+    const yaw = deg(Math.atan2(b[1] - a[1], b[0] - a[0]));
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n;
+      const x = a[0] + (b[0] - a[0]) * f;
+      const y = a[1] + (b[1] - a[1]) * f;
+      if ((e === west && Math.hypot(x - wx, y - wy) < 10) || (e === north && Math.hypot(x - nx, y - ny) < 7)) continue;
+      parts.push({ shape: { box: [len / n, 0.9, 3.2] }, at: [x, y, deck + 1.6], yaw, color: i % 2 ? '#c4493b' : '#f2ede3' });
+    }
+  }
+  // Halls along the walls (OSM footprints inside the compound, as metres east/north of the centre).
+  for (const [x, y, w, d] of [
+    [21.6, 36.9, 22, 12],
+    [-25.1, 34.7, 32, 14],
+    [21.6, -29.7, 28, 14],
+    [-23.0, -31.9, 31, 14],
+  ]) {
+    parts.push({ shape: { box: [w, d, 4.4] }, at: [x, y, deck + 2.2], color: '#efe6d4' });
+    parts.push({ shape: { box: [w + 0.6, d + 0.6, 0.5] }, at: [x, y, deck + 4.6], color: '#c9b79a' });
+  }
+  // The temple on its east-west axis, facing the west gate: wedding hall, porch hall, sanctum and tower.
+  const ay = wy;
+  parts.push({ shape: { box: [20, 16, 5.5] }, at: [-9, ay, deck + 2.75], color: '#efe7d6' });
+  parts.push({ shape: { box: [20.8, 16.8, 0.5] }, at: [-9, ay, deck + 5.7], color: '#e2cf9c' });
+  parts.push({ shape: { ell: [3.2, 3.2, 2.6] }, at: [-9, ay, deck + 5.9], color: '#f4f1ea' });
+  parts.push({ shape: { box: [10, 11, 6.5] }, at: [6, ay, deck + 3.25], color: '#e5cd8e' });
+  for (let k = 0; k < 3; k++) parts.push({ shape: { box: [9 - k * 2.2, 10 - k * 2.2, 1.3] }, at: [6, ay, deck + 7.15 + k * 1.3], color: k % 2 ? '#e7cb74' : '#efd98f' });
+  parts.push({ shape: { ell: [1.2, 1.2, 1.0] }, at: [6, ay, deck + 11], color: '#d9a441' });
+  parts.push(...vimana(19, ay, deck));
+  // Gateways: the five-tier rajagopuram rises from the plaza on the west, a smaller one on the north.
+  parts.push(...gopuram(wx - 1.5, wy, gw, { long: 17, deep: 11, base: 10, tiers: 5, alongX: false, out: -1 }));
+  parts.push(...gopuram(nx, ny + 1, gn, { long: 12, deep: 8, base: 7, tiers: 3, alongX: true, out: 1 }));
+  return parts;
+}
+
+/**
+ * Kailasagiri's Shiva and Parvati, seated side by side on a white platform at the head of a flight of steps
+ * (as in Wikimedia Commons photos), Shiva holding a trident. Height 40 ft (national tourism portal); the
+ * figures, crowns, trident and steps are stylised and their sizes invented.
+ */
 function statue(o: ObjectDoc): Part[] {
   const white = '#f6f4ef';
   const base = 2.2;
-  const figure = (x: number, k: number, bun: boolean): Part[] => [
-    { shape: { ell: [3.0 * k, 2.2 * k, 1.1 * k] }, at: [x, 0.3 * k, base + 1.1 * k], color: white },
-    { shape: { ell: [1.9 * k, 1.4 * k, 2.9 * k] }, at: [x, 0, base + 4.6 * k], color: white },
-    { shape: { ell: [0.95 * k, 0.95 * k, 1.15 * k] }, at: [x, 0.1 * k, base + 8.3 * k], color: white },
-    ...(bun ? [{ shape: { cyl: { length: 1.4, top: 0.3, bottom: 0.8 } }, at: [x, 0, base + 10.0 * k], color: white } as Part] : []),
-  ];
   const k = (o.height ?? 12.2) / 11.5;
-  return [
-    { shape: { box: [16, 9, base] }, at: [0, 0, base / 2], color: '#a39b8d' },
-    ...figure(-3.2, k, true),
-    ...figure(3.4, k * 0.85, false),
+  const figure = (x: number, s: number, shiva: boolean): Part[] => [
+    { shape: { ell: [3.0 * s, 2.2 * s, 1.1 * s] }, at: [x, 0.3 * s, base + 1.1 * s], color: white },
+    { shape: { ell: [1.9 * s, 1.4 * s, 2.9 * s] }, at: [x, 0, base + 4.6 * s], color: white },
+    { shape: { ell: [0.95 * s, 0.95 * s, 1.15 * s] }, at: [x, 0.1 * s, base + 8.3 * s], color: white },
+    // Crown: Shiva's tall matted locks, Parvati's tapering crown.
+    { shape: { cyl: { length: (shiva ? 2.4 : 1.8) * s, top: (shiva ? 0.35 : 0.2) * s, bottom: 0.75 * s, slices: 10 } }, at: [x, 0.05 * s, base + (shiva ? 10.4 : 10.0) * s], color: white },
   ];
+  const sx = -3.2;
+  const parts: Part[] = [
+    { shape: { box: [16, 9, base] }, at: [0, 0, base / 2], color: '#ebe6dc' },
+    { shape: { box: [16.6, 9.6, 0.35] }, at: [0, 0, base], color: '#c4493b' },
+    ...figure(sx, k, true),
+    ...figure(3.4, k * 0.85, false),
+    // Trident, raised beside Shiva.
+    { shape: { cyl: { length: 10 * k, top: 0.13, bottom: 0.13, slices: 6 } }, at: [sx - 2.9 * k, 0.4, base + 5.4 * k], color: '#e9e6df' },
+    { shape: { box: [2.2 * k, 0.25, 0.3] }, at: [sx - 2.9 * k, 0.4, base + 9.9 * k], color: '#e9e6df' },
+    ...[-1, 0, 1].map((f): Part => ({ shape: { box: [0.25, 0.25, f ? 1.4 * k : 1.9 * k] }, at: [sx - 2.9 * k + f * 1.0 * k, 0.4, base + (f ? 10.6 : 10.85) * k], color: '#e9e6df' })),
+  ];
+  // Steps down the slope in front, with red borders.
+  for (let i = 0; i < 7; i++) {
+    const y = 4.5 + 0.7 + i * 1.4;
+    const top = base - 0.4 - i * 0.45;
+    parts.push({ shape: { box: [6, 1.4, top + 1] }, at: [0, y, (top - 1) / 2], color: '#e6e1d7' });
+    for (const s of [-1, 1]) parts.push({ shape: { box: [0.8, 1.4, top + 1.6] }, at: [s * 3.4, y, (top - 0.6) / 2], color: '#c4493b' });
+  }
+  return parts;
 }
 
 /**
@@ -273,6 +404,133 @@ function crane(): Part[] {
   ];
 }
 
+// ------------------------------------------------------------------ hill attractions (Kailasagiri)
+
+interface AttractionsDoc {
+  ropeways: { osm: string; line: [number, number][]; pylons: [number, number][]; stations: { lon: number; lat: number; kind: string }[] }[];
+  railways: { osm: string; line: [number, number][] }[];
+  glassBridges: { osm: string; line: [number, number][] }[];
+  signs: { osm: string; facing: number; letters: { letter: string; lon: number; lat: number; width: number }[] }[];
+}
+
+const local = (lon0: number, lat0: number, lon: number, lat: number): [number, number] => [
+  (lon - lon0) * 111_320 * Math.cos(CMath.toRadians(lat0)),
+  (lat - lat0) * 110_574,
+];
+
+/**
+ * The Kailasagiri ropeway: OSM gives the cable line, the two stations and the three pylons. Pylon height
+ * (16 m), cable height at the stations, station buildings and the cabins (shown standing still, in invented
+ * colours) are not mapped.
+ */
+function ropeway(xy: [number, number][], rel: number[], stations: number): Part[] {
+  const parts: Part[] = [];
+  const top = xy.map((_, i) => (i === 0 || i === stations - 1 ? 7 : 16));
+  const cable = xy.map(([x, y], i): [number, number, number] => [x, y, rel[i] + top[i]]);
+  for (let i = 0; i < xy.length; i++) {
+    const j = Math.min(i + 1, xy.length - 1);
+    const h = i === xy.length - 1 ? i - 1 : i;
+    const dir = deg(Math.atan2(xy[j][1] - xy[h][1], xy[j][0] - xy[h][0]));
+    if (i === 0 || i === xy.length - 1) {
+      parts.push({ shape: { box: [12, 9, 7] }, at: [xy[i][0], xy[i][1], rel[i] + 3.5 - 1], yaw: dir, color: '#ece6da' });
+      parts.push({ shape: { box: [13, 10, 0.6] }, at: [xy[i][0], xy[i][1], rel[i] + 6.3], yaw: dir, color: '#b4472b' });
+    } else {
+      parts.push({ shape: { cyl: { length: 17, top: 0.5, bottom: 1.5, slices: 4 } }, at: [xy[i][0], xy[i][1], rel[i] + 7.5], yaw: dir + 45, color: '#9aa3ab' });
+      parts.push({ shape: { box: [1, 6.5, 0.7] }, at: [xy[i][0], xy[i][1], rel[i] + 16], yaw: dir, color: '#7d868e' });
+    }
+  }
+  const colours = ['#d9483b', '#f0b93a'];
+  let cabin = 0;
+  for (let i = 0; i + 1 < cable.length; i++) {
+    const [a, b] = [cable[i], cable[i + 1]];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = -(b[1] - a[1]) / l;
+    const ny = (b[0] - a[0]) / l;
+    for (const s of [-2.5, 2.5]) {
+      parts.push(beam([a[0] + nx * s, a[1] + ny * s, a[2]], [b[0] + nx * s, b[1] + ny * s, b[2]], 0.25, 0.25, '#3b3f44'));
+    }
+    for (const f of [0.35, 0.75]) {
+      const s = cabin % 2 ? 2.5 : -2.5;
+      const p: [number, number, number] = [a[0] + (b[0] - a[0]) * f + nx * s, a[1] + (b[1] - a[1]) * f + ny * s, a[2] + (b[2] - a[2]) * f];
+      parts.push({ shape: { box: [0.15, 0.15, 1.6] }, at: [p[0], p[1], p[2] - 0.8], color: '#3b3f44' });
+      parts.push({ shape: { box: [1.9, 2.1, 2.0] }, at: [p[0], p[1], p[2] - 2.6], yaw: deg(Math.atan2(ny, nx)), color: colours[cabin++ % 2] });
+    }
+  }
+  return parts;
+}
+
+/** The toy-train track (OSM railway=miniature): a ballast bed and two rails following the ground. */
+function track(xy: [number, number][], rel: number[]): Part[] {
+  const parts: Part[] = [];
+  for (let i = 0; i + 1 < xy.length; i++) {
+    const a: [number, number, number] = [xy[i][0], xy[i][1], rel[i] + 0.2];
+    const b: [number, number, number] = [xy[i + 1][0], xy[i + 1][1], rel[i + 1] + 0.2];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = -(b[1] - a[1]) / l;
+    const ny = (b[0] - a[0]) / l;
+    parts.push(beam(a, b, 1.7, 0.45, '#76685b'));
+    for (const s of [-0.45, 0.45]) parts.push(beam([a[0] + nx * s, a[1] + ny * s, a[2] + 0.3], [b[0] + nx * s, b[1] + ny * s, b[2] + 0.3], 0.14, 0.18, '#c3c6c9'));
+  }
+  return parts;
+}
+
+/**
+ * The glass skybridge: a level deck and side panels of glass between its two mapped ends, steel edges.
+ * `rel`: ground at the ends and along the span; the deck clears the highest of them (the 30 m terrain
+ * smooths away the gully it crosses). Heights invented.
+ */
+function glassBridge(xy: [number, number][], rel: number[]): Part[] {
+  const [p, q] = xy;
+  const deck = Math.max(...rel) + 1.2;
+  const a: [number, number, number] = [p[0], p[1], deck];
+  const b: [number, number, number] = [q[0], q[1], deck];
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const nx = -(b[1] - a[1]) / l;
+  const ny = (b[0] - a[0]) / l;
+  const side = (s: number, dz: number): [[number, number, number], [number, number, number]] => [
+    [a[0] + nx * s, a[1] + ny * s, a[2] + dz],
+    [b[0] + nx * s, b[1] + ny * s, b[2] + dz],
+  ];
+  return [
+    beam(a, b, 2.6, 0.2, 'rgba(160,214,228,0.65)'),
+    ...[-1.35, 1.35].flatMap((s) => [
+      beam(...side(s, -0.15), 0.18, 0.4, '#5d646b'),
+      beam(...side(s, 0.65), 0.06, 1.1, 'rgba(190,228,238,0.4)'),
+      beam(...side(s, 1.25), 0.1, 0.1, '#8b939a'),
+    ]),
+  ];
+}
+
+/** Stroke shapes of the sign's letters, in a unit box (u across, v up). */
+const GLYPHS: Record<string, [number, number, number, number][]> = {
+  I: [[0.5, 0, 0.5, 1]],
+  L: [[0.05, 0, 0.05, 1], [0, 0.03, 1, 0.03]],
+  A: [[0.03, 0, 0.5, 1], [0.5, 1, 0.97, 0], [0.24, 0.42, 0.76, 0.42]],
+  K: [[0.05, 0, 0.05, 1], [0.05, 0.45, 0.97, 1], [0.32, 0.6, 0.97, 0]],
+  S: [[1, 0.97, 0.05, 0.97], [0.05, 1, 0.05, 0.5], [0, 0.5, 1, 0.5], [0.95, 0.5, 0.95, 0], [1, 0.03, 0, 0.03]],
+  G: [[1, 0.97, 0.05, 0.97], [0.05, 1, 0.05, 0], [0, 0.03, 1, 0.03], [0.95, 0, 0.95, 0.45], [1, 0.45, 0.5, 0.45]],
+  R: [[0.05, 0, 0.05, 1], [0, 0.97, 1, 0.97], [0.95, 1, 0.95, 0.5], [1, 0.5, 0, 0.5], [0.3, 0.5, 0.97, 0]],
+};
+
+/** One white letter of the hillside sign, standing on its mapped base line. Height (7 m) and stroke invented. */
+function letter(ch: string, width: number): Part[] {
+  const H = 7;
+  const w = Math.max(width, 2.4);
+  return (GLYPHS[ch] ?? []).map(([u1, v1, u2, v2]) => {
+    // Seen from the front the model's +x runs right to left, so the glyph is mirrored.
+    const x1 = -(u1 - 0.5) * w;
+    const x2 = -(u2 - 0.5) * w;
+    const z1 = v1 * H;
+    const z2 = v2 * H;
+    return {
+      shape: { box: [Math.hypot(x2 - x1, z2 - z1) + 1.1, 0.7, 1.1] },
+      at: [(x1 + x2) / 2, 0, (z1 + z2) / 2 - 0.3],
+      roll: -deg(Math.atan2(z2 - z1, x2 - x1)),
+      color: '#f8f6f0',
+    } as Part;
+  });
+}
+
 // ------------------------------------------------------------------ assembly
 
 interface Anchor {
@@ -281,12 +539,16 @@ interface Anchor {
   heading: number;
   parts: Part[];
   landmark: string;
-  /** Optional ground slab from an outline (metres east/north of the anchor). */
-  slab?: { outline: [number, number][]; height: number; color: string };
+  /** Optional ground slabs from an outline (metres east/north of the anchor), from `depth` below the ground. */
+  slab?: { outline: [number, number][]; height: number; color: string; depth?: number; scale?: number; from?: number }[];
+  /** Extra points whose ground heights the parts need: `build` gets them relative to the anchor's ground. */
+  probes?: { lon: number; lat: number }[];
+  build?: (rel: number[]) => Part[];
 }
 
 export class LandmarkModels {
-  private primitive: Primitive | undefined;
+  /** Solid parts, and the few glass ones (drawn in the translucent pass, which writes no depth). */
+  private primitives: Primitive[] = [];
   private anchors: Anchor[] = [];
 
   constructor(private readonly widget: CesiumWidget) {}
@@ -302,12 +564,27 @@ export class LandmarkModels {
         : o.kind === 'wreck' ? wreck(o)
         : o.kind === 'lighthouse' ? lighthouse(o)
         : o.kind === 'memorial' ? memorial()
-        : o.kind === 'temple' ? temple()
+        : o.kind === 'temple' ? []
         : statue(o);
-      const slab =
-        o.kind === 'memorial' && o.outline ? { outline: o.outline, height: 0.5, color: '#e4dccb' }
-        : undefined; // (the temple compound is on a hillside: a flat slab there reads as a block)
-      this.anchors.push({ lon: o.lon, lat: o.lat, heading: o.kind === 'memorial' || o.kind === 'temple' || o.kind === 'lighthouse' ? 0 : o.heading, parts, landmark: LANDMARK_OF[o.kind], slab });
+      let slab: Anchor['slab'];
+      let probes: Anchor['probes'];
+      let build: Anchor['build'];
+      if (o.kind === 'memorial' && o.outline) slab = [{ outline: o.outline, height: 0.5, color: '#e4dccb' }];
+      if (o.kind === 'temple' && o.outline) {
+        // The compound sits on a terrace cut into the hill: granite walls from below the plaza, paved on top.
+        slab = [
+          { outline: o.outline, height: 0.3, color: '#a8927a', depth: 14 },
+          { outline: o.outline, height: 0.6, color: '#ddd2bd', scale: 0.975, from: 0.3 },
+        ];
+        const ring = o.outline;
+        const west = ring.reduce((m, p) => (p[0] < m[0] ? p : m), ring[0]);
+        const k = 111_320 * Math.cos(CMath.toRadians(o.lat));
+        const at = (x: number, y: number) => ({ lon: o.lon + x / k, lat: o.lat + y / 110_574 });
+        const ys = ring.map((p) => p[1]);
+        probes = [at(west[0] - 6, (Math.min(...ys) + Math.max(...ys)) / 2), at(0, Math.max(...ys) + 3)];
+        build = (rel) => temple(o, rel);
+      }
+      this.anchors.push({ lon: o.lon, lat: o.lat, heading: o.kind === 'memorial' || o.kind === 'temple' || o.kind === 'lighthouse' ? 0 : o.heading, parts: o.kind === 'temple' ? [] : parts, landmark: LANDMARK_OF[o.kind], slab, probes, build });
     }
     try {
       const res = await fetch(STATUES_URL);
@@ -318,56 +595,102 @@ export class LandmarkModels {
     } catch (e) {
       console.warn('[vizag] beach statues unavailable', e);
     }
+    try {
+      const res = await fetch(ATTRACTIONS_URL);
+      if (res.ok) this.addAttractions((await res.json()) as AttractionsDoc);
+    } catch (e) {
+      console.warn('[vizag] hill attractions unavailable', e);
+    }
     for (const t of doc.tanks) this.anchors.push({ lon: t.lon, lat: t.lat, heading: 0, parts: tank(t.diameter, t.height), landmark: LANDMARK_OF.tank });
     for (const c of doc.cranes) this.anchors.push({ lon: c.lon, lat: c.lat, heading: c.heading, parts: crane(), landmark: LANDMARK_OF.crane });
   }
 
-  /** Points whose ground height is needed (one per model). */
+  /** Kailasagiri's ropeway, toy-train track, glass bridge and letter sign (positions from OSM). */
+  private addAttractions(doc: AttractionsDoc) {
+    const landmark = 'kailasagiri';
+    for (const r of doc.ropeways) {
+      const pts: [number, number][] = [[r.stations[0].lon, r.stations[0].lat], ...r.pylons, ...r.stations.slice(1).map((s): [number, number] => [s.lon, s.lat])];
+      const [lon0, lat0] = pts[0];
+      const xy = pts.map(([lon, lat]) => local(lon0, lat0, lon, lat));
+      this.anchors.push({ lon: lon0, lat: lat0, heading: 0, parts: [], landmark, probes: pts.slice(1).map(([lon, lat]) => ({ lon, lat })), build: (rel) => ropeway(xy, [0, ...rel], pts.length) });
+    }
+    for (const r of doc.railways) {
+      const [lon0, lat0] = r.line[0];
+      const xy = r.line.map(([lon, lat]) => local(lon0, lat0, lon, lat));
+      this.anchors.push({ lon: lon0, lat: lat0, heading: 0, parts: [], landmark, probes: r.line.slice(1).map(([lon, lat]) => ({ lon, lat })), build: (rel) => track(xy, [0, ...rel]) });
+    }
+    for (const b of doc.glassBridges) {
+      const [lon0, lat0] = b.line[0];
+      const xy = b.line.map(([lon, lat]) => local(lon0, lat0, lon, lat));
+      const end = b.line[b.line.length - 1];
+      const along = [0.25, 0.5, 0.75, 1].map((f) => ({ lon: lon0 + (end[0] - lon0) * f, lat: lat0 + (end[1] - lat0) * f }));
+      this.anchors.push({ lon: lon0, lat: lat0, heading: 0, parts: [], landmark, probes: along, build: (rel) => glassBridge([xy[0], xy[xy.length - 1]], [0, ...rel]) });
+    }
+    for (const s of doc.signs) {
+      for (const l of s.letters) this.anchors.push({ lon: l.lon, lat: l.lat, heading: s.facing, parts: letter(l.letter, l.width), landmark });
+    }
+  }
+
+  /** Points whose ground height is needed (one per model, plus its probes). */
   points(): { lon: number; lat: number }[] {
-    return this.anchors.map(({ lon, lat }) => ({ lon, lat }));
+    return this.anchors.flatMap(({ lon, lat, probes }) => [{ lon, lat }, ...(probes ?? [])]);
   }
 
   /** (Re)builds the models on the given ground heights (ellipsoidal metres, same order as points()). */
   place(heights: number[]) {
     const { scene } = this.widget;
-    if (this.primitive) scene.primitives.remove(this.primitive);
+    for (const p of this.primitives) scene.primitives.remove(p);
+    this.primitives = [];
     const instances: GeometryInstance[] = [];
-    this.anchors.forEach((a, i) => {
-      const ground = heights[i] ?? 0;
+    const glass: GeometryInstance[] = [];
+    let j = 0;
+    this.anchors.forEach((a) => {
+      const ground = heights[j] ?? 0;
+      const rel = (a.probes ?? []).map((_, k) => (heights[j + 1 + k] ?? ground) - ground);
+      j += 1 + rel.length;
+      const parts = a.build ? [...a.parts, ...a.build(rel)] : a.parts;
       const frame = Transforms.eastNorthUpToFixedFrame(Cartesian3.fromDegrees(a.lon, a.lat, ground));
       const turn = Matrix4.multiplyByMatrix3(frame, Matrix3.fromRotationZ(CMath.toRadians(-a.heading)), new Matrix4());
-      for (const p of a.parts) {
+      for (const p of parts) {
         const geom = geometry(p.shape);
         if (!geom) continue;
         let m = Matrix4.multiplyByTranslation(turn, new Cartesian3(...p.at), new Matrix4());
         if (p.yaw) m = Matrix4.multiplyByMatrix3(m, Matrix3.fromRotationZ(CMath.toRadians(p.yaw)), m);
         if (p.pitch) m = Matrix4.multiplyByMatrix3(m, Matrix3.fromRotationX(CMath.toRadians(p.pitch)), m);
-        instances.push(
-          new GeometryInstance({ geometry: geom, modelMatrix: m, id: a.landmark, attributes: { color: ColorGeometryInstanceAttribute.fromColor(Color.fromCssColorString(p.color)) } }),
+        if (p.roll) m = Matrix4.multiplyByMatrix3(m, Matrix3.fromRotationY(CMath.toRadians(p.roll)), m);
+        const color = Color.fromCssColorString(p.color);
+        (color.alpha < 1 ? glass : instances).push(
+          new GeometryInstance({ geometry: geom, modelMatrix: m, id: a.landmark, attributes: { color: ColorGeometryInstanceAttribute.fromColor(color) } }),
         );
       }
-      if (a.slab) {
+      for (const s of a.slab ?? []) {
         const k = 111_320 * Math.cos(CMath.toRadians(a.lat));
-        const ring = a.slab.outline.flatMap(([x, y]) => [a.lon + x / k, a.lat + y / 110_574]);
+        const f = s.scale ?? 1;
+        const ring = s.outline.flatMap(([x, y]) => [a.lon + (x * f) / k, a.lat + (y * f) / 110_574]);
         const poly = PolygonGeometry.createGeometry(
           new PolygonGeometry({
             polygonHierarchy: new PolygonHierarchy(Cartesian3.fromDegreesArray(ring)),
-            height: ground - 2,
-            extrudedHeight: ground + a.slab.height,
+            height: s.from !== undefined ? ground + s.from : ground - (s.depth ?? 2),
+            extrudedHeight: ground + s.height,
             vertexFormat: VF,
           }),
         );
-        if (poly) instances.push(new GeometryInstance({ geometry: poly, id: a.landmark, attributes: { color: ColorGeometryInstanceAttribute.fromColor(Color.fromCssColorString(a.slab.color)) } }));
+        if (poly) instances.push(new GeometryInstance({ geometry: poly, id: a.landmark, attributes: { color: ColorGeometryInstanceAttribute.fromColor(Color.fromCssColorString(s.color)) } }));
       }
     });
-    this.primitive = scene.primitives.add(
-      new Primitive({ geometryInstances: instances, appearance: new PerInstanceColorAppearance({ closed: true }), asynchronous: false }),
+    this.primitives.push(
+      scene.primitives.add(new Primitive({ geometryInstances: instances, appearance: new PerInstanceColorAppearance({ closed: true, translucent: false }), asynchronous: false })),
     );
+    if (glass.length) {
+      this.primitives.push(
+        scene.primitives.add(new Primitive({ geometryInstances: glass, appearance: new PerInstanceColorAppearance({ closed: true, translucent: true }), asynchronous: false })),
+      );
+    }
     scene.requestRender();
   }
 
   destroy() {
-    if (this.primitive && !this.widget.isDestroyed()) this.widget.scene.primitives.remove(this.primitive);
-    this.primitive = undefined;
+    if (!this.widget.isDestroyed()) for (const p of this.primitives) this.widget.scene.primitives.remove(p);
+    this.primitives = [];
   }
 }

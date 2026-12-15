@@ -106,6 +106,7 @@ def main(landmarks_path, buildings_path, google_path, landuse_path, out_path, re
     els = doc['elements']
     objects, tanks, cranes, replace_polys, statue = [], [], [], [], None
     lighthouse_osm = None
+    temple_poly = None
 
     # Buildings (for replacement and tank heights).
     b = np.load(buildings_path)
@@ -217,6 +218,9 @@ def main(landmarks_path, buildings_path, google_path, landuse_path, out_path, re
         if kind in ('submarine', 'aircraft', 'wreck'):
             # The convex hull: a detected footprint often covers the whole plane or ship, not its thin outline.
             replace_polys.append(poly.convex_hull)
+        if kind == 'temple':
+            # The model draws the whole walled compound, so the footprints inside it go (half or more inside).
+            temple_poly = poly
         objects.append(obj)
 
     for poly in replace_polys:
@@ -224,6 +228,9 @@ def main(landmarks_path, buildings_path, google_path, landuse_path, out_path, re
             replaced[i] = True
     if lighthouse_osm:
         replaced |= ids == lighthouse_osm
+    if temple_poly is not None:
+        for i in overlapping(temple_poly, 0.5):
+            replaced[i] = True
 
     lu = json.load(open(landuse_path, encoding='utf-8'))
 

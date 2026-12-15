@@ -84,7 +84,9 @@ rate before and after, commit when a piece is finished, and push only when I say
 - Logo: `LogoMark` in `icons.tsx` (navbar, loading screen) and the same artwork in `public/favicon.svg`; change both together.
 - Glass: `glass-nav`, `glass-nav-night` (smoked, flips `--color-ink`) and `glass-nav-solid` (once the page is scrolled) in `index.css`. Frame rate equal to the old style (about 96-97 fps both, 1440x900).
 - Bottom strip: one row of landmarks; a clear chip appears while a category is picked in the About section.
-- Next from the user: roads (details to come).
+- Roads (`395673a`): asphalt, kerbs, lane/edge lines, zebras, flyover shadows from OSM lanes/oneway/bridge/crossing flags in `vizag-roads.json`; paint time per tile unchanged.
+- Landmark card (`05e31e1`): Overview / Story / Directions / Sources tabs.
+- Places: Simhachalam temple compound and Kailasagiri (statue, ropeway, toy train, glass bridge, letter sign) from OSM + Wikipedia, heights invented; `build_attractions.py`; tiles rebuilt (`tilesetVersion` 5, 66 hidden footprints). Frame rate equal to before in alternating runs (Simhachalam 80-82, Kailasagiri 53-54, ropeway 45-46, hill overview 73-75 fps).
 
 ## Next features (status 2026-12-15, local commits not pushed)
 
