@@ -130,7 +130,7 @@ What was found, then what was done:
 ## Not yet verified (bus work)
 
 - A real phone (only an emulated 390x844 screen), touch-drag releasing the follow camera, and follow on a phone.
-- The route line at Sunset and Night, and with reduced motion.
+- (Checked 2026-12-15: the route line at Sunset and Night looks right, and with reduced motion it now switches between its near and far versions as the camera climbs or descends; before, it stayed on whichever was showing when the line finished drawing.)
 - One-way tags road by road: a wrong tag in OSM would send a bus path the long way round.
 - The live site beyond the deployment status and the timetable file loading.
 

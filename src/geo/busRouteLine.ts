@@ -76,6 +76,8 @@ export class BusRouteLine {
   private readonly started = performance.now();
   private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private last = 0;
+  /** With motion reduced: the line height and chevron spacing last drawn, once the line is up. */
+  private settled: { high: boolean; spacing: number } | undefined;
 
   constructor(
     private readonly widget: CesiumWidget,
@@ -152,12 +154,16 @@ export class BusRouteLine {
     this.last = now;
     // The line is built in the background: don't start drawing until there is something to draw.
     const high = this.isHigh();
+    // Chevrons keep about the same spacing on screen at any height.
+    const spacing = Math.min(1200, Math.max(9, this.widget.camera.positionCartographic.height / 14));
+    // With motion reduced nothing moves once the line is up: redraw only when the camera crosses the
+    // over-buildings height or changes the chevron spacing noticeably.
+    const s = this.settled;
+    if (s && s.high === high && Math.abs(spacing / s.spacing - 1) < 0.1) return;
     for (const { line, far } of this.lines) line.show = far === high;
     const ready = this.lines.every(({ line, far }) => far !== high || line.ready);
     const t = this.still ? 1 : Math.min(1, (now - this.started) / DRAW_MS);
     const reveal = ready ? 1 - (1 - t) ** 3 : 0;
-    // Chevrons keep about the same spacing on screen at any height.
-    const spacing = Math.min(1200, Math.max(9, this.widget.camera.positionCartographic.height / 14));
     for (const { material, length } of this.materials) {
       material.uniforms.reveal = reveal;
       material.uniforms.repeats = length / spacing;
@@ -168,8 +174,7 @@ export class BusRouteLine {
       dot.pixelSize = size * (k + 0.45 * Math.sin(k * Math.PI));
     }
     this.widget.scene.requestRender();
-    // With motion reduced there is nothing left to animate once the line is up.
-    if (this.still && ready) cancelAnimationFrame(this.raf);
+    if (this.still && ready) this.settled = { high, spacing };
   };
 
   destroy() {
