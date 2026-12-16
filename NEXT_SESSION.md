@@ -17,8 +17,8 @@ Where things stand (2026-12-16):
   phone cards, and buildings (the north was 4-7 % covered; now filled where Google's data agrees).
 
 Open questions, in this order; ask me before doing them:
-1. Add the other 70,747 Google v3 footprints that have no Google 2.5D height (denser map, but more
-   likely sheds, slabs or false detections)? Measure tile size and frame rate if yes.
+1. (Decided 2026-12-16: the 70,747 Google v3 footprints with no 2.5D height stay out. Do not re-ask.)
+
 2. Which "famous places" to detail next (Simhachalam and Kailasagiri are done)?
 3. Not yet checked: night and sunset light on the new buildings, a real phone.
 

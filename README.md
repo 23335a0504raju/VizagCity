@@ -377,8 +377,8 @@ Every landmark stores `[lon, lat]`, the OSM element it came from, and an access 
 
 - **Heights are estimates for most buildings.**
   - Google's 2.5D heights are model output from satellite imagery, good to about a storey (mean absolute error 2.7–3.6 m against OSM).
-  - 24 % of buildings have no height source and use 3 m (most of them small huts in the northern strip).
-  - Microsoft's footprint release has no buildings north of 17.862 °N, so in the strip (to 17.93 °N) the buildings are OpenStreetMap's alone: dense where volunteers mapped (NSRIT's campus), sparse elsewhere (Anandapuram village shows only a handful). Google Open Buildings v3 polygons (CC BY 4.0, a roughly 1 GB file per S2 cell) could fill the gap; not done.
+  - 16.5 % of buildings have no height source and use 3 m (mostly small huts, many in the northern strip).
+  - Microsoft's footprint release has no buildings north of 17.862 °N, so there the buildings are OpenStreetMap's and Google Open Buildings v3's. 70,747 v3 footprints that Google's 2.5D raster reads under 2.5 m are left out (decided 2026-12-16), so some real low buildings are missing.
   - Roofs are flat.
   - Adding `building:levels` or `height` in OpenStreetMap, then re-running the pipeline, improves them.
 - **Microsoft footprints are machine-detected.**
