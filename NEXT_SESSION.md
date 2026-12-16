@@ -1,6 +1,6 @@
 # Handoff: next session
 
-Updated 2026-12-15 evening. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
+Updated 2026-12-16. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
 
 ## Prompt for the next chat (paste this)
 
@@ -27,6 +27,14 @@ before and after, commit when a piece is finished, push only when I say.
 - Item 3 (phone cards) done: `PhoneSheet.tsx`, sheets open at 30svh and expand to 62svh; frame rate equal.
 - Items 1 and 2 (search) done: bundled OSM place index (`build_places.py`, `localPlaces.ts`), bus rows hidden unless buses are on or the text looks like a route number, auto street lookup after a pause. Pelias itself has no NSRIT and puts "Anandapuram" in Vizianagaram district; OSM has them at 83.3705 E 17.9039 N and 83.2959 E 17.8704 N.
 - **Study area extended north to 17.93 N (2026-12-15):** see `scripts/data/README.md` ("Extending the area north"). NSRIT's campus now shows; Anandapuram village has roads but few buildings (OSM unmapped, no Microsoft data north of 17.862). Frame rate about 6-12 % lower in city views (alternating runs, noisy). Heights bug fixed on the way (24,152 buildings were outside the first Google raster). Buses were extended to 17.93 N too (250 stops, 4,170 legs, 15 numbered routes; Anandapuram stops are on the map; stops further north still read "Outside the map"). Option not taken: Google Open Buildings v3 polygons for the strip (~1 GB download, needs an S2 cell lookup; `pip install s2sphere` failed here).
+
+## Buildings, 2026-12-16 (item 4 of the user's report; local commit, not pushed)
+
+- Measured first: footprints covered only 4-7 % of what Google's 2023 height raster sees as built north of 17.86 N, 25 % at 17.83-17.86, 43 % at 17.80-17.83, ~70 % in the city. The 3 m default buildings (24 %) are not a fault: Google reads under 2.5 m for all of them, median area 37 m2.
+- Added Google Open Buildings v3 footprints (CC BY 4.0) where OSM and Microsoft have none, only where the 2.5D raster also gives >= 2.5 m: 73,966 added, 242,709 in all (`fetch_open_buildings.py`, step 7b in `scripts/data/README.md`). The other 70,747 v3 footprints with no 2.5D height were left out (sheds, slabs or false detections; adding them too is the open option if the user wants more density).
+- Anandapuram village (83.3705 E 17.9039 N) now has its houses; Madhurawada's new street grids stay mostly empty, as in Google's data. Frame rate equal in alternating runs (Madhurawada 92.6/95.4 old vs 95.4/94.7 new; city and overview within 2 fps). Building tiles 15.6 -> 20.7 MB gzipped; pads 1.08 -> 1.37 MB. Trees rebuilt so none stand in the new buildings.
+- Building card names the new source; attribution in the footer, Map data panel and map credits.
+- No npm package installs here (a pip install was refused by the permission check); browser checks used a CDP script on Node's built-in WebSocket (scratchpad `cdp.mjs`), no puppeteer.
 
 ## User report, 2026-12-15 evening (earlier notes, now mostly addressed above)
 
@@ -154,7 +162,7 @@ What was found, then what was done:
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `1b2d04d` (2026-12-15), plus this note. The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
+Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `5694019` (2026-12-15). The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
 
 ## Waiting on the user
 

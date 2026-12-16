@@ -12,7 +12,7 @@ windows and floor lines from (see FACADE_* below and src/geo/sources/buildings.t
 (KHR_draco_mesh_compression). Each building is a feature with these batch-table properties:
   height        metres above ground
   heightSource  osm-height | osm-levels | google-2.5d | default
-  footprint     osm | microsoft
+  footprint     osm | microsoft | google
   osmId         e.g. w123456 (OSM footprints only)
   name          OSM name, if any
   use           generic | residential | commercial | industrial | civic | religious
@@ -33,7 +33,7 @@ import mapbox_earcut
 import numpy as np
 
 SRC_NAMES = ['osm-height', 'osm-levels', 'google-2.5d', 'default']
-FOOT_NAMES = ['osm', 'microsoft']
+FOOT_NAMES = ['osm', 'microsoft', 'google']
 USE_NAMES = ['generic', 'residential', 'commercial', 'industrial', 'civic', 'religious']
 L1_DEG = 0.05
 L2_DEG = 0.01
@@ -313,7 +313,7 @@ def main(npz_path, out_dir, uses_path=None, replaced_path=None):
         print('L1', gx, gy, 'buildings', len(in1), 'coarse', len(coarse), 'L2 tiles', len(sub), flush=True)
 
     tileset = {
-        'asset': {'version': '1.0', 'tilesetVersion': 'vizag-open-buildings-6'},
+        'asset': {'version': '1.0', 'tilesetVersion': 'vizag-open-buildings-7'},
         'properties': {'height': {'minimum': float(height.min()), 'maximum': float(height.max())}},
         'geometricError': 600,
         'root': {

@@ -40,7 +40,7 @@ BBOX = (83.15, 17.60, 83.45, 17.86)  # west, south, east, north
 LEVEL_M = 3.2
 DEFAULT_M = 3.0
 SRC_NAMES = ['osm-height', 'osm-levels', 'google-2.5d', 'default']
-FOOT_NAMES = ['osm', 'microsoft']
+FOOT_NAMES = ['osm', 'microsoft', 'google']
 
 to_utm = pyproj.Transformer.from_crs('EPSG:4326', 'EPSG:32644', always_xy=True)
 

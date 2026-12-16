@@ -5,7 +5,8 @@ import { HEIGHT_DATA_COLORS, type BuildingSourceId } from '../config';
  * 3D building sources. Both are 3D Tiles, so the engine treats them the same.
  *
  * - vizag-open: built by scripts/data/ from OpenStreetMap footprints, plus
- *   Microsoft Global ML Building Footprints where OSM has none, with heights
+ *   Microsoft Global ML Building Footprints where OSM has none, and Google Open
+ *   Buildings v3 where neither has (mostly north of 17.83 N), with heights
  *   from OSM tags or Google Open Buildings 2.5D Temporal (2023). Served with
  *   the site, no key. Each building carries height, heightSource, footprint,
  *   osmId and name.
@@ -146,6 +147,6 @@ export async function createBuildings(id: Exclude<BuildingSourceId, 'none'>, low
 
 /** Shown in Cesium's credit area while the open buildings are on screen. */
 export const OPEN_BUILDINGS_CREDIT = new Credit(
-  'Buildings: © OpenStreetMap contributors (ODbL), Microsoft Global ML Building Footprints (CDLA-Permissive-2.0); heights: Google Open Buildings 2.5D Temporal (CC BY 4.0)',
+  'Buildings: © OpenStreetMap contributors (ODbL), Microsoft Global ML Building Footprints (CDLA-Permissive-2.0), Google Open Buildings v3 (CC BY 4.0); heights: Google Open Buildings 2.5D Temporal (CC BY 4.0)',
 );
 

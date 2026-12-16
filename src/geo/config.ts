@@ -58,7 +58,7 @@ export const TERRAIN_SOURCES: SourceInfo<TerrainSourceId>[] = [
 ];
 
 export const BUILDING_SOURCES: SourceInfo<BuildingSourceId>[] = [
-  { id: 'vizag-open', label: 'Open buildings (OSM + Microsoft)', detail: '155,615 footprints; heights from OSM and Google Open Buildings 2.5D (2023).' },
+  { id: 'vizag-open', label: 'Open buildings (OSM + Microsoft + Google)', detail: '242,709 footprints; heights from OSM and Google Open Buildings 2.5D (2023).' },
   { id: 'cesium-osm', label: 'Cesium OSM Buildings', detail: 'OpenStreetMap footprints only, mostly default 3 m heights here.', unavailable: ION_AVAILABLE ? undefined : NEEDS_ION },
   { id: 'none', label: 'Hide buildings', detail: '' },
 ];

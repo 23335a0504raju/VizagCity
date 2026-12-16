@@ -8,7 +8,8 @@ New footprints are those whose first vertex (Microsoft) or representative point 
 where the old study area ended (17.86 N) and stops at 17.93 N. An OSM way already in the old file is skipped by id,
 and a Microsoft footprint that overlaps 20 % or more of an OSM footprint (new or old) is dropped, as in
 build_buildings.py. Heights, ground and floor are computed exactly as there. The optional extra_footprints.npz
-(from fetch_open_buildings.py) adds machine-detected footprints where neither OSM nor Microsoft has any.
+(from fetch_open_buildings.py) adds machine-detected footprints where neither OSM nor Microsoft has any, anywhere in
+the study area, if Google's 2.5D raster gives them a height of at least 2.5 m.
 """
 import os
 import sys
@@ -76,6 +77,12 @@ def main(old_path, osm_path, ms_path, google_path, terrain_dir, out_path, extra_
 
     g_h = bb.google_median(utm, np.load(google_path))
     height, src = bb.pick_height(blds, g_h)
+    # An extra (Google Open Buildings v3) footprint is kept only where Google's 2.5D raster also sees a building
+    # (height >= 2.5 m): about half of them read under 2.5 m there (median 0.5 m), sheds, slabs or false detections.
+    keep = np.array([not (b['foot'] == 2 and s == 3) for b, s in zip(blds, src)])
+    blds, utm = [b for b, k in zip(blds, keep) if k], [g for g, k in zip(utm, keep) if k]
+    area, g_h, height, src = area[keep], g_h[keep], height[keep], src[keep]
+    print('extra without a Google 2.5D height dropped', int((~keep).sum()), '| new buildings now', len(blds), flush=True)
     ground, lo, hi = bb.ground_levels([b['geom'] for b in blds], bb.Terrain(terrain_dir))
 
     rings = []

@@ -1,7 +1,7 @@
 # Vizag 3D: a geographically accurate 3D map of Visakhapatnam
 
 An interactive 3D map of real Visakhapatnam (Vizag). It shows:
-- **168,743 building footprints** from OpenStreetMap and Microsoft, with heights from OpenStreetMap and Google Open Buildings 2.5D;
+- **242,709 building footprints** from OpenStreetMap, Microsoft and Google Open Buildings, with heights from OpenStreetMap and Google Open Buildings 2.5D;
 - **30 m Copernicus terrain**;
 - the **OpenStreetMap road network**;
 - optional aerial imagery;
@@ -206,7 +206,7 @@ React state lives in Zustand. `GeoEngine` subscribes to the store and drives Ces
 
 Built once by the Python pipeline in [`scripts/data/`](scripts/data/README.md), which gives the order, commands and download links. Study area: 83.15–83.45 °E, 17.60–17.93 °N (it ended at 17.86 °N until 2026-12-15, when a strip of 13,128 buildings, 4,235 road ways, 660 land-use polygons and about 410,000 trees was added to the north to reach Sontyam, NSRIT and Anandapuram).
 
-### Buildings: OpenStreetMap + Microsoft footprints, OSM + Google heights
+### Buildings: OpenStreetMap + Microsoft + Google footprints, OSM + Google heights
 
 | Footprints | Count |
 |---|---:|
@@ -215,16 +215,20 @@ Built once by the Python pipeline in [`scripts/data/`](scripts/data/README.md), 
 | of which overlap an OSM building by ≥ 20 % (dropped as duplicates) | 17,095 |
 | Microsoft footprints added | 128,706 |
 | Slivers under 12 m² dropped | 88 |
-| **Total in the map** | **168,743** (4.2 × OSM alone) |
+| Google Open Buildings v3 footprints in the area (confidence ≥ 0.70, ≥ 12 m²) | 344,048 |
+| of which overlap an OSM or Microsoft building by ≥ 20 % (dropped) | 199,335 |
+| of which Google's 2.5D raster reads under 2.5 m (dropped: sheds, slabs or false detections) | 70,747 |
+| Google footprints added (2026-12-16) | 73,966 |
+| **Total in the map** | **242,709** (6.1 × OSM alone) |
 
-OSM is preserved untouched and is the primary source. Microsoft fills the large areas where OSM has no buildings mapped yet.
+OSM is preserved untouched and is the primary source. Microsoft fills the large areas where OSM has no buildings mapped yet, and Google Open Buildings v3 fills what both leave empty. Before it was added, footprints covered only 4–7 % of the area Google's 2023 height raster sees as built north of 17.86 °N (Microsoft's release stops at 17.862 °N), 25 % between 17.83 and 17.86 °N and about 70 % in the city; Anandapuram village and much of Madhurawada were mostly empty. The Google footprints are machine-detected from 2022–23 imagery; their outlines are rectangles and blobs, not survey.
 
 | Height source (first match wins) | Buildings | Share |
 |---|---:|---:|
 | OSM `height` tag | 39 | 0.02 % |
 | OSM `building:levels` × 3.2 m | 878 | 0.5 % |
-| Google Open Buildings 2.5D Temporal, 2023 (median of 4 m pixels in the footprint) | 127,690 | 75.7 % |
-| Default 3 m (no data) | 40,136 | 23.8 % |
+| Google Open Buildings 2.5D Temporal, 2023 (median of 4 m pixels in the footprint) | 201,656 | 83.1 % |
+| Default 3 m (no data) | 40,136 | 16.5 % |
 
 **How good are the Google heights?** I compared them with OSM where OSM has a value:
 
@@ -233,7 +237,7 @@ OSM is preserved untouched and is the primary source. Microsoft fills the large 
 | OSM `building:levels` × 3.2 m | 796 | −1.2 m | 3.6 m | 0.85 | 58 % |
 | OSM `height` | 40 | −0.3 m | 2.7 m | 0.68 | 68 % |
 
-Google reads slightly low and is good to about a storey. That is far better than the flat default height that Cesium OSM Buildings shows for most of Vizag (66–89 % of buildings in the views measured). Resulting heights: median 4.5 m, 90th percentile 9.5 m, 99th percentile 19.0 m, with 248 buildings over 30 m. On 2026-12-15 the Google raster was refetched for the whole area: the first one (x 733,000–757,500 m, UTM 44N) missed the western 5 km, so 24,152 buildings had been left at the 3 m default; 16,784 buildings now have a Google height (median change +2.5 m). The default share fell from 29.4 % to 23.8 % even though the new strip is 91 % default: its OpenStreetMap buildings are small (median 26 m² against 119 m²), mostly huts that Google's 4 m model doesn't see.
+Google reads slightly low and is good to about a storey. That is far better than the flat default height that Cesium OSM Buildings shows for most of Vizag (66–89 % of buildings in the views measured). Resulting heights (2026-12-16): median 4.5 m, 90th percentile 9.0 m, 99th percentile 18.5 m, with 312 buildings over 30 m. On 2026-12-15 the Google raster was refetched for the whole area: the first one (x 733,000–757,500 m, UTM 44N) missed the western 5 km, so 24,152 buildings had been left at the 3 m default; 16,784 buildings now have a Google height (median change +2.5 m). The default share fell from 29.4 % to 23.8 % even though the new strip is 91 % default: its OpenStreetMap buildings are small (median 26 m² against 119 m²), mostly huts that Google's 4 m model doesn't see.
 
 The buildings are served as a 3D Tiles tileset (Draco-compressed geometry) in two levels: big buildings from far away, everything close up. Each building carries its height, height source, footprint source and OSM id.
 
@@ -278,7 +282,7 @@ All `highway` ways from motorways to footpaths: 30,292 ways, about 6,480 km (ext
 | Data | Source | Licence / terms |
 |---|---|---|
 | Building footprints, roads, land use, trees, landmark coordinates, park and beach outlines | OpenStreetMap, extracted once via Overpass | © OpenStreetMap contributors, ODbL |
-| Additional footprints | Microsoft Global ML Building Footprints | CDLA-Permissive-2.0 |
+| Additional footprints | Microsoft Global ML Building Footprints; Google Open Buildings v3 | CDLA-Permissive-2.0; CC BY 4.0 / ODbL |
 | Building heights | Google Open Buildings 2.5D Temporal v1 (2023) | CC BY 4.0 / ODbL |
 | Terrain, elevations, relief map | Copernicus DEM GLO-30 | © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA |
 | Routes, place search | openrouteservice (HeiGIT) | © openrouteservice.org by HeiGIT, map data © OpenStreetMap contributors. Shown under every result. |
@@ -310,6 +314,7 @@ Every service below was checked on 2026-12-10 for:
 |---|---|---|---|---|
 | **Google Maps Platform** (Map Tiles, Photorealistic 3D, Places, Geocoding, Routes, Elevation) | Monthly free calls per SKU (e.g. 10k Essentials, 1k Photorealistic 3D, 5k Elevation) | Billing account required | **No photorealistic 3D for India** in Google's coverage table | **Not used.** The terms (§3.2.3(e), "No Use With Non-Google Maps") forbid showing Places, Geocoding or Routes results on a non-Google map such as this Cesium scene. The Elevation API terms forbid building terrain models from it. 2D tiles add nothing over Bing or Esri here. |
 | **Google Open Buildings 2.5D Temporal** (dataset, not an API) | Free download, no key | None | Yes, India | **Used** for building heights. |
+| **Google Open Buildings v3** (dataset, not an API) | Free download, no key | None | Yes, India | **Used** for footprints where OSM and Microsoft have none. |
 | **openrouteservice** (HeiGIT) | Standard plan: directions 2,000/day and 40/minute. Geocoding has a separate daily quota, shown on your dashboard. | No card | Global OSM, good in Vizag | **Used** for routing and place search, through a proxy. Commercial use needs HeiGIT's approval. The old `api.openrouteservice.org` host is deprecated, so this app uses `api.heigit.org`. |
 | **reclaim.city APSRTC feed** (dataset, checked 2026-12-11) | Free download from GitHub, no key | None | Yes | **Used** for scheduled buses. Unofficial: collected from APSRTC’s Live Track app, and APSRTC’s own terms for that data are unclear. Its live GTFS-Realtime feed is **not** used. |
 | **Microsoft Global ML Building Footprints** | Free download | None | Yes (no heights for India) | **Used** for footprints. |

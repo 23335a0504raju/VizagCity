@@ -85,7 +85,8 @@ export default function App() {
           </span>
           <span className="max-w-[720px]">
             Map data, roads, landmark coordinates and building footprints © OpenStreetMap contributors (ODbL). Additional
-            footprints: Microsoft Global ML Building Footprints (CDLA-Permissive-2.0). Building heights: Google Open Buildings
+            footprints: Microsoft Global ML Building Footprints (CDLA-Permissive-2.0) and Google Open Buildings v3 (CC BY 4.0).
+            Building heights: Google Open Buildings
             2.5D Temporal (CC BY 4.0). Terrain: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space
             GmbH 2014-2018, provided under COPERNICUS by the EU and ESA. Imagery and Cesium ion layers are credited on the map.
             Photos: Wikimedia Commons, credited on each landmark. Bus timetables and stops (scheduled, unofficial): reclaim.city,

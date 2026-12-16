@@ -236,7 +236,7 @@ export class GeoEngine {
       await this.placeModels();
       this.widget.creditDisplay.addStaticCredit(MODELS_CREDIT);
     } catch (e) {
-      // The footprints the models stand in for (56 of 155,615) stay hidden; the landmark pins remain.
+      // The footprints the models stand in for (66 of 242,709) stay hidden; the landmark pins remain.
       console.warn('[vizag] landmark models unavailable', e);
     }
     if (this.destroyed) return;

@@ -118,7 +118,7 @@ export function DataPanel() {
       <h4 className="mt-4 mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/55 uppercase">Attribution</h4>
       <ul className="space-y-1 text-[11.5px] leading-snug text-ink/65">
         <li>Roads, trees, land use, landmark positions and models, outlines, building footprints: © OpenStreetMap contributors (ODbL)</li>
-        <li>Additional footprints: Microsoft Global ML Building Footprints (CDLA-Permissive-2.0)</li>
+        <li>Additional footprints: Microsoft Global ML Building Footprints (CDLA-Permissive-2.0); Google Open Buildings v3 (CC BY 4.0)</li>
         <li>Building heights: Google Open Buildings 2.5D Temporal, 2023 (CC BY 4.0)</li>
         <li>Ground cover where OpenStreetMap maps none: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)</li>
         <li>Terrain: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the EU and ESA</li>

@@ -47,6 +47,8 @@ export function MapCards() {
             Footprint:{' '}
             {building.footprint === 'microsoft' ? (
               'Microsoft Global ML Building Footprints'
+            ) : building.footprint === 'google' ? (
+              'Google Open Buildings v3 (machine-detected)'
             ) : building.osmId ? (
               <a
                 className="text-teal hover:underline"
