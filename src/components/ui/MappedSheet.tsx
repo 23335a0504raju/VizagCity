@@ -116,12 +116,12 @@ function RouteView({ id, mapped }: { id: number; mapped: MappedBuses }) {
   return (
     <>
       <header className="flex-none px-5 pt-4 pb-3">
-        <Header label="Bus route · mapped" onClose={() => selectMappedRoute(null)} />
+        <Header label="Mapped · no timetable" onClose={() => selectMappedRoute(null)} />
         <div className="mt-2 flex items-center gap-2.5">
           <Badge text={r.ref} />
           <h2 className="min-w-0 font-display text-[21px] leading-[1.15] font-medium tracking-[-0.02em] text-balance">{mapped.label(id)}</h2>
         </div>
-        <p className="mt-2 rounded-xl bg-turmeric/15 px-3 py-2 text-[12px] leading-snug text-ink/75">
+        <p className="mt-2 rounded-xl bg-turmeric/15 px-3 py-2 text-[12px] leading-snug text-ink/75 max-md:group-data-[sheet=peek]/sheet:hidden">
           <b>No timetable.</b> APSRTC’s open timetable doesn’t list {r.ref ? `route ${r.ref}` : 'this route'}, so there are no times and no buses for it on the map. The path and
           stops below are as volunteers mapped them.
         </p>
@@ -135,7 +135,7 @@ function RouteView({ id, mapped }: { id: number; mapped: MappedBuses }) {
           </div>
         )}
       </header>
-      <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+      <div className="max-md:group-data-[sheet=peek]/sheet:invisible thin-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5">
         <h3 className="text-[13.5px] font-bold">
           Stops <span className="text-[11.5px] font-medium text-ink/50">({r.stops.length} named inside the map)</span>
         </h3>

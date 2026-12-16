@@ -8,6 +8,8 @@ import { useCityStore } from '../../store/useCityStore';
 export function LandmarkDock() {
   const isExploring = useCityStore((s) => s.isExploring);
   const isDrawerOpen = useCityStore((s) => s.isDrawerOpen || s.busRoute !== null || s.busStop !== null || s.mappedRoute !== null || s.mappedStop !== null);
+  // On phones a card takes the strip's place, so the two don't stack up over the map.
+  const hasCard = useCityStore((s) => s.busesOn || s.place !== null || s.pickedBuilding !== null);
   const night = useCityStore((s) => s.timeOfDay === 'night');
   const selectedId = useCityStore((s) => s.selectedLandmarkId);
   const hoveredId = useCityStore((s) => s.hoveredLandmarkId);
@@ -33,7 +35,7 @@ export function LandmarkDock() {
       inert={!isExploring}
       className={`pointer-events-none absolute inset-x-0 bottom-6 z-[6] flex justify-center px-3 transition-all duration-700 ease-[var(--ease-out-soft)] sm:bottom-7 sm:px-4 ${
         isDrawerOpen ? 'max-md:translate-y-6 max-md:opacity-0 md:pr-[464px]' : ''
-      } ${isExploring ? 'opacity-100' : 'translate-y-5 opacity-0'}`}
+      } ${isExploring ? 'opacity-100' : 'translate-y-5 opacity-0'} ${hasCard ? 'max-md:invisible' : ''}`}
     >
       <div className={`glass-nav ${night ? 'glass-nav-night' : ''} max-w-full rounded-[16px] p-1 ${isExploring ? 'pointer-events-auto' : ''}`}>
         <div ref={rowRef} className="no-scrollbar flex snap-x gap-0.5 overflow-x-auto">

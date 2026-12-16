@@ -167,7 +167,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
           </button>
         </div>
         {schedule.siblings(route).length > 0 && (
-          <p className="mt-1.5 text-[11.5px] text-ink/60">
+          <p className="mt-1.5 text-[11.5px] text-ink/60 max-md:group-data-[sheet=peek]/sheet:hidden">
             {schedule.tripsPerDay(route)} trips a day. Same code on{' '}
             {schedule.siblings(route).map((s, i) => (
               <span key={s}>
@@ -184,7 +184,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
           {direction.from} <span style={{ color }}>→</span> {direction.to}
         </h2>
         {directions.length > 1 && (
-          <div className="no-scrollbar mt-2.5 flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Direction">
+          <div className="no-scrollbar mt-2.5 flex gap-1.5 overflow-x-auto max-md:group-data-[sheet=peek]/sheet:hidden" role="tablist" aria-label="Direction">
             {directions.map((d, i) => (
               <button
                 key={`${d.from}|${d.to}`}
@@ -201,7 +201,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
         )}
       </header>
 
-      <div ref={scroll} className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+      <div ref={scroll} className="max-md:group-data-[sheet=peek]/sheet:invisible thin-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5">
         <dl className="grid grid-cols-4 gap-1.5 text-center">
           <Stat label="On the road" value={String(running)} />
           <Stat label={next ? 'Next leaves' : 'Tomorrow'} value={formatClock((next ?? direction.trips[0]).run[0])} />
@@ -297,7 +297,13 @@ function Timeline({ trip, state, color, onStop, mapTimes }: { trip: TimetableTri
   const bus = useRef<HTMLSpanElement>(null);
   // Bring the bus into view when another departure is shown, not on every tick.
   useEffect(() => {
-    if (state.state === 'running') bus.current?.scrollIntoView({ block: 'nearest' });
+    const list = bus.current?.closest<HTMLElement>('.overflow-y-auto');
+    if (state.state !== 'running' || !bus.current || !list) return;
+    // Only the sheet's own list moves: scrollIntoView also scrolled the page on phones.
+    const item = bus.current.getBoundingClientRect();
+    const box = list.getBoundingClientRect();
+    if (item.top < box.top) list.scrollTop += item.top - box.top;
+    else if (item.bottom > box.bottom) list.scrollTop += item.bottom - box.bottom;
   }, [trip.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

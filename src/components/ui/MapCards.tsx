@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { formatLonLat } from '../../geo/distance';
 import { useCityStore } from '../../store/useCityStore';
 import { Directions, useElevation } from './Directions';
@@ -20,12 +21,15 @@ export function MapCards() {
   const isExploring = useCityStore((s) => s.isExploring);
   const busesOn = useCityStore((s) => s.busesOn);
   const elevationM = useElevation(place?.location);
+  // On a phone the directions stay folded until asked for, so the card stays small.
+  const [directions, setDirections] = useState(false);
+  useEffect(() => setDirections(false), [place?.id]);
 
   if (!isExploring || (!place && !building)) return null;
 
   return (
     <div
-      className={`pointer-events-none absolute bottom-[104px] left-2.5 z-[7] flex w-[min(340px,calc(100%-80px))] flex-col gap-2 md:bottom-[86px] md:left-6 ${
+      className={`pointer-events-none absolute bottom-9 left-2.5 z-[7] flex w-[min(340px,calc(100%-80px))] flex-col gap-2 md:bottom-[86px] md:left-6 ${
         isDrawerOpen ? 'max-md:hidden' : ''
       } ${busesOn ? 'max-md:hidden md:!left-[352px]' : ''}`}
     >
@@ -70,7 +74,7 @@ export function MapCards() {
             <div className="min-w-0">
               <b className="block truncate text-[14px] font-semibold">{place.name}</b>
               <span className="block truncate text-[12px] text-ink/60">{place.label}</span>
-              <span className="block font-mono text-[11px] text-ink/50 tabular-nums">
+              <span className="block font-mono text-[11px] text-ink/50 tabular-nums max-md:hidden">
                 {formatLonLat(place.location)}
                 {elevationM !== undefined && ` · ≈${Math.round(elevationM)} m above sea level`}
               </span>
@@ -79,7 +83,12 @@ export function MapCards() {
               <CloseIcon className="h-3 w-3" />
             </button>
           </div>
-          <div className="mt-2.5">
+          {!directions && (
+            <button type="button" onClick={() => setDirections(true)} className="mt-1.5 h-8 rounded-[10px] bg-ink/[0.06] px-3 text-[12px] font-semibold md:hidden">
+              Directions
+            </button>
+          )}
+          <div className={`mt-2.5 ${directions ? '' : 'max-md:hidden'}`}>
             <Directions target={{ kind: 'place', place }} role="from" />
           </div>
         </div>

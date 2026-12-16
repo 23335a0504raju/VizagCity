@@ -143,14 +143,14 @@ function Details({ place, open, schedule, timetable }: { place: StopPlace; open:
           </button>
         </div>
         <h2 className="mt-2 font-display text-[23px] leading-[1.15] font-medium tracking-[-0.02em] text-balance">{place.name}</h2>
-        <p className="mt-1 text-[12px] text-ink/60 tabular-nums">
+        <p className="mt-1 text-[12px] text-ink/60 tabular-nums max-md:group-data-[sheet=peek]/sheet:hidden">
           {routeCount} {routeCount === 1 ? 'route' : 'routes'} · {calls.length} departures a day
         </p>
       </header>
 
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5">
         <section>
-          <h3 className="text-[13.5px] font-bold">
+          <h3 className="text-[13.5px] font-bold max-md:group-data-[sheet=peek]/sheet:hidden">
             Next buses <span className="font-mono text-[11.5px] font-medium text-ink/50">from {formatClock(minute)} IST</span>
           </h3>
           {!calls.length && <p className="mt-1 text-[12.5px] text-ink/60">No bus in the timetable leaves from here; runs end at this stop.</p>}

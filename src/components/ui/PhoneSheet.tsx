@@ -3,13 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 /**
  * Bottom-sheet behaviour for phones (under 768 px wide); on wider screens the panels are side panels and none of this applies.
  * A sheet opens compact, so most of the map stays in view, and grows when its grip is dragged up or tapped.
- * Heights: PEEK_SVH and FULL_SVH below; camera.ts frames the target for a sheet of SHEET_SHARE (between the two).
+ * Compact is a fixed height (title and one or two essentials), expanded is 62 % of the screen; camera.ts frames the
+ * target for a sheet of SHEET_SHARE (between the two).
  */
-export const PEEK_SVH = 30;
-export const FULL_SVH = 62;
 
 /** Tailwind needs the class names written out in full. */
-export const SHEET_HEIGHT = { peek: 'max-md:h-[30svh]', full: 'max-md:h-[62svh]' } as const;
+export const SHEET_HEIGHT = { peek: 'max-md:h-[164px]', full: 'max-md:h-[62svh]' } as const;
 
 export type SheetSize = 'peek' | 'full';
 
@@ -63,7 +62,7 @@ export function SheetMore({ onSize, label = 'Show more' }: { onSize: (s: SheetSi
     <button
       type="button"
       onClick={() => onSize('full')}
-      className="flex h-11 flex-none items-center justify-center gap-1.5 border-t border-ink/[0.07] text-[13px] font-semibold text-teal md:hidden group-data-[sheet=full]/sheet:hidden"
+      className="flex h-8 flex-none items-center justify-center gap-1.5 border-t border-ink/[0.07] text-[13px] font-semibold text-teal md:hidden group-data-[sheet=full]/sheet:hidden"
     >
       {label} <span aria-hidden>↑</span>
     </button>

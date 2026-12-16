@@ -92,7 +92,7 @@ export function BusPanel() {
       role="region"
       aria-label="City buses (scheduled)"
       data-sheet={size}
-      className={`group/sheet glass absolute right-[64px] bottom-[104px] left-2.5 z-[8] flex max-h-[56%] flex-col rounded-[22px] p-3.5 max-md:pt-5 md:top-[96px] md:right-auto md:bottom-auto md:left-6 md:max-h-[calc(100%-184px)] md:w-[316px] ${
+      className={`group/sheet glass absolute right-[64px] bottom-9 left-2.5 z-[8] flex max-h-[56%] flex-col rounded-[22px] p-3.5 max-md:pt-5 md:top-[96px] md:right-auto md:bottom-auto md:left-6 md:max-h-[calc(100%-184px)] md:w-[316px] ${
         isDrawerOpen ? 'max-md:hidden' : route !== null || stop !== null ? 'max-lg:hidden' : ''
       }`}
     >
@@ -152,7 +152,7 @@ export function BusPanel() {
 
       {failed && <p className="mt-2 text-[12.5px] text-laterite">The bus timetable could not be loaded.</p>}
 
-      <div className="mt-2 flex gap-1.5" role="tablist" aria-label="Buses">
+      <div className="mt-2 flex gap-1.5 max-md:group-data-[sheet=peek]/sheet:hidden" role="tablist" aria-label="Buses">
         {(['routes', 'plan'] as const).map((t) => (
           <button
             key={t}

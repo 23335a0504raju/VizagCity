@@ -137,7 +137,7 @@ export function LandmarkDrawer() {
               <PinIcon className="h-3.5 w-3.5 flex-none text-teal" />
               <span className="truncate">{landmark.area}</span>
             </div>
-            <div role="tablist" aria-label="Landmark details" className="mt-3.5 mb-1 grid grid-cols-4 gap-0.5 rounded-[12px] bg-ink/[0.05] p-[3px]">
+            <div role="tablist" aria-label="Landmark details" className="max-md:group-data-[sheet=peek]/sheet:hidden mt-3.5 mb-1 grid grid-cols-4 gap-0.5 rounded-[12px] bg-ink/[0.05] p-[3px]">
               {TABS.map((t) => (
                 <button
                   key={t.id}
@@ -160,7 +160,7 @@ export function LandmarkDrawer() {
             <div key={`${landmark.id}-${tab}`} className="stagger">
               {tab === 'overview' && (
                 <>
-                  <p className="font-display text-[17px] leading-snug text-ink italic">{landmark.tagline}</p>
+                  <p className="font-display text-[17px] leading-snug text-ink italic max-md:group-data-[sheet=peek]/sheet:line-clamp-1">{landmark.tagline}</p>
                   <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3" style={{ animationDelay: '40ms' }}>
                     {[
                       { label: 'Experience', value: landmark.experience },
