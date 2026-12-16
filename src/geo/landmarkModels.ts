@@ -1,11 +1,16 @@
 import {
+  BoundingSphere,
   BoxGeometry,
   Cartesian3,
   Color,
   ColorGeometryInstanceAttribute,
+  ComponentDatatype,
   Credit,
   CylinderGeometry,
   EllipsoidGeometry,
+  Geometry,
+  GeometryAttribute,
+  GeometryAttributes,
   GeometryInstance,
   Math as CMath,
   Matrix3,
@@ -14,10 +19,11 @@ import {
   PolygonGeometry,
   PolygonHierarchy,
   Primitive,
+  PrimitiveType,
   Transforms,
   type CesiumWidget,
-  type Geometry,
 } from 'cesium';
+import { stadiumParts, type StadiumDoc } from './stadiumModel';
 
 /**
  * Simple 3D models of the landmark objects, built in code (no third-party models). Positions, headings
@@ -27,6 +33,7 @@ import {
  */
 const URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-landmark-objects.json`;
 const STATUES_URL = `${import.meta.env.BASE_URL}data/beach/vizag-beach-statues.json`;
+const STADIUM_URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-stadium.json`;
 const ATTRACTIONS_URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-attractions.json`;
 
 export const MODELS_CREDIT = new Credit('Landmark models: stylised, built in code; positions, outlines and headings from OpenStreetMap (ODbL)');
@@ -65,10 +72,12 @@ const LANDMARK_OF: Record<ObjectDoc['kind'] | 'tank' | 'crane', string> = {
 type Shape =
   | { box: [number, number, number] }
   | { cyl: { length: number; top: number; bottom: number; slices?: number } }
-  | { ell: [number, number, number] };
+  | { ell: [number, number, number] }
+  /** A surface of its own: triangle corners, x y z repeated (drawn two-sided). */
+  | { tri: number[] };
 
 /** One part in the model's frame: x right, y forward (the heading), z up, metres; `at` is the part's centre. */
-interface Part {
+export interface Part {
   shape: Shape;
   at: [number, number, number];
   /** Degrees: yaw about z (counter-clockwise), pitch about x (90 lays a cylinder's top along -y; positive tilts +y upwards), roll about y (negative tilts +x upwards). */
@@ -76,11 +85,35 @@ interface Part {
   pitch?: number;
   roll?: number;
   color: string;
+  /** Drawn unshaded, so it stays bright at Night (floodlamps). */
+  glow?: boolean;
 }
 
 const VF = PerInstanceColorAppearance.VERTEX_FORMAT;
 
+/** Flat-shaded triangles as a geometry: each triangle gets its own normal. */
+function surface(tri: number[]): Geometry {
+  const normals = new Float32Array(tri.length);
+  const e1 = new Cartesian3();
+  const e2 = new Cartesian3();
+  const n = new Cartesian3();
+  for (let i = 0; i < tri.length; i += 9) {
+    Cartesian3.fromElements(tri[i + 3] - tri[i], tri[i + 4] - tri[i + 1], tri[i + 5] - tri[i + 2], e1);
+    Cartesian3.fromElements(tri[i + 6] - tri[i], tri[i + 7] - tri[i + 1], tri[i + 8] - tri[i + 2], e2);
+    Cartesian3.cross(e1, e2, n);
+    // A sliver with no area (two corners together) still needs a normal.
+    if (Cartesian3.magnitudeSquared(n) < 1e-9) Cartesian3.clone(Cartesian3.UNIT_Z, n);
+    Cartesian3.normalize(n, n);
+    for (let k = 0; k < 9; k += 3) normals.set([n.x, n.y, n.z], i + k);
+  }
+  const attributes = new GeometryAttributes();
+  attributes.position = new GeometryAttribute({ componentDatatype: ComponentDatatype.DOUBLE, componentsPerAttribute: 3, values: Float64Array.from(tri) });
+  attributes.normal = new GeometryAttribute({ componentDatatype: ComponentDatatype.FLOAT, componentsPerAttribute: 3, values: normals });
+  return new Geometry({ attributes, primitiveType: PrimitiveType.TRIANGLES, boundingSphere: BoundingSphere.fromVertices(tri) });
+}
+
 function geometry(shape: Shape): Geometry | undefined {
+  if ('tri' in shape) return surface(shape.tri);
   if ('box' in shape) return BoxGeometry.createGeometry(BoxGeometry.fromDimensions({ dimensions: new Cartesian3(...shape.box), vertexFormat: VF }));
   if ('cyl' in shape) {
     const c = shape.cyl;
@@ -544,6 +577,8 @@ interface Anchor {
   /** Extra points whose ground heights the parts need: `build` gets them relative to the anchor's ground. */
   probes?: { lon: number; lat: number }[];
   build?: (rel: number[]) => Part[];
+  /** The level the terrain is padded to under the model (Copernicus terrain only; see pads.ts). */
+  ground?: number;
 }
 
 export class LandmarkModels {
@@ -601,6 +636,15 @@ export class LandmarkModels {
     } catch (e) {
       console.warn('[vizag] hill attractions unavailable', e);
     }
+    try {
+      const res = await fetch(STADIUM_URL);
+      if (res.ok) {
+        const stadium = (await res.json()) as StadiumDoc;
+        this.anchors.push({ lon: stadium.lon, lat: stadium.lat, heading: 0, parts: stadiumParts(stadium), landmark: 'stadium', ground: stadium.ground });
+      }
+    } catch (e) {
+      console.warn('[vizag] stadium unavailable', e);
+    }
     for (const t of doc.tanks) this.anchors.push({ lon: t.lon, lat: t.lat, heading: 0, parts: tank(t.diameter, t.height), landmark: LANDMARK_OF.tank });
     for (const c of doc.cranes) this.anchors.push({ lon: c.lon, lat: c.lat, heading: c.heading, parts: crane(), landmark: LANDMARK_OF.crane });
   }
@@ -637,15 +681,17 @@ export class LandmarkModels {
   }
 
   /** (Re)builds the models on the given ground heights (ellipsoidal metres, same order as points()). */
-  place(heights: number[]) {
+  place(heights: number[], padded: boolean) {
     const { scene } = this.widget;
     for (const p of this.primitives) scene.primitives.remove(p);
     this.primitives = [];
     const instances: GeometryInstance[] = [];
     const glass: GeometryInstance[] = [];
+    const surfaces: GeometryInstance[] = [];
+    const glow: GeometryInstance[] = [];
     let j = 0;
     this.anchors.forEach((a) => {
-      const ground = heights[j] ?? 0;
+      const ground = (padded ? a.ground : undefined) ?? heights[j] ?? 0;
       const rel = (a.probes ?? []).map((_, k) => (heights[j + 1 + k] ?? ground) - ground);
       j += 1 + rel.length;
       const parts = a.build ? [...a.parts, ...a.build(rel)] : a.parts;
@@ -659,7 +705,8 @@ export class LandmarkModels {
         if (p.pitch) m = Matrix4.multiplyByMatrix3(m, Matrix3.fromRotationX(CMath.toRadians(p.pitch)), m);
         if (p.roll) m = Matrix4.multiplyByMatrix3(m, Matrix3.fromRotationY(CMath.toRadians(p.roll)), m);
         const color = Color.fromCssColorString(p.color);
-        (color.alpha < 1 ? glass : instances).push(
+        const list = p.glow ? glow : 'tri' in p.shape ? surfaces : color.alpha < 1 ? glass : instances;
+        list.push(
           new GeometryInstance({ geometry: geom, modelMatrix: m, id: a.landmark, attributes: { color: ColorGeometryInstanceAttribute.fromColor(color) } }),
         );
       }
@@ -681,6 +728,11 @@ export class LandmarkModels {
     this.primitives.push(
       scene.primitives.add(new Primitive({ geometryInstances: instances, appearance: new PerInstanceColorAppearance({ closed: true, translucent: false }), asynchronous: false })),
     );
+    // Open surfaces (the stadium) are seen from both sides; lamps are not shaded at all.
+    for (const [list, flat] of [[surfaces, false], [glow, true]] as const) {
+      if (!list.length) continue;
+      this.primitives.push(scene.primitives.add(new Primitive({ geometryInstances: list, appearance: new PerInstanceColorAppearance({ closed: false, translucent: false, flat }), asynchronous: false })));
+    }
     if (glass.length) {
       this.primitives.push(
         scene.primitives.add(new Primitive({ geometryInstances: glass, appearance: new PerInstanceColorAppearance({ closed: true, translucent: true }), asynchronous: false })),

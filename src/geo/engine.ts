@@ -398,7 +398,7 @@ export class GeoEngine {
   private async placeModels() {
     if (!this.modelsLoaded) return;
     const hs = await this.groundHeights(this.models.points());
-    if (!this.destroyed) this.models.place(hs);
+    if (!this.destroyed) this.models.place(hs, this.active.terrain === 'copernicus');
   }
 
   /**

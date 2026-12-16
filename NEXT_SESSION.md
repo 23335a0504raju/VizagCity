@@ -19,7 +19,8 @@ Where things stand (2026-12-16):
 Open questions, in this order; ask me before doing them:
 1. (Decided 2026-12-16: the 70,747 Google v3 footprints with no 2.5D height stay out. Do not re-ask.)
 
-2. Which "famous places" to detail next (Simhachalam and Kailasagiri are done)?
+2. Which "famous places" to detail next (Simhachalam, Kailasagiri and, 2026-12-16, the ACA-VDCA cricket
+   stadium are done)? Thotlakonda monastery is nearly empty on the map; its OSM data is not checked yet.
 3. Not yet checked: night and sunset light on the new buildings, a real phone.
 
 For each change: look at it in the running app first (phone size too) and say what you see and what
