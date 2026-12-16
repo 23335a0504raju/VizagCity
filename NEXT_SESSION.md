@@ -9,9 +9,8 @@ Continue the Vizag 3D project (c:\projects\VizagCity). Before changing anything,
 then README.md and scripts/data/README.md. Follow the "Rules to keep" in NEXT_SESSION.md.
 
 Where things stand (2026-12-16):
-- Origin/main is at f16ca1a (buildings and cricket stadium pushed; live site not re-checked). The night
-  lighting fix after it is local only. Don't push until I say. When I do, push from the owner account
-  (see "GitHub" in NEXT_SESSION.md).
+- The night lighting fix and the smaller phone cards were pushed on 2026-12-16. Don't push new work
+  until I say. When I do, push from the owner account (see "GitHub" in NEXT_SESSION.md).
 - My 2026-12-15 report is done: place suggestions in search, Anandapuram/NSRIT on the map, compact
   phone cards, and buildings (the north was 4-7 % covered; now filled where Google's data agrees).
 
@@ -170,7 +169,7 @@ What was found, then what was done:
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `f16ca1a` (checked 2026-12-16). The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
+Origin (https://github.com/23335a0504raju/VizagCity.git) was last pushed on 2026-12-16 (night lighting and phone cards). The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
 
 ## Waiting on the user
 
