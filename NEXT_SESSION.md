@@ -9,9 +9,8 @@ Continue the Vizag 3D project (c:\projects\VizagCity). Before changing anything,
 then README.md and scripts/data/README.md. Follow the "Rules to keep" in NEXT_SESSION.md.
 
 Where things stand (2026-12-16):
-- Origin and the live site (https://vizagcity.vercel.app) are at 5694019. Local main is ahead with
-  f52b9e1 (Google Open Buildings v3 footprints: +73,966 buildings, 242,709 in all) plus the
-  NEXT_SESSION update. Not pushed. Don't push until I say. When I do, push from the owner account
+- Origin/main is at f16ca1a (buildings and cricket stadium pushed; live site not re-checked). The night
+  lighting fix after it is local only. Don't push until I say. When I do, push from the owner account
   (see "GitHub" in NEXT_SESSION.md).
 - My 2026-12-15 report is done: place suggestions in search, Anandapuram/NSRIT on the map, compact
   phone cards, and buildings (the north was 4-7 % covered; now filled where Google's data agrees).
@@ -21,7 +20,10 @@ Open questions, in this order; ask me before doing them:
 
 2. Which "famous places" to detail next (Simhachalam, Kailasagiri and, 2026-12-16, the ACA-VDCA cricket
    stadium are done)? Thotlakonda monastery is nearly empty on the map; its OSM data is not checked yet.
-3. Not yet checked: night and sunset light on the new buildings, a real phone.
+3. Night and sunset on the new buildings: checked 2026-12-16; night was too bright, fixed with a dim
+   ambient (equal frame rate). Still open: a real phone.
+4. At phone size (390x844) terrain shows through the right side of the cricket field, day and night.
+   Likely the coarser terrain level skips the pads (not confirmed).
 
 For each change: look at it in the running app first (phone size too) and say what you see and what
 data exists. Keep positions and facts real, say what is invented, show me screenshots, measure frame
@@ -168,7 +170,7 @@ What was found, then what was done:
 
 ## GitHub
 
-Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `5694019` (2026-12-15). The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
+Origin (https://github.com/23335a0504raju/VizagCity.git) is pushed up to `f16ca1a` (checked 2026-12-16). The active `gh` account (`rajuspotmies`) has no write access (403); when the user says to push, switch to the owner account `23335a0504raju` (`gh auth switch -u 23335a0504raju`), push, then switch back. Every push deploys to Vercel.
 
 ## Waiting on the user
 

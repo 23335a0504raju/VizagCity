@@ -30,8 +30,9 @@ interface Preset {
    */
   buildingLight: [number, number, number];
   /**
-   * Warm ambient light on buildings and trees (RGB irradiance), replacing the sky's ambient. A low sun
-   * leaves most walls in shade, lit only by a blue sky, so they read cool grey against a golden ground.
+   * Ambient light on buildings and trees (RGB irradiance), replacing the sky's ambient. At Sunset it is warm:
+   * a low sun leaves most walls in shade, lit only by a blue sky, so they read cool grey against a golden
+   * ground. At Night it is dim: the sky's own ambient kept buildings near daytime brightness.
    */
   ambient?: [number, number, number];
   /** Warm bounce light on the building walls (RGB share of their colour), mostly for walls in shade. */
@@ -67,6 +68,8 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     brightness: 0.9,
     saturation: 0.7,
     buildingLight: [0.6, 0.68, 0.88],
+    // Without this, buildings keep the sky's own ambient and stay near daytime brightness over dark ground.
+    ambient: [0.03, 0.036, 0.055],
     fill: [0.03, 0.035, 0.05],
     moonlight: true,
   },
