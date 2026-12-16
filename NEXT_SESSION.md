@@ -5,21 +5,26 @@ Updated 2026-12-16. Read this first, then `README.md` (architecture, data, servi
 ## Prompt for the next chat (paste this)
 
 ```
-Continue the Vizag 3D project (c:\projects\VizagCity). Read NEXT_SESSION.md, then README.md and
-scripts/data/README.md, before changing anything. Follow the "Rules to keep" in NEXT_SESSION.md.
+Continue the Vizag 3D project (c:\projects\VizagCity). Before changing anything, read NEXT_SESSION.md,
+then README.md and scripts/data/README.md. Follow the "Rules to keep" in NEXT_SESSION.md.
 
-Where things stand: everything is pushed and live at https://vizagcity.vercel.app (origin at
-1b2d04d, 2026-12-15). Don't push until I say.
+Where things stand (2026-12-16):
+- Origin and the live site (https://vizagcity.vercel.app) are at 5694019. Local main is ahead with
+  f52b9e1 (Google Open Buildings v3 footprints: +73,966 buildings, 242,709 in all) plus the
+  NEXT_SESSION update. Not pushed. Don't push until I say. When I do, push from the owner account
+  (see "GitHub" in NEXT_SESSION.md).
+- My 2026-12-15 report is done: place suggestions in search, Anandapuram/NSRIT on the map, compact
+  phone cards, and buildings (the north was 4-7 % covered; now filled where Google's data agrees).
 
-Work on my new report, in this order (details in "User report, 2026-12-15 evening"):
-1. Search bar doesn't suggest places as I type.
-2. Anandapuram, NSRIT college and a few other places are missing.
-3. On a phone the cards are too big and cover most of the map: make them smaller / fix them.
-4. Buildings (later, not now).
+Open questions, in this order; ask me before doing them:
+1. Add the other 70,747 Google v3 footprints that have no Google 2.5D height (denser map, but more
+   likely sheds, slabs or false detections)? Measure tile size and frame rate if yes.
+2. Which "famous places" to detail next (Simhachalam and Kailasagiri are done)?
+3. Not yet checked: night and sunset light on the new buildings, a real phone.
 
-For each: look at it in the running app first (phone size too) and say what you see and what data
-exists. Keep positions and facts real, say what is invented, show me screenshots, measure frame rate
-before and after, commit when a piece is finished, push only when I say.
+For each change: look at it in the running app first (phone size too) and say what you see and what
+data exists. Keep positions and facts real, say what is invented, show me screenshots, measure frame
+rate before and after (alternating old and new), commit when a piece is finished, push only when I say.
 ```
 
 ## Status after the 2026-12-15 night session (local commits a6364ad, 7349aa0; not pushed)
