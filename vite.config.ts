@@ -54,6 +54,22 @@ function cesiumStatic(): Plugin {
   };
 }
 
+/** Serves /api/live in development with the same code Vercel runs (api/live.js). */
+function liveDevApi(): Plugin {
+  return {
+    name: 'live-dev-api',
+    configureServer(server) {
+      server.middlewares.use('/api/live', async (_req, res) => {
+        const { GET } = (await server.ssrLoadModule('/api/live.js')) as { GET: () => Promise<Response> };
+        const answer = await GET();
+        res.statusCode = answer.status;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(await answer.text());
+      });
+    },
+  };
+}
+
 /**
  * Development proxy for openrouteservice (api.heigit.org). The key comes from
  * ORS_API_KEY in .env.local; it has no VITE_ prefix, so it never reaches the
@@ -151,7 +167,7 @@ export default defineConfig(({ command, mode }) => {
   const orsKey = (env.ORS_API_KEY ?? '').trim();
   const useDevProxy = command === 'serve' && Boolean(orsKey) && !env.VITE_ORS_BASE_URL;
   return {
-    plugins: [react(), tailwindcss(), cesiumStatic(), ...(useDevProxy ? [orsDevProxy(orsKey, env)] : [])],
+    plugins: [react(), tailwindcss(), cesiumStatic(), liveDevApi(), ...(useDevProxy ? [orsDevProxy(orsKey, env)] : [])],
     define: {
       __ORS_DEV_PROXY__: JSON.stringify(useDevProxy ? ORS_PREFIX : ''),
     },

@@ -24,20 +24,23 @@ import {
   type PointPrimitive,
 } from 'cesium';
 import { AXLE_M, busClock, busNumber, loadBuses, playbackSpeed, type BusPath, type BusSchedule } from '../services/buses';
+import { replacedTrips } from '../services/liveBuses';
+import { loadTimetable, type Timetable } from '../services/timetable';
 import type { LonLat } from '../types';
 import { busCardAnchor } from '../store/labelAnchor';
 import { BUS_TYPE_COLORS } from './busColors';
 import { setPointer } from './cursor';
 import { BusRouteLine } from './busRouteLine';
 import { BusStopsLayer } from './busStopsLayer';
+import { LiveBusLayer } from './liveBusLayer';
 
 /**
- * Scheduled buses on the map. Every bus on the road is a dot coloured by service type; near the camera it is
+ * Buses on the map. Live GPS buses are drawn by liveBusLayer.ts and stand in for their timetable bus. Every other bus on the road is a dot coloured by service type; near the camera it is
  * also a 3D bus (busGeometry.ts), turned and tilted to the road, and close up the dot goes. Positions come from
  * the timetable (services/buses.ts), at the time of day in India shifted by the panel's offset.
  */
 export const BUS_CREDIT = new Credit(
-  'Buses (scheduled, not live): timetable © reclaim.city, github.com/reclaimchennai/apsrtc (ODbL 1.0), from APSRTC Live Track; paths © OpenStreetMap contributors; bus models are stylised',
+  'Buses: live GPS (unofficial) where ringed green, otherwise timetable positions. Data © reclaim.city, github.com/reclaimchennai/apsrtc (ODbL 1.0), from APSRTC Live Track; paths © OpenStreetMap contributors; bus models are stylised',
 );
 
 /** Models are drawn within this distance of the camera (metres), the nearest first. */
@@ -105,6 +108,10 @@ interface Spot {
 
 export class BusLayer {
   private schedule: BusSchedule | undefined;
+  private timetable: Timetable | undefined;
+  private readonly live: LiveBusLayer;
+  /** Timetable trips that live buses stand in for, worked out once a second. */
+  private replaced = { at: 0, trips: new Set<number>() };
   private on = false;
   private offset = 0;
   private route: number | null = null;
@@ -146,6 +153,7 @@ export class BusLayer {
     onFollowEnd: () => void,
     private readonly onHover: (trip: number | null) => void,
   ) {
+    this.live = new LiveBusLayer(widget, heightAt);
     // Taking hold of the map lets go of the bus.
     this.stopFollowing = () => this.follow && onFollowEnd();
     widget.canvas.addEventListener('pointerdown', this.stopFollowing);
@@ -231,7 +239,12 @@ export class BusLayer {
     }
     if (!this.on) return this.clear();
     this.schedule = await loadBuses();
+    // Only sharpens which timetable bus a live one replaces, so nothing waits for it.
+    if (!this.timetable) void loadTimetable().then((t) => (this.timetable = t), () => undefined);
     if (this.widget.isDestroyed() || !this.on) return;
+    // Live positions belong to the present: none with the clock moved or running fast.
+    this.live.setState(this.offset === 0 && playbackSpeed() === 1, this.schedule, this.route);
+    this.replaced.at = 0;
     this.stops ??= new BusStopsLayer(this.widget, this.schedule.places(), this.heightAt);
     // With a route on the map its own numbered stops stand for the rest.
     this.stops.show(this.path === null, this.stop);
@@ -268,7 +281,13 @@ export class BusLayer {
     const placed: Placed[] = [];
     /** Places already taken by nearby buses, so that buses waiting at the same spot stand in a queue. */
     const taken: Spot[] = [];
-    for (const trip of schedule.running(minute)) {
+    const running = schedule.running(minute);
+    if (performance.now() - this.replaced.at > 1000) {
+      this.replaced = { at: performance.now(), trips: replacedTrips(this.live.fresh(), running, minute, schedule, this.timetable) };
+    }
+    for (const trip of running) {
+      // The bus the person picked stays, so that its panel and the camera keep their subject.
+      if (this.replaced.trips.has(trip) && trip !== this.trip) continue;
       const at = schedule.progress(trip, minute)!;
       const route = schedule.patterns[schedule.trips[trip].pattern].route;
       const type = schedule.routes[route].type;
@@ -511,6 +530,7 @@ export class BusLayer {
   }
 
   private clear() {
+    this.live.setState(false, this.schedule, null);
     window.clearTimeout(this.timer);
     cancelAnimationFrame(this.raf);
     this.clearRoute();
@@ -542,5 +562,6 @@ export class BusLayer {
     cancelAnimationFrame(this.moveRaf);
     this.removePostRender();
     this.clear();
+    this.live.destroy();
   }
 }

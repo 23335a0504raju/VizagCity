@@ -10,6 +10,7 @@ import { ExploreHint, ScrollCue } from './components/ui/ExploreHint';
 import { GeoNotices } from './components/ui/GeoNotices';
 import { HeroIntro } from './components/ui/HeroIntro';
 import { LandmarkDock } from './components/ui/LandmarkDock';
+import { LiveBusCard } from './components/ui/LiveBusCard';
 import { LandmarkDrawer } from './components/ui/LandmarkDrawer';
 import { LoadingScreen } from './components/ui/LoadingScreen';
 import { MapCards } from './components/ui/MapCards';
@@ -59,6 +60,7 @@ export default function App() {
           <GeoNotices />
           <PinLabel />
           <BusHoverCard />
+          <LiveBusCard />
           <HeroIntro />
           <ExploreHint />
           <LandmarkDock />
@@ -89,7 +91,7 @@ export default function App() {
             Building heights: Google Open Buildings
             2.5D Temporal (CC BY 4.0). Terrain: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space
             GmbH 2014-2018, provided under COPERNICUS by the EU and ESA. Imagery and Cesium ion layers are credited on the map.
-            Photos: Wikimedia Commons, credited on each landmark. Bus timetables and stops (scheduled, unofficial): reclaim.city,
+            Photos: Wikimedia Commons, credited on each landmark. Bus timetables, stops and live positions (unofficial): reclaim.city,
             github.com/reclaimchennai/apsrtc (ODbL), collected from APSRTC’s Live Track app.
           </span>
         </footer>

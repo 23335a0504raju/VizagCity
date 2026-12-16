@@ -9,8 +9,8 @@ import { PlanTab } from './PlanTab';
 import { whereAmI } from '../../services/busLinks';
 
 /**
- * Scheduled city buses: the time shown and a searchable route list. Picking a route opens RouteSheet.tsx. Everything
- * here comes from the timetable, which the panel says plainly: these are not live positions.
+ * City buses: the time shown and a searchable route list. Picking a route opens RouteSheet.tsx. The list comes
+ * from the timetable; the map also shows live GPS buses (geo/liveBusLayer.ts), and the panel says which is which.
  */
 export function BusPanel() {
   const on = useCityStore((s) => s.busesOn);
@@ -20,6 +20,8 @@ export function BusPanel() {
   const speed = useCityStore((s) => s.busSpeed);
   const route = useCityStore((s) => s.busRoute);
   const stop = useCityStore((s) => s.busStop);
+  const live = useCityStore((s) => s.liveBuses.length);
+  const liveError = useCityStore((s) => s.liveError);
   const { toggleBuses, setBusOffset, setBusSpeed, busNow, selectBusRoute } = useCityStore.getState();
 
   const [schedule, setSchedule] = useState<BusSchedule>();
@@ -99,19 +101,22 @@ export function BusPanel() {
       <SheetGrip size={size} onSize={setSize} />
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-display text-[18px] font-medium">
-          City buses <span className="ml-1 rounded-full bg-turmeric/20 px-2 py-0.5 align-middle font-sans text-[10.5px] font-bold tracking-[0.05em] uppercase">Scheduled</span>
+          City buses <span className="ml-1 rounded-full bg-turmeric/20 px-2 py-0.5 align-middle font-sans text-[10.5px] font-bold tracking-[0.05em] uppercase">{live ? 'Live + timetable' : 'Scheduled'}</span>
         </h3>
         <button type="button" onClick={toggleBuses} aria-label="Hide buses" className="grid h-7 w-7 flex-none place-items-center rounded-full text-ink/60 hover:bg-ink/[0.06] hover:text-ink">
           <CloseIcon className="h-3.5 w-3.5" />
         </button>
       </div>
-      <p className="mt-0.5 text-[11.5px] leading-snug text-ink/60 max-md:group-data-[sheet=peek]/sheet:hidden">Positions are worked out from the timetable. This is not live GPS.</p>
+      <p className="mt-0.5 text-[11.5px] leading-snug text-ink/60 max-md:group-data-[sheet=peek]/sheet:hidden">Green-ringed buses are live GPS from an unofficial feed. The rest are worked out from the timetable.</p>
 
       <div className="mt-2 flex items-baseline justify-between gap-2">
         <span className="font-mono text-[20px] font-semibold tabular-nums">
           {formatClock(minute)} <span className="text-[11px] font-normal text-ink/55">IST{offset === 0 && speed === 1 ? ', now' : speed === 0 ? ', paused' : speed > 1 ? `, ${speed}×` : ''}</span>
         </span>
-        <span className="text-[12px] text-ink/65 tabular-nums">{schedule ? `${total} on the road` : failed ? '' : 'Loading…'}</span>
+        <span className="text-right text-[12px] leading-tight text-ink/65 tabular-nums">
+          {offset === 0 && speed === 1 && <b className="block font-semibold text-[#15803d]">{liveError ? 'Live GPS unavailable' : `● ${live} live by GPS`}</b>}
+          {schedule ? `${total} timetabled` : failed ? '' : 'Loading…'}
+        </span>
       </div>
       <div className="mt-1 flex items-center gap-1 max-md:group-data-[sheet=peek]/sheet:hidden" role="group" aria-label="Playback speed">
         {[
