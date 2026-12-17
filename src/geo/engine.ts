@@ -1,6 +1,7 @@
 import './cesiumSetup';
 import {
   Cartesian2,
+  Cartesian4,
   Cartographic,
   Cesium3DTileFeature,
   CesiumWidget,
@@ -9,6 +10,9 @@ import {
   sampleTerrainMostDetailed,
   ScreenSpaceEventHandler,
   ScreenSpaceEventType,
+  TextureMagnificationFilter,
+  TextureMinificationFilter,
+  TextureUniform,
   type Cesium3DTileset,
   type ImageryLayer,
 } from 'cesium';
@@ -34,9 +38,11 @@ import { RouteLayer } from './routeLayer';
 import { GroyneLayer } from './groyneLayer';
 import { SurfLayer } from './surfLayer';
 import { TreesLayer } from './treesLayer';
-import { buildingStyle, createBuildings, OPEN_BUILDINGS_CREDIT } from './sources/buildings';
+import { buildingStyle, createBuildings, FACADE_SHADER, OPEN_BUILDINGS_CREDIT } from './sources/buildings';
 import { createTerrain } from './sources/terrain';
 import { createDrawnMap, type MapTone } from './sources/drawnMap';
+import { loadRoads } from './sources/roadsData';
+import { loadPopulation } from '../services/population';
 import { loadLocalDem } from '../services/elevation/localDem';
 import { createImagery, createNightLights } from './sources/imagery';
 
@@ -89,6 +95,7 @@ export class GeoEngine {
   /** The drawn map's water tone (MapTone), rebuilt when the time of day moves to or from Sunset. */
   private drawnTone: MapTone | undefined;
   private retoneTimer = 0;
+  private holoListener: (() => void) | undefined;
   private destroyed = false;
   private initialised = false;
   private loaderTimer = 0;
@@ -132,10 +139,18 @@ export class GeoEngine {
       this.notice('render', 'error', `Rendering stopped: ${describeIonError(error)}`);
     });
 
+    // Where the camera is looking, for the Discover panel: the ground point under the middle of the screen.
+    this.disposers.push(
+      scene.camera.moveEnd.addEventListener(() => {
+        const c = this.camera.lookingAt();
+        if (c) useCityStore.getState().setViewCentre(c);
+      }),
+    );
     this.lighting = new LightingController(this.widget);
     this.camera = new CameraController(this.widget);
     this.overlays = new OverlayLayer(this.widget);
     this.roads = new RoadsLayer(this.widget);
+    (window as any).__dbgWidget = this.widget; // TEMP-DEBUG
     this.models = new LandmarkModels(this.widget);
     this.trees = new TreesLayer(this.widget, this.lowPower, (tileset) => this.lighting.setTrees(tileset));
     this.routeLayer = new RouteLayer(this.widget);
@@ -464,6 +479,74 @@ export class GeoEngine {
     this.camera.frameRoute(points, this.heightAt(mid.lon, mid.lat));
   }
 
+  /**
+   * Control Room: the city beyond about 60 % of the distance to the point in view becomes a hologram, coloured
+   * by population density (services/population.ts) or plain cyan; the nearer part stays the real model.
+   */
+  private syncControl(on: boolean, byPopulation: boolean) {
+    const { scene } = this.widget;
+    this.lighting.setHolo(on);
+    FACADE_SHADER.setUniform('u_popOn', on && byPopulation ? 1 : 0);
+    if (on && byPopulation) {
+      void loadPopulation()
+        .then((pop) => {
+          if (this.destroyed) return;
+          const m = pop.meta;
+          FACADE_SHADER.setUniform('u_pop', new TextureUniform({ typedArray: pop.texture(), width: m.width, height: m.height, repeat: false, minificationFilter: TextureMinificationFilter.LINEAR, magnificationFilter: TextureMagnificationFilter.LINEAR }));
+          FACADE_SHADER.setUniform('u_popBox', new Cartesian4(m.west, m.south, m.east, m.north));
+          scene.requestRender();
+        })
+        .catch((e) => this.notice('population', 'warning', `Population density could not be loaded (${e instanceof Error ? e.message : String(e)}).`));
+    }
+    this.holoListener?.();
+    this.holoListener = undefined;
+    if (on) {
+      this.holoListener = scene.preRender.addEventListener(() => {
+        const d = this.camera.focusDistance() ?? scene.camera.positionCartographic.height;
+        FACADE_SHADER.setUniform('u_holoFrom', d * 0.6);
+        FACADE_SHADER.setUniform('u_holoTo', d * 0.9);
+      });
+      this.disposers.push(this.holoListener);
+    } else {
+      FACADE_SHADER.setUniform('u_holoFrom', 1e9);
+      FACADE_SHADER.setUniform('u_holoTo', 1e9);
+    }
+    scene.requestRender();
+  }
+
+  /**
+   * Street level starts on the nearest mapped road within 250 m of the point in view (so it is not inside a building),
+   * facing along the road in the direction the camera already looks; with no road that close, on the spot itself.
+   */
+  private async startStreet(on: boolean) {
+    if (!on) return this.camera.setStreet(false);
+    const here = this.camera.lookingAt();
+    if (!here) return this.camera.setStreet(true);
+    const look = this.widget.camera.heading;
+    try {
+      const index = await loadRoads();
+      const kx = 111_320 * Math.cos((here.lat * Math.PI) / 180);
+      const pad = 250 / 110_574;
+      let best: { lon: number; lat: number; heading: number } | undefined;
+      let bestD = Infinity;
+      for (const r of index.query(here.lon - pad, here.lat - pad, here.lon + pad, here.lat + pad)) {
+        if (r.cls > 3) continue;
+        const c = r.coords;
+        for (let k = 0; k + 3 < c.length; k += 2) {
+          const d = Math.hypot((c[k] - here.lon) * kx, (c[k + 1] - here.lat) * 110_574);
+          if (d >= bestD) continue;
+          bestD = d;
+          let heading = Math.atan2((c[k + 2] - c[k]) * kx, (c[k + 3] - c[k + 1]) * 110_574);
+          if (Math.cos(heading - look) < 0) heading += Math.PI;
+          best = { lon: c[k], lat: c[k + 1], heading };
+        }
+      }
+      if (useCityStore.getState().street) this.camera.setStreet(true, best);
+    } catch {
+      if (useCityStore.getState().street) this.camera.setStreet(true);
+    }
+  }
+
   /** Starts or stops the cinematic tour: the landmarks in turn, each flown to along an arc and circled. */
   private syncTour(on: boolean) {
     const store = useCityStore.getState();
@@ -617,14 +700,10 @@ export class GeoEngine {
     if (s.isExploring !== prev.isExploring) this.camera.setMapTakesScroll(s.isExploring);
     if (s.tour !== prev.tour) this.syncTour(s.tour);
     if (s.street !== prev.street) {
-      this.camera.setStreet(s.street);
+      void this.startStreet(s.street);
       if (this.tiltShift) this.tiltShift.enabled = s.lens && !s.street;
     }
-    if (s.control !== prev.control) {
-      this.lighting.setHolo(s.control);
-      if (this.buildings) this.buildings.style = buildingStyle(this.buildingsId, s.buildingData, s.control);
-      this.widget.scene.requestRender();
-    }
+    if (s.control !== prev.control || s.controlPop !== prev.controlPop) this.syncControl(s.control, s.controlPop);
     if ((s.lens !== prev.lens) && this.tiltShift) {
       this.tiltShift.enabled = s.lens && !s.street;
       this.widget.scene.requestRender();
@@ -633,7 +712,7 @@ export class GeoEngine {
     if (s.roads !== prev.roads) this.syncRoads();
     if (s.trees !== prev.trees) void this.trees.setVisible(s.trees);
     if (s.buildingData !== prev.buildingData && this.buildings) {
-      this.buildings.style = buildingStyle(this.buildingsId, s.buildingData, s.control);
+      this.buildings.style = buildingStyle(this.buildingsId, s.buildingData);
       this.widget.scene.requestRender();
     }
     if (s.place !== prev.place) this.placeMarker.show(s.place);

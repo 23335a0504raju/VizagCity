@@ -378,6 +378,20 @@ export class CameraController {
     if (on) this.widget.scene.requestRender();
   }
 
+  /** Distance (m) from the camera to the ground under the middle of the screen, if it sees ground there. */
+  focusDistance(): number | undefined {
+    const p = this.pickCentre();
+    return p ? Cartesian3.distance(this.widget.camera.positionWC, p) : undefined;
+  }
+
+  /** Longitude and latitude of the ground under the middle of the screen, if the camera sees ground there. */
+  lookingAt(): LonLat | undefined {
+    const p = this.pickCentre();
+    if (!p) return undefined;
+    const c = Cartographic.fromCartesian(p);
+    return { lon: CMath.toDegrees(c.longitude), lat: CMath.toDegrees(c.latitude) };
+  }
+
   private pickCentre(): Cartesian3 | undefined {
     const { scene } = this.widget;
     const centre = new Cartesian2(scene.canvas.clientWidth / 2, scene.canvas.clientHeight / 2);
@@ -506,7 +520,7 @@ export class CameraController {
    * to the keys: W/S or arrows walk, A/D step sideways, Shift runs, dragging looks around. There is no collision
    * with buildings. Leaving flies back to the pose it came from.
    */
-  setStreet(on: boolean) {
+  setStreet(on: boolean, at?: { lon: number; lat: number; heading: number }) {
     const { scene } = this.widget;
     const ctl = scene.screenSpaceCameraController;
     if (on === this.street) return;
@@ -515,7 +529,7 @@ export class CameraController {
     if (on) {
       const camera = scene.camera;
       this.streetReturn = { position: Cartesian3.clone(camera.positionWC), heading: camera.heading, pitch: camera.pitch };
-      const spot = this.pickCentre() ?? Cartesian3.fromRadians(camera.positionCartographic.longitude, camera.positionCartographic.latitude, 0);
+      const spot = at ? Cartesian3.fromDegrees(at.lon, at.lat, 0) : this.pickCentre() ?? Cartesian3.fromRadians(camera.positionCartographic.longitude, camera.positionCartographic.latitude, 0);
       const c = Cartographic.fromCartesian(spot);
       const ground = scene.globe.getHeight(c) ?? c.height;
       this.street = true;
@@ -524,7 +538,7 @@ export class CameraController {
       ctl.lookEventTypes = CameraEventType.LEFT_DRAG;
       camera.flyTo({
         destination: Cartesian3.fromRadians(c.longitude, c.latitude, ground + EYE_HEIGHT),
-        orientation: { heading: camera.heading, pitch: CMath.toRadians(2), roll: 0 },
+        orientation: { heading: at ? at.heading : camera.heading, pitch: CMath.toRadians(2), roll: 0 },
         duration: 2.5,
         easingFunction: EasingFunction.QUADRATIC_IN_OUT,
         complete: () => (this.flying = false),

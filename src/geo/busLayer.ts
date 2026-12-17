@@ -1,4 +1,5 @@
 import { drawAfterPostProcess } from './overlayPass';
+import { BUS_SHADER } from './busShader';
 import {
   Axis,
   Cartesian3,
@@ -492,6 +493,7 @@ export class BusLayer {
         upAxis: Axis.Z,
         forwardAxis: Axis.X,
         show: false,
+        customShader: BUS_SHADER,
       });
       if (this.widget.isDestroyed() || !this.on) return model.destroy();
       this.widget.scene.primitives.add(model);

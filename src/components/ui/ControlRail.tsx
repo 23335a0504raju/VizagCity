@@ -1,6 +1,6 @@
 import type { ComponentType, SVGProps } from 'react';
 import { useCityStore } from '../../store/useCityStore';
-import { BuildingIcon, BusIcon, ControlIcon, TourIcon, WalkIcon, LayersIcon, LensIcon, OrbitIcon, ResetIcon, ZoomInIcon, ZoomOutIcon } from './icons';
+import { BuildingIcon, BusIcon, ControlIcon, DiscoverIcon, TourIcon, WalkIcon, LayersIcon, LensIcon, OrbitIcon, ResetIcon, ZoomInIcon, ZoomOutIcon } from './icons';
 
 interface RailButton {
   title: string;
@@ -29,6 +29,8 @@ export function ControlRail() {
   const tour = useCityStore((s) => s.tour);
   const street = useCityStore((s) => s.street);
   const control = useCityStore((s) => s.control);
+  const discoverOpen = useCityStore((s) => s.discoverOpen);
+  const toggleDiscover = useCityStore((s) => s.toggleDiscover);
   const toggleTour = useCityStore((s) => s.toggleTour);
   const toggleStreet = useCityStore((s) => s.toggleStreet);
   const toggleControl = useCityStore((s) => s.toggleControl);
@@ -43,6 +45,7 @@ export function ControlRail() {
       { title: 'Auto-rotate', Icon: OrbitIcon, onClick: toggleAutoRotate, active: autoRotate },
     ],
     [
+      { title: 'Discover places: around here, by kind, or surprise me', Icon: DiscoverIcon, onClick: toggleDiscover, active: discoverOpen },
       { title: 'Cinematic tour of the landmarks', Icon: TourIcon, onClick: toggleTour, active: tour },
       { title: 'Street level: walk with W A S D (Esc to leave)', Icon: WalkIcon, onClick: toggleStreet, active: street },
       { title: 'City Control Room', Icon: ControlIcon, onClick: toggleControl, active: control },

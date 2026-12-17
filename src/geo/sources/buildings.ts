@@ -1,4 +1,4 @@
-import { Cartesian3, Cesium3DTileset, Cesium3DTileStyle, createOsmBuildingsAsync, Credit, CustomShader, CustomShaderMode, UniformType } from 'cesium';
+import { Cartesian3, Cartesian4, Cesium3DTileset, Cesium3DTileStyle, createOsmBuildingsAsync, Credit, CustomShader, CustomShaderMode, TextureUniform, UniformType } from 'cesium';
 import { HEIGHT_DATA_COLORS, type BuildingSourceId } from '../config';
 
 /**
@@ -25,14 +25,10 @@ const USE_COLORS = {
   generic: ['#eee5d6', '#f7f3ec'],
 } as const;
 
-const STYLES: Record<Exclude<BuildingSourceId, 'none'>, { plain: Cesium3DTileStyle; data: Cesium3DTileStyle; control?: Cesium3DTileStyle }> = {
+const STYLES: Record<Exclude<BuildingSourceId, 'none'>, { plain: Cesium3DTileStyle; data: Cesium3DTileStyle }> = {
   'vizag-open': {
     // Model view: soft colours by use (from scripts/data/classify_buildings.py), lightened with height
     // so tall blocks read clearly. Tiles built without `use` fall back to warm white.
-    control: new Cesium3DTileStyle({
-      show: '${replaced} !== 1',
-      color: "mix(color('#0b3a6e'), color('#3fd2ff'), clamp(${height} / 60.0, 0.0, 1.0))",
-    }),
     plain: new Cesium3DTileStyle({
       // Footprints a landmark model stands in for (build_landmarks.py) are hidden; older tiles have no flag.
       show: '${replaced} !== 1',
@@ -71,9 +67,8 @@ const STYLES: Record<Exclude<BuildingSourceId, 'none'>, { plain: Cesium3DTileSty
   },
 };
 
-export function buildingStyle(id: BuildingSourceId, dataView: boolean, control = false): Cesium3DTileStyle | undefined {
+export function buildingStyle(id: BuildingSourceId, dataView: boolean): Cesium3DTileStyle | undefined {
   if (id === 'none') return undefined;
-  if (control && id === 'vizag-open') return STYLES[id].control ?? STYLES[id].plain;
   return dataView ? STYLES[id].data : STYLES[id].plain;
 }
 
@@ -90,8 +85,14 @@ export const FACADE_SHADER = new CustomShader({
   mode: CustomShaderMode.MODIFY_MATERIAL,
   uniforms: {
     u_night: { type: UniformType.FLOAT, value: 0 },
-    /** Control Room: 1 draws the city as a cyan hologram, with glowing window grids and floor lines. */
+    /** Control Room: 1 draws the part of the city beyond u_holoFrom (eye distance, m) as a glowing hologram. */
     u_holo: { type: UniformType.FLOAT, value: 0 },
+    u_holoFrom: { type: UniformType.FLOAT, value: 1e9 },
+    u_holoTo: { type: UniformType.FLOAT, value: 1e9 },
+    /** 1: the hologram takes its colour from the population grid u_pop (RGBA by lon/lat in u_popBox: W, S, E, N degrees). */
+    u_popOn: { type: UniformType.FLOAT, value: 0 },
+    u_popBox: { type: UniformType.VEC4, value: new Cartesian4(0, 0, 1, 1) },
+    u_pop: { type: UniformType.SAMPLER_2D, value: new TextureUniform({ typedArray: new Uint8Array(4), width: 1, height: 1 }) },
     /** Warm bounce light on every surface (share of its colour), so walls in shade read as warm stucco, not slate. */
     u_fill: { type: UniformType.VEC3, value: new Cartesian3(0.3, 0.27, 0.22) },
   },
@@ -99,7 +100,26 @@ export const FACADE_SHADER = new CustomShader({
     float facadeHash(vec2 p) {
       return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
     }
-    void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+    // How much of the hologram this fragment gets: 0 near the camera, 1 beyond u_holoTo.
+    float holoAmount(FragmentInput fsInput) {
+      if (u_holo <= 0.0) return 0.0;
+      return u_holo * smoothstep(u_holoFrom, u_holoTo, length(fsInput.attributes.positionEC));
+    }
+    // The hologram's colour: cyan, or the population density colour at this place.
+    vec3 holoTint(FragmentInput fsInput) {
+      vec3 cyan = vec3(0.15, 0.78, 1.0);
+      if (u_popOn <= 0.0) return cyan;
+      vec3 p = fsInput.attributes.positionWC;
+      // Geodetic longitude and latitude from Earth-fixed coordinates (exact at the ground; tall roofs shift it < 1 m).
+      float lon = degrees(atan(p.y, p.x));
+      float lat = degrees(atan(p.z, length(p.xy) * (1.0 - 0.00669438)));
+      vec2 uv = vec2((lon - u_popBox.x) / (u_popBox.z - u_popBox.x), (u_popBox.w - lat) / (u_popBox.w - u_popBox.y));
+      vec4 s = texture(u_pop, uv);
+      return mix(cyan * 0.35, s.rgb, s.a);
+    }
+    void base(FragmentInput fsInput, inout czm_modelMaterial material) {
+      float ha = holoAmount(fsInput);
+      vec3 ht = ha > 0.0 ? holoTint(fsInput) : vec3(0.0);
       vec2 f = fsInput.attributes.facade;
       float id = float(fsInput.featureIds.featureId_0);
       if (f.x > 65000.0) {
@@ -107,12 +127,12 @@ export const FACADE_SHADER = new CustomShader({
         float tone = mix(0.80, 0.93, facadeHash(vec2(id, 7.0)));
         material.diffuse *= vec3(tone, tone * 0.985, tone * 0.96);
         material.emissive += material.diffuse * u_fill * 0.6;
-        material.emissive += vec3(0.05, 0.42, 0.95) * 0.55 * u_holo;
+        material.emissive += ht * 0.03 * ha;
         return;
       }
       if (f.y < 1.0) {
         material.emissive += material.diffuse * u_fill; // tiles without the facade grid
-        material.emissive += vec3(0.05, 0.42, 0.95) * 0.4 * u_holo;
+        material.emissive += ht * 0.02 * ha;
         return;
       }
       vec2 g = vec2(f.x / 64.0, f.y / 256.0 - 4.0); // (bays along the wall, storeys above ground)
@@ -132,15 +152,52 @@ export const FACADE_SHADER = new CustomShader({
       material.diffuse = mix(material.diffuse, glass, win * 0.78) * foot * (1.0 - 0.10 * slab);
       material.roughness = mix(material.roughness, 0.35, win);
       material.emissive += material.diffuse * u_fill;
-      if (u_holo > 0.0) {
-        // Window grid and floor lines glow cyan; walls carry a dim blue base so the shapes still read.
-        material.emissive += (vec3(0.05, 0.40, 0.90) * 0.35 + vec3(0.35, 0.85, 1.0) * (win * detail * 0.9 + slab * 0.7 + (1.0 - detail) * avgWin * 0.6)) * u_holo;
+      if (ha > 0.0) {
+        // Window grid and floor lines glow in the hologram colour (lighter where they cross), over a dim body.
+        material.emissive += (ht * 0.01 + mix(ht, vec3(1.0), 0.3) * (win * detail * 1.1 + slab * 1.4 + (1.0 - detail) * avgWin * 0.12)) * ha;
       }
       if (u_night > 0.0) {
+        // Shopfronts: the ground storey of about one building in five is lit, bay by bay in warm white, cool white or a
+        // coloured sign, with a few bays shuttered, and a sign band above the glass. Which buildings is random (a hash
+        // of the building), NOT where shops really are: the tiles carry each building's use as text, which a shader
+        // cannot read, and rebuilding them with a numeric use (build_tiles.py) needs the pipeline's inputs. Decoration.
+        float shop = step(0.8, facadeHash(vec2(id, 19.0)));
+        float ground = step(0.0, g.y) * (1.0 - step(1.0, g.y)) * step(0.5, f.x) * shop;
+        if (ground > 0.0) {
+          float bay = floor(g.x);
+          float h1 = facadeHash(vec2(bay, id * 2.3));
+          float h2 = facadeHash(vec2(bay * 1.7, id * 5.1));
+          vec3 tint = h1 < 0.45 ? vec3(1.0, 0.78, 0.45) : h1 < 0.72 ? vec3(0.95, 0.95, 0.85) : h1 < 0.88 ? vec3(0.62, 0.85, 1.0) : vec3(1.0, 0.45, 0.6);
+          float open = step(0.2, h2);
+          float bayMask = smoothstep(0.06 - w.x, 0.06 + w.x, r.x) * (1.0 - smoothstep(0.94 - w.x, 0.94 + w.x, r.x));
+          float glassBand = smoothstep(0.08 - w.y, 0.08 + w.y, r.y) * (1.0 - smoothstep(0.66 - w.y, 0.66 + w.y, r.y));
+          float signBand = smoothstep(0.72 - w.y, 0.72 + w.y, r.y) * (1.0 - smoothstep(0.90 - w.y, 0.90 + w.y, r.y));
+          float lit = mix(0.42 * open, bayMask * (glassBand * open + signBand * 0.9), detail);
+          material.emissive += tint * lit * 1.5 * u_night;
+        }
         // About a third of the windows lit, warm, chosen per window.
         float lit = step(0.64, facadeHash(floor(g) + vec2(id * 3.1, id * 1.7)));
         material.emissive += vec3(1.0, 0.72, 0.38) * lit * win * detail * u_night
           + vec3(1.0, 0.72, 0.38) * 0.30 * (1.0 - detail) * avgWin * u_night;
+      }
+    }
+    void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+      base(fsInput, material);
+      float ha = holoAmount(fsInput);
+      if (ha > 0.0) {
+        vec3 ht = holoTint(fsInput);
+        vec3 n = normalize(fsInput.attributes.normalEC);
+        vec3 v = normalize(-fsInput.attributes.positionEC);
+        // Glass-like: a dark tinted body, bright where the surface turns away from the eye.
+        float rim = pow(1.0 - abs(dot(n, v)), 2.2);
+        material.diffuse = mix(material.diffuse, ht * 0.02, ha * 0.97);
+        material.emissive += ht * (0.006 + 1.5 * rim) * ha;
+      }
+      if (u_holo > 0.0) {
+        // The scan line where the real city turns into the hologram.
+        float d = length(fsInput.attributes.positionEC);
+        float band = exp(-pow((d - u_holoFrom) / max(1.0, u_holoFrom * 0.03), 2.0));
+        material.emissive += vec3(0.5, 0.9, 1.0) * band * 2.2;
       }
     }
   `,

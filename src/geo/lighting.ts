@@ -1,6 +1,7 @@
 import { Cartesian3, Color, DirectionalLight, ImageBasedLighting, JulianDate, SunLight, type Cesium3DTileset, type CesiumWidget, type ImageryLayer, type Model } from 'cesium';
 import type { TimeOfDay } from '../types';
 import { FACADE_SHADER } from './sources/buildings';
+import { BUS_SHADER } from './busShader';
 
 /**
  * Visual lighting presets. Each one sets the scene clock to a fixed local time
@@ -190,6 +191,7 @@ export class LightingController {
       setAmbient(model, preset.ambient, MODEL_LIGHT);
     }
     FACADE_SHADER.setUniform('u_night', this.current === 'night' ? 1.4 : 0);
+    BUS_SHADER.setUniform('u_night', this.current === 'night' ? 1 : 0);
     FACADE_SHADER.setUniform('u_fill', new Cartesian3(...preset.fill));
     if (this.trees) {
       this.trees.lightColor = new Cartesian3(r * TREE_LIGHT, g * TREE_LIGHT, b * TREE_LIGHT);

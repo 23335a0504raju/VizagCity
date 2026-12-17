@@ -45,6 +45,8 @@ export interface Place {
   label: string;
   location: LonLat;
   kind?: string;
+  /** Metres from the point the list was measured from (Discover only). */
+  distance?: number;
 }
 
 export interface GeocodingProvider {

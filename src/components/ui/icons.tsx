@@ -128,3 +128,9 @@ export const ControlIcon = icon(
     <path d="M7 20h10M12 16v4M6.5 12l3-3 2.5 2 4-4" />
   </>,
 );
+export const DiscoverIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M15.5 8.5l-2 5-5 2 2-5z" />
+  </>,
+);

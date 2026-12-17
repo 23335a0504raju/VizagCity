@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Shape } from 'three';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape } from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -104,6 +104,24 @@ export async function buildBus(paint: string): Promise<Blob> {
   group.add(new Mesh(mergeGeometries(solid), new MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0 })));
   // Lamps and the route board keep some glow in shade and at night.
   group.add(new Mesh(mergeGeometries(lights), new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, emissive: '#5a4020' })));
+  // Light beams on the road: a headlight wedge ahead (about 17 m long, 10 m wide at the far end) and a short red glow
+  // behind. Alpha fades to nothing at the far end; busShader.ts shows them only at Night.
+  const wedge = (x0: number, x1: number, w0: number, w1: number, rgb: [number, number, number], a0: number) => {
+    const z = 0.12;
+    const v = [[x0, -w0], [x0, w0], [x1, w1], [x0, -w0], [x1, w1], [x1, -w1]];
+    const pos: number[] = [];
+    const col: number[] = [];
+    for (const [x, y] of v) {
+      pos.push(x, y, z);
+      col.push(...rgb, x === x0 ? a0 : 0);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new Float32BufferAttribute(col, 4));
+    return g;
+  };
+  const beams = mergeGeometries([wedge(5.7, 23, 0.95, 5.2, [1, 0.93, 0.68], 0.5), wedge(-5.7, -10, 1.0, 1.7, [1, 0.15, 0.1], 0.32)]);
+  group.add(new Mesh(beams, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide })));
   const glb = (await new GLTFExporter().parseAsync(group, { binary: true })) as ArrayBuffer;
   return new Blob([glb], { type: 'model/gltf-binary' });
 }

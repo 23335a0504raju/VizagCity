@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useCityStore } from '../../store/useCityStore';
 import { ageSeconds } from '../../services/liveBuses';
+import { loadPopulation, POP_LEGEND, type Population } from '../../services/population';
 
 /** Fixed facts about the dataset (see PORTFOLIO.md); the live figures below come from the bus feed. */
 const CITY = [
@@ -21,6 +22,15 @@ export function ControlRoom() {
   const street = useCityStore((s) => s.street);
   const live = useCityStore((s) => s.liveBuses);
   const liveError = useCityStore((s) => s.liveError);
+  const centre = useCityStore((s) => s.viewCentre);
+  const byPop = useCityStore((s) => s.controlPop);
+  const toggleByPop = useCityStore((s) => s.toggleControlPop);
+  const [pop, setPop] = useState<Population>();
+  useEffect(() => {
+    if (control && !pop) loadPopulation().then(setPop, () => undefined);
+  }, [control, pop]);
+  const here = pop && centre ? pop.densityAt(centre.lon, centre.lat) : undefined;
+  const within = pop && centre ? pop.peopleWithin(centre.lon, centre.lat, 1000) : undefined;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!control) return;
@@ -36,13 +46,36 @@ export function ControlRoom() {
   return (
     <>
       {control && (
-        <aside className="pointer-events-auto absolute top-[84px] left-4 lg:left-[372px] z-[6] w-[270px] rounded-2xl border border-cyan-300/25 bg-[#04162b]/80 p-4 text-cyan-50 shadow-[0_0_40px_rgba(30,160,255,0.25)] backdrop-blur-md max-md:top-[72px] max-md:left-2.5 max-md:w-[210px] max-md:p-3">
+        <aside className="pointer-events-auto absolute top-[84px] left-4 lg:left-[372px] z-[6] w-[290px] rounded-2xl border border-cyan-300/25 bg-[#04162b]/80 p-4 text-cyan-50 shadow-[0_0_40px_rgba(30,160,255,0.25)] backdrop-blur-md max-md:top-[72px] max-md:left-2.5 max-md:w-[210px] max-md:p-3">
           <p className="text-[11px] font-semibold tracking-[0.18em] text-cyan-300 uppercase">Vizag City Control Room</p>
           <p className="mt-2 text-[11px] tracking-wider text-cyan-200/60 uppercase">Buses now (live GPS)</p>
           <div className="mt-1 font-mono text-4xl font-light text-white tabular-nums">{liveError && !live.length ? '—' : live.length}</div>
           <div className="mt-1 text-xs text-cyan-100/70">
             {live.length ? `${moving.length} moving · avg ${avgKmh.toFixed(0)} km/h · median report ${Math.round(median / 60)} min old` : liveError ? 'Live feed unavailable' : 'Waiting for the feed…'}
           </div>
+          <div className="mt-3 flex items-center justify-between text-[11px] tracking-wider text-cyan-200/60 uppercase">
+            <span>Population density</span>
+            <button
+              type="button"
+              onClick={toggleByPop}
+              aria-pressed={byPop}
+              className={`rounded-full border px-2 py-0.5 text-[10px] tracking-wider ${byPop ? 'border-cyan-300/60 bg-cyan-300/15 text-cyan-100' : 'border-cyan-300/20 text-cyan-200/50'}`}
+            >
+              {byPop ? 'On' : 'Off'}
+            </button>
+          </div>
+          <div className="mt-1 font-mono text-2xl font-light text-white tabular-nums">
+            {here === undefined ? '—' : `${Math.round(here / 100) * 100 >= 1000 ? (Math.round(here / 100) * 100).toLocaleString('en-IN') : Math.round(here / 10) * 10}`}
+            <span className="ml-1.5 font-sans text-xs text-cyan-100/60">people / km² at the centre</span>
+          </div>
+          {within !== undefined && <p className="mt-1 text-xs text-cyan-100/70">≈ {(Math.round(within / 1000) * 1000).toLocaleString('en-IN')} people within 1 km</p>}
+          <div className="mt-2 h-2 rounded-full" style={{ background: `linear-gradient(90deg, ${POP_LEGEND.map((l) => l.css).join(',')})` }} />
+          <div className="mt-0.5 flex justify-between font-mono text-[10px] text-cyan-100/60">
+            <span>1.5k</span>
+            <span>12k</span>
+            <span>40k+</span>
+          </div>
+          {pop && <p className="mt-1.5 text-[11px] text-cyan-100/60">{pop.meta.total.toLocaleString('en-IN')} people modelled in the 3D area</p>}
           <div className="mt-3 text-[11px] tracking-wider text-cyan-200/60 uppercase">City data</div>
           <dl className="mt-1 text-[13px]">
             {CITY.map(([k, v]) => (
@@ -53,7 +86,7 @@ export function ControlRoom() {
             ))}
           </dl>
           <p className="mt-3 text-[10.5px] leading-snug text-cyan-100/50">
-            Bus feed is unofficial and minutes old; bus movement between reports is an estimate. Building glow is decoration, not data.
+            Density: Meta High Resolution Population Density (CC BY 4.0), modelled from satellite-detected buildings and census totals, smoothed to about 100 m; not a count per building. Bus feed is unofficial and minutes old; bus movement between reports is an estimate.
           </p>
         </aside>
       )}

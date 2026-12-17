@@ -1,0 +1,15 @@
+{
+ "source": "Meta High Resolution Population Density Maps (HRSL, general population), CC BY 4.0, Meta Data for Good and CIESIN Columbia University",
+ "url": "https://dataforgood.facebook.com/dfg/tools/high-resolution-population-density-maps",
+ "west": 83.13986111132274,
+ "north": 17.940138888845937,
+ "east": 83.45986111132301,
+ "south": 17.600138888845663,
+ "width": 1152,
+ "height": 1224,
+ "scale": 16,
+ "total": 1933287,
+ "populatedCells": 100876,
+ "maxPerCell": 80.8,
+ "tags": {}
+}

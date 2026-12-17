@@ -18,6 +18,7 @@ import {
   type Label,
   type PointPrimitive,
 } from 'cesium';
+import { BUS_SHADER } from './busShader';
 import { AXLE_M, metresBetween, type BusSchedule } from '../services/buses';
 import { ageSeconds, fetchLive, liveRoute, loadLiveRoutes, pointOn, POLL_MS, snap, STALE_S, type LiveBus, type LivePath, type LiveRoutes } from '../services/liveBuses';
 import { liveCardAnchor } from '../store/labelAnchor';
@@ -345,7 +346,7 @@ export class LiveBusLayer {
     try {
       let url = this.urls.get(colour);
       if (!url) this.urls.set(colour, (url = import('./busGeometry').then(async (g) => URL.createObjectURL(await g.buildBus(colour)))));
-      const model = await Model.fromGltfAsync({ url: await url, upAxis: Axis.Z, forwardAxis: Axis.X, show: false });
+      const model = await Model.fromGltfAsync({ url: await url, upAxis: Axis.Z, forwardAxis: Axis.X, show: false, customShader: BUS_SHADER });
       if (this.widget.isDestroyed() || this.drawn.get(m.bus.id) !== m || m.colour !== colour) return void model.destroy();
       this.widget.scene.primitives.add(model);
       this.light(model);

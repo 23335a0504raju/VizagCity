@@ -74,6 +74,28 @@ export class LocalPlaces {
     return best;
   }
 
+  /**
+   * Places of the given kinds inside a box (west, south, east, north), nearest to `from` first. Used by the Discover
+   * panel; `all` ignores the box's edges for kinds that are rare enough to be worth the trip.
+   */
+  nearby(kinds: readonly string[], from: { lon: number; lat: number }, box: readonly [number, number, number, number], limit: number): Place[] {
+    const [w, s, e, n] = box;
+    const kx = Math.cos((from.lat * Math.PI) / 180);
+    return this.entries
+      .filter((x) => kinds.includes(x.kind) && x.lon >= w && x.lon <= e && x.lat >= s && x.lat <= n)
+      .map((x) => ({ x, d: Math.hypot((x.lon - from.lon) * kx, x.lat - from.lat) * 111_320 }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, limit)
+      .map(({ x, d }) => ({
+        id: `osm:${x.osm}`,
+        name: x.name,
+        label: `${x.kind}${x.near ? ` near ${x.near}` : ''}`,
+        location: { lon: x.lon, lat: x.lat },
+        kind: x.kind,
+        distance: d,
+      })) as Place[];
+  }
+
   /** Places matching the typed text, best first. Settlements and institutions come before small features. */
   search(text: string, limit = 5): Place[] {
     const q = norm(text);

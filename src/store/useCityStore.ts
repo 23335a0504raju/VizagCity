@@ -136,8 +136,14 @@ interface CityState {
   street: boolean;
   /** Control Room: the holographic city at night with live bus data. */
   control: boolean;
-  /** The time of day to go back to when the Control Room closes. */
-  controlReturn: TimeOfDay | null;
+  /** Control Room: colour the hologram by population density (otherwise plain cyan). */
+  controlPop: boolean;
+  toggleControlPop: () => void;
+  /** Discover panel, and where the camera is looking (updated when it stops moving). */
+  discoverOpen: boolean;
+  viewCentre: LonLat | null;
+  toggleDiscover: () => void;
+  setViewCentre: (c: LonLat) => void;
   toggleTour: () => void;
   setTourStop: (stop: CityState['tourStop']) => void;
   toggleStreet: () => void;
@@ -315,21 +321,21 @@ export const useCityStore = create<CityState>((set, get) => ({
 
   toggleLens: () => set((s) => ({ lens: !s.lens })),
 
+  discoverOpen: false,
+  viewCentre: null,
+  toggleDiscover: () => set((s) => ({ discoverOpen: !s.discoverOpen })),
+  setViewCentre: (viewCentre) => set({ viewCentre }),
   tour: false,
   tourStop: null,
   street: false,
   control: false,
-  controlReturn: null,
+  controlPop: true,
+  toggleControlPop: () => set((s) => ({ controlPop: !s.controlPop })),
   toggleTour: () =>
     set((s) => (s.tour ? { tour: false, tourStop: null } : { tour: true, street: false, autoRotate: false, isDrawerOpen: false, selectedLandmarkId: null, dataPanelOpen: false })),
   setTourStop: (tourStop) => set({ tourStop }),
   toggleStreet: () => set((s) => (s.street ? { street: false } : { street: true, tour: false, tourStop: null, autoRotate: false, isDrawerOpen: false, selectedLandmarkId: null })),
-  toggleControl: () =>
-    set((s) =>
-      s.control
-        ? { control: false, timeOfDay: s.controlReturn ?? s.timeOfDay, controlReturn: null }
-        : { control: true, controlReturn: s.timeOfDay, timeOfDay: 'night', busesOn: true },
-    ),
+  toggleControl: () => set((s) => (s.control ? { control: false } : { control: true, busesOn: true, timeOfDay: s.timeOfDay === 'morning' ? 'sunset' : s.timeOfDay })),
 
   toggleOutlines: () => set((s) => ({ outlines: !s.outlines })),
 

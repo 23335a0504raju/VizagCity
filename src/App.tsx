@@ -6,6 +6,7 @@ import { BusHoverCard } from './components/ui/BusHoverCard';
 import { BusPanel } from './components/ui/BusPanel';
 import { ControlRail } from './components/ui/ControlRail';
 import { ControlRoom } from './components/ui/ControlRoom';
+import { DiscoverPanel } from './components/ui/DiscoverPanel';
 import { DataPanel } from './components/ui/DataPanel';
 import { ExploreHint, ScrollCue } from './components/ui/ExploreHint';
 import { GeoNotices } from './components/ui/GeoNotices';
@@ -67,6 +68,7 @@ export default function App() {
           <LandmarkDock />
           <ControlRail />
           <ControlRoom />
+          <DiscoverPanel />
           <MapCards />
           <BusPanel />
           <DataPanel />
@@ -94,7 +96,7 @@ export default function App() {
             2.5D Temporal (CC BY 4.0). Terrain: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space
             GmbH 2014-2018, provided under COPERNICUS by the EU and ESA. Imagery and Cesium ion layers are credited on the map.
             Photos: Wikimedia Commons, credited on each landmark. Bus timetables, stops and live positions (unofficial): reclaim.city,
-            github.com/reclaimchennai/apsrtc (ODbL), collected from APSRTC’s Live Track app.
+            github.com/reclaimchennai/apsrtc (ODbL), collected from APSRTC’s Live Track app. Population density (Control Room): Meta High Resolution Population Density Maps, Meta Data for Good and CIESIN Columbia University (CC BY 4.0).
           </span>
         </footer>
       </main>
