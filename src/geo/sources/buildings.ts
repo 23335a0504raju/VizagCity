@@ -25,10 +25,14 @@ const USE_COLORS = {
   generic: ['#eee5d6', '#f7f3ec'],
 } as const;
 
-const STYLES: Record<Exclude<BuildingSourceId, 'none'>, { plain: Cesium3DTileStyle; data: Cesium3DTileStyle }> = {
+const STYLES: Record<Exclude<BuildingSourceId, 'none'>, { plain: Cesium3DTileStyle; data: Cesium3DTileStyle; control?: Cesium3DTileStyle }> = {
   'vizag-open': {
     // Model view: soft colours by use (from scripts/data/classify_buildings.py), lightened with height
     // so tall blocks read clearly. Tiles built without `use` fall back to warm white.
+    control: new Cesium3DTileStyle({
+      show: '${replaced} !== 1',
+      color: "mix(color('#0b3a6e'), color('#3fd2ff'), clamp(${height} / 60.0, 0.0, 1.0))",
+    }),
     plain: new Cesium3DTileStyle({
       // Footprints a landmark model stands in for (build_landmarks.py) are hidden; older tiles have no flag.
       show: '${replaced} !== 1',
@@ -67,8 +71,9 @@ const STYLES: Record<Exclude<BuildingSourceId, 'none'>, { plain: Cesium3DTileSty
   },
 };
 
-export function buildingStyle(id: BuildingSourceId, dataView: boolean): Cesium3DTileStyle | undefined {
+export function buildingStyle(id: BuildingSourceId, dataView: boolean, control = false): Cesium3DTileStyle | undefined {
   if (id === 'none') return undefined;
+  if (control && id === 'vizag-open') return STYLES[id].control ?? STYLES[id].plain;
   return dataView ? STYLES[id].data : STYLES[id].plain;
 }
 
@@ -85,6 +90,8 @@ export const FACADE_SHADER = new CustomShader({
   mode: CustomShaderMode.MODIFY_MATERIAL,
   uniforms: {
     u_night: { type: UniformType.FLOAT, value: 0 },
+    /** Control Room: 1 draws the city as a cyan hologram, with glowing window grids and floor lines. */
+    u_holo: { type: UniformType.FLOAT, value: 0 },
     /** Warm bounce light on every surface (share of its colour), so walls in shade read as warm stucco, not slate. */
     u_fill: { type: UniformType.VEC3, value: new Cartesian3(0.3, 0.27, 0.22) },
   },
@@ -100,10 +107,12 @@ export const FACADE_SHADER = new CustomShader({
         float tone = mix(0.80, 0.93, facadeHash(vec2(id, 7.0)));
         material.diffuse *= vec3(tone, tone * 0.985, tone * 0.96);
         material.emissive += material.diffuse * u_fill * 0.6;
+        material.emissive += vec3(0.05, 0.42, 0.95) * 0.55 * u_holo;
         return;
       }
       if (f.y < 1.0) {
         material.emissive += material.diffuse * u_fill; // tiles without the facade grid
+        material.emissive += vec3(0.05, 0.42, 0.95) * 0.4 * u_holo;
         return;
       }
       vec2 g = vec2(f.x / 64.0, f.y / 256.0 - 4.0); // (bays along the wall, storeys above ground)
@@ -123,6 +132,10 @@ export const FACADE_SHADER = new CustomShader({
       material.diffuse = mix(material.diffuse, glass, win * 0.78) * foot * (1.0 - 0.10 * slab);
       material.roughness = mix(material.roughness, 0.35, win);
       material.emissive += material.diffuse * u_fill;
+      if (u_holo > 0.0) {
+        // Window grid and floor lines glow cyan; walls carry a dim blue base so the shapes still read.
+        material.emissive += (vec3(0.05, 0.40, 0.90) * 0.35 + vec3(0.35, 0.85, 1.0) * (win * detail * 0.9 + slab * 0.7 + (1.0 - detail) * avgWin * 0.6)) * u_holo;
+      }
       if (u_night > 0.0) {
         // About a third of the windows lit, warm, chosen per window.
         float lit = step(0.64, facadeHash(floor(g) + vec2(id * 3.1, id * 1.7)));

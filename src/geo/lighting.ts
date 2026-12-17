@@ -82,6 +82,8 @@ const DEFAULT_NIGHT_FADE_OUT = 1e7;
 const DEFAULT_NIGHT_FADE_IN = 5e7;
 /** Trees' share of the building light. */
 const TREE_LIGHT = 0.8;
+/** Night: the drawn map is painted darkened (drawnMap.ts NIGHT_DARKEN), so its layer is brightened back by this. */
+export const NIGHT_MAP_BOOST = 2.5;
 /** Bus models' share: their paint is darker than the building colours. */
 const MODEL_LIGHT = 1.3;
 
@@ -91,6 +93,8 @@ export class LightingController {
   private current: TimeOfDay | null = null;
   private nightLights: ImageryLayer | undefined;
   private photoImagery = true;
+  /** The drawn map layer, which carries the night street lighting. */
+  private drawn: ImageryLayer | undefined;
   private buildings: Cesium3DTileset | undefined;
   private trees: Cesium3DTileset | undefined;
   private readonly models = new Set<Model>();
@@ -163,6 +167,12 @@ export class LightingController {
     this.refreshBuildings();
   }
 
+  /** Control Room: the buildings glow as a cyan hologram. */
+  setHolo(on: boolean) {
+    FACADE_SHADER.setUniform('u_holo', on ? 1 : 0);
+    this.widget.scene.requestRender();
+  }
+
   private refreshBuildings() {
     if (!this.current) return;
     const preset = PRESETS[this.current];
@@ -191,7 +201,17 @@ export class LightingController {
   /** The Earth at Night layer: real satellite-observed lights, shown only with the Night preset. */
   setNightLights(layer: ImageryLayer) {
     this.nightLights = layer;
+    // The satellite lights are a coarse picture: from city height they would cover the drawn map with one flat
+    // dark colour (no roads, parks or coast). Fade them out between 40 km and 12 km up.
+    this.widget.scene.preRender.addEventListener(() => {
+      const h = this.widget.camera.positionCartographic.height;
+      layer.alpha = Math.min(1, Math.max(0, (h - 12_000) / 28_000));
+    });
     this.refreshImagery();
+  }
+
+  setDrawnMap(layer: ImageryLayer | undefined) {
+    this.drawn = layer;
   }
 
   /** Re-applies the preset's imagery adjustments (also after the base layer is swapped). */
@@ -207,6 +227,7 @@ export class LightingController {
       layer.brightness = tone.brightness;
       layer.saturation = tone.saturation;
       layer.nightAlpha = 0.35;
+      if (layer === this.drawn && this.current === 'night') layer.brightness = tone.brightness * NIGHT_MAP_BOOST;
     }
     if (this.nightLights) this.nightLights.show = this.current === 'night';
     // Night imagery (city lights) is normally only shown from orbit; at Night, show it at city scale too.

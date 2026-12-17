@@ -44,6 +44,8 @@ const LANE_M = 3.4;
 /** Footpath and kerb either side of major and secondary roads (decoration: OSM maps few sidewalks here). */
 const KERB = '#ddd7cb';
 const KERB_M = 1.8;
+/** Multiplies the night tile (see paint); lighting.ts brightens the layer by about its inverse. */
+const NIGHT_DARKEN = 'rgb(100,104,122)';
 const MARK = 'rgb(248,247,240)';
 /** Road markings are painted on tiles finer than this (metres per pixel: zoom levels 18 to 20). */
 const MARK_MPP = 0.8;
@@ -110,7 +112,7 @@ const SEA: RGB = [150, 199, 204];
  * painted divided by that light (and scaled to fit 0-255), so under it the sea looks about as it does by day.
  * Only the water: the land is meant to take the warm light. A tile-time change, so it costs nothing per frame.
  */
-export type MapTone = 'day' | 'sunset';
+export type MapTone = 'day' | 'sunset' | 'night';
 const SUNSET_LIGHT: RGB = [1, 0xc0 / 255, 0x8a / 255];
 const SUNSET_SCALE = 0.7;
 const toneWater = (tone: MapTone) =>
@@ -244,6 +246,8 @@ class DrawnMapProvider {
   /** Water colours for this tone (see MapTone). */
   private readonly water: (c: RGB) => RGB;
   private readonly sea: RGB;
+  /** Night: main roads glow with sodium street lighting (paintRoads). */
+  private readonly night: boolean;
   private readonly seaCss: string;
   private readonly lakeCss: string;
   private readonly lakeRim: [number, string][];
@@ -256,6 +260,7 @@ class DrawnMapProvider {
     private readonly cover: CoverIndex | undefined,
     tone: MapTone = 'day',
   ) {
+    this.night = tone === 'night';
     this.water = toneWater(tone);
     this.sea = this.water(SEA);
     this.seaCss = `rgb(${this.sea.join(',')})`;
@@ -290,7 +295,20 @@ class DrawnMapProvider {
     this.paintRelief(ctx, west, south, east, north);
     if (this.cover?.touches(west, south, east, north)) this.paintCover(ctx, west, south, east, north);
     if (this.landuse) this.paintLanduse(ctx, west, south, east, north);
-    if (this.roads) this.paintRoads(ctx, west, south, east, north);
+    // Night: the ground is darkened here and the lamp glow painted on top of it at full strength, then the layer is
+    // brightened to match (lighting.ts, NIGHT_MAP_BOOST). Net, the ground looks as before and the lights glow.
+    let darkened = false;
+    const darken = () => {
+      if (!this.night || darkened) return;
+      darkened = true;
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = NIGHT_DARKEN;
+      ctx.fillRect(0, 0, TILE, TILE);
+      ctx.restore();
+    };
+    if (this.roads) this.paintRoads(ctx, west, south, east, north, darken);
+    darken();
     return canvas;
   }
 
@@ -390,7 +408,7 @@ class DrawnMapProvider {
     ctx.restore();
   }
 
-  private paintRoads(ctx: CanvasRenderingContext2D, west: number, south: number, east: number, north: number) {
+  private paintRoads(ctx: CanvasRenderingContext2D, west: number, south: number, east: number, north: number, beforeGlow: () => void) {
     const sx = TILE / (east - west);
     const sy = TILE / (north - south);
     const m = ((east - west) * 111_320 * Math.cos((((south + north) / 2) * Math.PI) / 180)) / TILE;
@@ -520,6 +538,90 @@ class DrawnMapProvider {
       stroke(bridges, (it) => it.w + Math.max(1, 1.2 / m), '#e8e3d8');
       surface(bridges.map((it) => it));
       if (marks) markings(bridges);
+    }
+    if (this.night) {
+      ctx.restore();
+      beforeGlow();
+      ctx.save();
+      this.paintStreetLights(ctx, ground.concat(bridges), m);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Night: street lighting on the main roads. Added to the colours already painted ('lighter'), so it glows
+   * rather than covers. A soft warm halo and a brighter core on every major and secondary road, and from about
+   * 1.5 m a pixel, lamp points either side of the carriageway every 35 m (the spacing is a typical one, not a
+   * survey: the lamps' real positions are not mapped). The globe's own light dims the tile, hence the strong values.
+   */
+  private paintStreetLights(ctx: CanvasRenderingContext2D, items: RoadPx[], m: number) {
+    const lit = items.filter((it) => it.r.cls <= 2);
+    if (!lit.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.setLineDash([]);
+    // Roads of one width go into one path, so overlapping roads and junctions don't add their glow twice.
+    const stroke = (list: RoadPx[], width: (it: RoadPx) => number, colour: string) => {
+      const groups = new Map<number, RoadPx[]>();
+      for (const it of list) {
+        const w = Math.round(width(it) * 2) / 2;
+        const g = groups.get(w);
+        if (g) g.push(it);
+        else groups.set(w, [it]);
+      }
+      ctx.strokeStyle = colour;
+      for (const [w, g] of groups) {
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        for (const it of g) {
+          ctx.moveTo(it.px[0], it.px[1]);
+          for (let k = 2; k < it.px.length; k += 2) ctx.lineTo(it.px[k], it.px[k + 1]);
+        }
+        ctx.stroke();
+      }
+    };
+    const major = lit.filter((it) => it.r.cls <= 1);
+    const secondary = lit.filter((it) => it.r.cls === 2);
+    // The cool night light and its dark base turned yellow-amber olive; measured, these colours come out amber.
+    // Halo about 9 m either side on main roads, 5 m on secondary ones; then the lit carriageway.
+    stroke(major, (it) => it.w + Math.max(3, 18 / m), 'rgba(255,120,25,0.16)');
+    stroke(secondary, (it) => it.w + Math.max(2, 10 / m), 'rgba(255,120,25,0.11)');
+    stroke(major, (it) => it.w * 1.05 + 1, 'rgba(255,155,45,0.55)');
+    stroke(secondary, (it) => it.w * 1.05 + 1, 'rgba(255,150,40,0.42)');
+    if (m < 1.5) {
+      const gap = 35 / m;
+      const r = Math.max(1.3, 0.9 / m);
+      for (const it of lit) {
+        const side = it.w / 2 + Math.max(1, (it.r.cls <= 1 ? KERB_M : 0.8) / m);
+        let next = gap / 2;
+        let travelled = 0;
+        for (let k = 0; k + 3 < it.px.length; k += 2) {
+          const x0 = it.px[k], y0 = it.px[k + 1];
+          const dx = it.px[k + 2] - x0, dy = it.px[k + 3] - y0;
+          const len = Math.hypot(dx, dy);
+          if (!len) continue;
+          const nx = -dy / len, ny = dx / len;
+          for (; next < travelled + len; next += gap) {
+            const d = next - travelled;
+            const x = x0 + (dx * d) / len, y = y0 + (dy * d) / len;
+            for (const sgn of [-1, 1]) {
+              const lx = x + nx * side * sgn, ly = y + ny * side * sgn;
+              const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, r * 5);
+              g.addColorStop(0, 'rgba(255,190,90,0.6)');
+              g.addColorStop(1, 'rgba(255,120,25,0)');
+              ctx.fillStyle = g;
+              ctx.fillRect(lx - r * 5, ly - r * 5, r * 10, r * 10);
+              ctx.fillStyle = 'rgba(255,225,150,1)';
+              ctx.beginPath();
+              ctx.arc(lx, ly, r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          travelled += len;
+        }
+      }
     }
     ctx.restore();
   }

@@ -1,6 +1,6 @@
 import type { ComponentType, SVGProps } from 'react';
 import { useCityStore } from '../../store/useCityStore';
-import { BuildingIcon, BusIcon, LayersIcon, LensIcon, OrbitIcon, ResetIcon, ZoomInIcon, ZoomOutIcon } from './icons';
+import { BuildingIcon, BusIcon, ControlIcon, TourIcon, WalkIcon, LayersIcon, LensIcon, OrbitIcon, ResetIcon, ZoomInIcon, ZoomOutIcon } from './icons';
 
 interface RailButton {
   title: string;
@@ -26,6 +26,12 @@ export function ControlRail() {
   const resetView = useCityStore((s) => s.resetView);
   const toggleAutoRotate = useCityStore((s) => s.toggleAutoRotate);
   const toggleLens = useCityStore((s) => s.toggleLens);
+  const tour = useCityStore((s) => s.tour);
+  const street = useCityStore((s) => s.street);
+  const control = useCityStore((s) => s.control);
+  const toggleTour = useCityStore((s) => s.toggleTour);
+  const toggleStreet = useCityStore((s) => s.toggleStreet);
+  const toggleControl = useCityStore((s) => s.toggleControl);
 
   const groups: RailButton[][] = [
     [
@@ -35,6 +41,11 @@ export function ControlRail() {
     [
       { title: 'Reset camera', Icon: ResetIcon, onClick: resetView },
       { title: 'Auto-rotate', Icon: OrbitIcon, onClick: toggleAutoRotate, active: autoRotate },
+    ],
+    [
+      { title: 'Cinematic tour of the landmarks', Icon: TourIcon, onClick: toggleTour, active: tour },
+      { title: 'Street level: walk with W A S D (Esc to leave)', Icon: WalkIcon, onClick: toggleStreet, active: street },
+      { title: 'City Control Room', Icon: ControlIcon, onClick: toggleControl, active: control },
     ],
     [
       { title: 'Show scheduled buses', Icon: BusIcon, onClick: toggleBuses, active: busesOn },

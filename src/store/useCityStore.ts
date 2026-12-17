@@ -129,6 +129,19 @@ interface CityState {
   buildingData: boolean;
   zoomRequest: { factor: number; key: number };
   isWorldVisible: boolean;
+  /** Cinematic tour of the landmarks, with the stop now being shown (name and tagline). */
+  tour: boolean;
+  tourStop: { name: string; tagline: string; index: number; total: number } | null;
+  /** Street level: walk the city at eye height (WASD and mouse look). */
+  street: boolean;
+  /** Control Room: the holographic city at night with live bus data. */
+  control: boolean;
+  /** The time of day to go back to when the Control Room closes. */
+  controlReturn: TimeOfDay | null;
+  toggleTour: () => void;
+  setTourStop: (stop: CityState['tourStop']) => void;
+  toggleStreet: () => void;
+  toggleControl: () => void;
 
   startExploring: () => void;
   selectLandmark: (id: string) => void;
@@ -301,6 +314,22 @@ export const useCityStore = create<CityState>((set, get) => ({
   toggleAutoRotate: () => set((s) => ({ autoRotate: !s.autoRotate })),
 
   toggleLens: () => set((s) => ({ lens: !s.lens })),
+
+  tour: false,
+  tourStop: null,
+  street: false,
+  control: false,
+  controlReturn: null,
+  toggleTour: () =>
+    set((s) => (s.tour ? { tour: false, tourStop: null } : { tour: true, street: false, autoRotate: false, isDrawerOpen: false, selectedLandmarkId: null, dataPanelOpen: false })),
+  setTourStop: (tourStop) => set({ tourStop }),
+  toggleStreet: () => set((s) => (s.street ? { street: false } : { street: true, tour: false, tourStop: null, autoRotate: false, isDrawerOpen: false, selectedLandmarkId: null })),
+  toggleControl: () =>
+    set((s) =>
+      s.control
+        ? { control: false, timeOfDay: s.controlReturn ?? s.timeOfDay, controlReturn: null }
+        : { control: true, controlReturn: s.timeOfDay, timeOfDay: 'night', busesOn: true },
+    ),
 
   toggleOutlines: () => set((s) => ({ outlines: !s.outlines })),
 

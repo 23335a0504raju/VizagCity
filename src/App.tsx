@@ -5,6 +5,7 @@ import { BuilderSection } from './components/sections/BuilderSection';
 import { BusHoverCard } from './components/ui/BusHoverCard';
 import { BusPanel } from './components/ui/BusPanel';
 import { ControlRail } from './components/ui/ControlRail';
+import { ControlRoom } from './components/ui/ControlRoom';
 import { DataPanel } from './components/ui/DataPanel';
 import { ExploreHint, ScrollCue } from './components/ui/ExploreHint';
 import { GeoNotices } from './components/ui/GeoNotices';
@@ -65,6 +66,7 @@ export default function App() {
           <ExploreHint />
           <LandmarkDock />
           <ControlRail />
+          <ControlRoom />
           <MapCards />
           <BusPanel />
           <DataPanel />

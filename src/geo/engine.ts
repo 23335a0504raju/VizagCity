@@ -55,7 +55,7 @@ const LOADER_TIMEOUT_MS = 25_000;
  * (src/geo/sources); the engine only deals with Cesium's generic
  * TerrainProvider, ImageryLayer and Cesium3DTileset types.
  */
-const toneFor = (time: TimeOfDay): MapTone => (time === 'sunset' ? 'sunset' : 'day');
+const toneFor = (time: TimeOfDay): MapTone => (time === 'sunset' ? 'sunset' : time === 'night' ? 'night' : 'day');
 
 export class GeoEngine {
   readonly widget: CesiumWidget;
@@ -306,6 +306,7 @@ export class GeoEngine {
         console.warn('[vizag] imagery failed', candidate, e);
       }
     }
+    this.lighting.setDrawnMap(this.active.imagery === 'open-relief' ? this.baseLayers[1] : undefined);
     this.lighting.refreshImagery(this.active.imagery === 'bing-aerial' || this.active.imagery === 'arcgis-imagery');
     if (this.initialised) this.syncRoads();
     this.syncSurf();
@@ -463,6 +464,20 @@ export class GeoEngine {
     this.camera.frameRoute(points, this.heightAt(mid.lon, mid.lat));
   }
 
+  /** Starts or stops the cinematic tour: the landmarks in turn, each flown to along an arc and circled. */
+  private syncTour(on: boolean) {
+    const store = useCityStore.getState();
+    if (!on) {
+      this.camera.stopTour();
+      return;
+    }
+    const stops = LANDMARKS.map((l) => ({ location: l.location, height: this.landmarks.heightOf(l.id), view: l.view }));
+    void this.camera.startTour(stops, (i) => {
+      const l = LANDMARKS[i];
+      store.setTourStop({ name: l.name, tagline: l.tagline, index: i, total: LANDMARKS.length });
+    });
+  }
+
   private pickBuilding(position: Cartesian2) {
     const picked = this.widget.scene.pick(position);
     const store = useCityStore.getState();
@@ -600,15 +615,25 @@ export class GeoEngine {
       this.camera.setAutoRotate(s.autoRotate || !s.isExploring);
     }
     if (s.isExploring !== prev.isExploring) this.camera.setMapTakesScroll(s.isExploring);
-    if (s.lens !== prev.lens && this.tiltShift) {
-      this.tiltShift.enabled = s.lens;
+    if (s.tour !== prev.tour) this.syncTour(s.tour);
+    if (s.street !== prev.street) {
+      this.camera.setStreet(s.street);
+      if (this.tiltShift) this.tiltShift.enabled = s.lens && !s.street;
+    }
+    if (s.control !== prev.control) {
+      this.lighting.setHolo(s.control);
+      if (this.buildings) this.buildings.style = buildingStyle(this.buildingsId, s.buildingData, s.control);
+      this.widget.scene.requestRender();
+    }
+    if ((s.lens !== prev.lens) && this.tiltShift) {
+      this.tiltShift.enabled = s.lens && !s.street;
       this.widget.scene.requestRender();
     }
     if (s.outlines !== prev.outlines) this.overlays.setVisible(s.outlines);
     if (s.roads !== prev.roads) this.syncRoads();
     if (s.trees !== prev.trees) void this.trees.setVisible(s.trees);
     if (s.buildingData !== prev.buildingData && this.buildings) {
-      this.buildings.style = buildingStyle(this.buildingsId, s.buildingData);
+      this.buildings.style = buildingStyle(this.buildingsId, s.buildingData, s.control);
       this.widget.scene.requestRender();
     }
     if (s.place !== prev.place) this.placeMarker.show(s.place);

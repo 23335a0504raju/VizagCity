@@ -2,6 +2,7 @@ import {
   Camera,
   Cartesian2,
   Cartesian3,
+  Cartographic,
   EasingFunction,
   HeadingPitchRange,
   Math as CMath,
@@ -12,6 +13,12 @@ import {
   type CesiumWidget,
 } from 'cesium';
 import type { CameraView, LonLat } from '../types';
+import { useCityStore } from '../store/useCityStore';
+
+/** Eye height when walking (m), walking and running speed (m/s). */
+const EYE_HEIGHT = 1.7;
+const WALK_MS = 7;
+const RUN_MS = 22;
 
 /** The camera never comes closer than this to the point it zooms towards (metres). */
 const MIN_ZOOM_DISTANCE = 35;
@@ -54,6 +61,11 @@ export class CameraController {
   private userActive = false;
   private mapTakesScroll = true;
   private flying = false;
+  private tourToken = 0;
+  /** Street level: eye height above the ground (m), the keys held, and the pose to return to. */
+  private street = false;
+  private readonly keys = new Set<string>();
+  private streetReturn: { position: Cartesian3; heading: number; pitch: number } | undefined;
   private zoomRaf = 0;
   /** Wheel zoom still to cover (log of the distance factor; < 0 zooms in), its target point and screen position. */
   private wheelLog = 0;
@@ -81,6 +93,7 @@ export class CameraController {
     const canvas = widget.canvas;
     const down = () => {
       this.userActive = true;
+      if (useCityStore.getState().tour) useCityStore.getState().toggleTour();
       this.stopWheel();
     };
     const up = () => (this.userActive = false);
@@ -94,8 +107,9 @@ export class CameraController {
       if (e.target !== canvas && !(e.ctrlKey && this.mapTakesScroll)) return;
       // On the intro (before "Explore the city") the wheel scrolls the page, not the map. Cesium cancels every
       // wheel event that reaches the canvas, so it must not see this one.
-      if (!this.mapTakesScroll) {
+      if (!this.mapTakesScroll || this.street) {
         e.stopPropagation();
+        if (this.street) e.preventDefault();
         return;
       }
       e.preventDefault();
@@ -125,7 +139,19 @@ export class CameraController {
     const gesture = (e: Event) => this.mapTakesScroll && e.preventDefault();
     document.addEventListener('gesturestart', gesture);
     document.addEventListener('gesturechange', gesture);
+    const keydown = (e: KeyboardEvent) => {
+      if (!this.street || (e.target instanceof HTMLElement && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
+      if (e.key === 'Escape') return useCityStore.getState().toggleStreet();
+      this.keys.add(e.key.toLowerCase());
+      this.widget.scene.requestRender();
+    };
+    const keyup = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
+    window.addEventListener('keydown', keydown);
+    window.addEventListener('keyup', keyup);
+    window.addEventListener('blur', () => this.keys.clear());
     this.cleanupPointer = () => {
+      window.removeEventListener('keydown', keydown);
+      window.removeEventListener('keyup', keyup);
       canvas.removeEventListener('pointerdown', down);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('wheel', wheel, { capture: true });
@@ -361,6 +387,7 @@ export class CameraController {
 
   /** Auto-rotate: orbit slowly around the point in the centre of the view. */
   private tick() {
+    if (this.street) return this.walk();
     this.keepAboveGround();
     if (!this.rotating) return;
     const now = performance.now();
@@ -404,7 +431,165 @@ export class CameraController {
     });
   }
 
+  // ---------------------------------------------------------------- cinematic tour
+
+  /**
+   * Flies to a view along an arc (the camera climbs on the way, then descends), resolving true on arrival and
+   * false if something else took the camera.
+   */
+  cinematicTo(target: LonLat, height: number, view: CameraView, duration: number): Promise<boolean> {
+    const pose = this.pose(target, height, view, false);
+    const { camera } = this.widget.scene;
+    camera.cancelFlight();
+    const hop = Cartesian3.distance(camera.positionWC, pose.positionWC);
+    return new Promise((resolve) => {
+      camera.flyTo({
+        destination: Cartesian3.clone(pose.positionWC),
+        orientation: { direction: Cartesian3.clone(pose.directionWC), up: Cartesian3.clone(pose.upWC) },
+        duration,
+        maximumHeight: Math.max(camera.positionCartographic.height, 600 + hop * 0.18),
+        easingFunction: EasingFunction.SINUSOIDAL_IN_OUT,
+        complete: () => resolve(true),
+        cancel: () => resolve(false),
+      });
+      this.flying = true;
+    }).finally(() => (this.flying = false)) as Promise<boolean>;
+  }
+
+  /** Circles the target for `ms`, turning `degrees` in all; resolves false if the tour was cancelled. */
+  orbit(target: LonLat, height: number, view: CameraView, ms: number, degrees: number, token: number): Promise<boolean> {
+    const { scene } = this.widget;
+    const centre = Cartesian3.fromDegrees(target.lon, target.lat, height);
+    const start = performance.now();
+    return new Promise((resolve) => {
+      const step = (now: number) => {
+        if (token !== this.tourToken) return resolve(false);
+        const t = Math.min(1, (now - start) / ms);
+        const heading = view.heading + degrees * t;
+        scene.camera.lookAt(centre, new HeadingPitchRange(CMath.toRadians(heading), CMath.toRadians(view.pitch), view.range));
+        scene.camera.lookAtTransform(Matrix4.IDENTITY);
+        scene.requestRender();
+        if (t < 1) requestAnimationFrame(step);
+        else resolve(true);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  /** Runs `stops` in order: fly to each, circle it, move on; `onStop` reports the one being shown. Loops until stopped. */
+  async startTour(
+    stops: { location: LonLat; height: number; view: CameraView }[],
+    onStop: (index: number) => void,
+  ) {
+    const token = ++this.tourToken;
+    this.setAutoRotate(false);
+    for (let i = 0; token === this.tourToken; i = (i + 1) % stops.length) {
+      const s = stops[i];
+      onStop(i);
+      // Come in a little further out and lower than the landmark's own framing, then drift closer while circling.
+      const view = { ...s.view, range: s.view.range * 1.15, pitch: Math.max(-35, s.view.pitch) };
+      if (!(await this.cinematicTo(s.location, s.height, view, i === 0 ? 5 : 6.5)) || token !== this.tourToken) return;
+      if (!(await this.orbit(s.location, s.height, view, 7000, 40, token))) return;
+    }
+  }
+
+  stopTour() {
+    this.tourToken++;
+    this.widget.scene.camera.cancelFlight();
+    this.flying = false;
+  }
+
+  // ---------------------------------------------------------------- street level
+
+  /**
+   * Drops to eye height at the point under the middle of the screen (or straight below the camera) and hands over
+   * to the keys: W/S or arrows walk, A/D step sideways, Shift runs, dragging looks around. There is no collision
+   * with buildings. Leaving flies back to the pose it came from.
+   */
+  setStreet(on: boolean) {
+    const { scene } = this.widget;
+    const ctl = scene.screenSpaceCameraController;
+    if (on === this.street) return;
+    this.stopTour();
+    this.stopWheel();
+    if (on) {
+      const camera = scene.camera;
+      this.streetReturn = { position: Cartesian3.clone(camera.positionWC), heading: camera.heading, pitch: camera.pitch };
+      const spot = this.pickCentre() ?? Cartesian3.fromRadians(camera.positionCartographic.longitude, camera.positionCartographic.latitude, 0);
+      const c = Cartographic.fromCartesian(spot);
+      const ground = scene.globe.getHeight(c) ?? c.height;
+      this.street = true;
+      ctl.enableTranslate = ctl.enableZoom = ctl.enableTilt = ctl.enableRotate = false;
+      ctl.enableLook = true;
+      ctl.lookEventTypes = CameraEventType.LEFT_DRAG;
+      camera.flyTo({
+        destination: Cartesian3.fromRadians(c.longitude, c.latitude, ground + EYE_HEIGHT),
+        orientation: { heading: camera.heading, pitch: CMath.toRadians(2), roll: 0 },
+        duration: 2.5,
+        easingFunction: EasingFunction.QUADRATIC_IN_OUT,
+        complete: () => (this.flying = false),
+        cancel: () => (this.flying = false),
+      });
+      this.flying = true;
+      this.lastTick = performance.now();
+      scene.camera.frustum.near = 0.3;
+    } else {
+      this.street = false;
+      this.keys.clear();
+      ctl.enableTranslate = ctl.enableZoom = ctl.enableTilt = ctl.enableRotate = true;
+      ctl.enableLook = false;
+      scene.camera.frustum.near = 1;
+      const back = this.streetReturn;
+      if (back) {
+        scene.camera.flyTo({
+          destination: back.position,
+          orientation: { heading: back.heading, pitch: back.pitch, roll: 0 },
+          duration: 2.2,
+          easingFunction: EasingFunction.QUADRATIC_IN_OUT,
+        });
+      }
+    }
+    scene.requestRender();
+  }
+
+  /** One frame of walking: move along the heading, stay at eye height above the ground. */
+  private walk() {
+    const { scene } = this.widget;
+    const camera = scene.camera;
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.lastTick) / 1000);
+    this.lastTick = now;
+    const k = this.keys;
+    const fwd = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+    const side = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+    const carto = camera.positionCartographic;
+    if (fwd || side) {
+      const speed = (k.has('shift') ? RUN_MS : WALK_MS) * dt;
+      const h = camera.heading;
+      const east = (Math.sin(h) * fwd + Math.cos(h) * side) * speed;
+      const north = (Math.cos(h) * fwd - Math.sin(h) * side) * speed;
+      const lat = carto.latitude + north / 6_371_000;
+      const lon = carto.longitude + east / (6_371_000 * Math.cos(carto.latitude));
+      const ground = scene.globe.getHeight(new Cartographic(lon, lat)) ?? carto.height - EYE_HEIGHT;
+      camera.setView({
+        destination: Cartesian3.fromRadians(lon, lat, ground + EYE_HEIGHT),
+        orientation: { heading: h, pitch: camera.pitch, roll: 0 },
+      });
+      scene.requestRender();
+    } else if (!this.flying) {
+      // Standing still: keep the feet on the ground as finer terrain tiles load in.
+      const ground = scene.globe.getHeight(carto);
+      if (ground !== undefined && Math.abs(carto.height - ground - EYE_HEIGHT) > 0.5) {
+        camera.setView({
+          destination: Cartesian3.fromRadians(carto.longitude, carto.latitude, ground + EYE_HEIGHT),
+          orientation: { heading: camera.heading, pitch: camera.pitch, roll: 0 },
+        });
+      }
+    }
+  }
+
   destroy() {
+    this.stopTour();
     cancelAnimationFrame(this.zoomRaf);
     this.stopWheel();
     this.removeTick();
