@@ -88,9 +88,10 @@ export class CameraController {
     window.addEventListener('pointerup', up);
     // Wheel and touchpad pinch zoom towards the point under the cursor, gliding rather than jumping. Captured on
     // the widget so Cesium never sees them; preventDefault also stops the browser's page zoom on Ctrl+wheel.
-    const parent = canvas.parentElement ?? canvas;
+    // A touchpad pinch (Ctrl held) is taken wherever the pointer is, even over a card or label drawn on top of the
+    // map; otherwise the browser zooms and blurs the whole page.
     const wheel = (e: WheelEvent) => {
-      if (e.target !== canvas) return;
+      if (e.target !== canvas && !(e.ctrlKey && this.mapTakesScroll)) return;
       // On the intro (before "Explore the city") the wheel scrolls the page, not the map. Cesium cancels every
       // wheel event that reaches the canvas, so it must not see this one.
       if (!this.mapTakesScroll) {
@@ -119,11 +120,11 @@ export class CameraController {
         this.wheelRaf = requestAnimationFrame(this.wheelStep);
       }
     };
-    parent.addEventListener('wheel', wheel, { capture: true, passive: false });
+    window.addEventListener('wheel', wheel, { capture: true, passive: false });
     this.cleanupPointer = () => {
       canvas.removeEventListener('pointerdown', down);
       window.removeEventListener('pointerup', up);
-      parent.removeEventListener('wheel', wheel, { capture: true });
+      window.removeEventListener('wheel', wheel, { capture: true });
     };
   }
 
