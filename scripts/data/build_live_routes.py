@@ -143,17 +143,18 @@ def main(feed, out):
         trip_path[trip_id] = seen[key]
 
     table = json.loads(Path(__file__).with_name('vizag-route-numbers.json').read_text(encoding='utf-8'))['routes']
+    fmb = json.loads(Path(__file__).with_name('vizag-route-numbers-findmybus.json').read_text(encoding='utf-8'))['routes']
     route_stops = collections.defaultdict(set)
     for trip_id, i in trip_path.items():
         route_stops[trips[trip_id]['route_id']].update(name for _, name in paths[i][1])
     for route_id, r in routes.items():
-        r.append(public_number(r[1], route_stops[route_id], table) if r[2].startswith('City') else '')
+        r.append(fmb.get(route_id) or (public_number(r[1], route_stops[route_id], table) if r[2].startswith('City') else ''))
     named = sorted({(r[3], r[0], r[1]) for r in routes.values() if r[3]})
     print(f'{len(named)} routes with a public number:', named)
 
     with open(out, 'w', encoding='utf-8') as f:
         json.dump({
-            'attribution': 'Bus routes and stops: reclaim.city, github.com/reclaimchennai/apsrtc, from the APSRTC Live Track app; public route numbers: OpenStreetMap wiki (CC BY-SA 2.0)',
+            'attribution': 'Bus routes and stops: reclaim.city, github.com/reclaimchennai/apsrtc, from the APSRTC Live Track app; public route numbers: findmybus.live schedule data (ODbL) and the OpenStreetMap wiki (CC BY-SA 2.0)',
             'licence': 'ODbL-1.0, https://opendatacommons.org/licenses/odbl/1-0/',
             'routes': routes,
             'trips': trip_path,

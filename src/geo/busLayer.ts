@@ -40,7 +40,7 @@ import { LiveBusLayer } from './liveBusLayer';
  * the timetable (services/buses.ts), at the time of day in India shifted by the panel's offset.
  */
 export const BUS_CREDIT = new Credit(
-  'Buses: live GPS (unofficial) where ringed green, otherwise timetable positions. Data © reclaim.city, github.com/reclaimchennai/apsrtc (ODbL 1.0), from APSRTC Live Track; paths © OpenStreetMap contributors; bus models are stylised',
+  'Buses: live GPS (unofficial) where ringed green, otherwise timetable positions. Data © reclaim.city, github.com/reclaimchennai/apsrtc (ODbL 1.0), from APSRTC Live Track; route numbers also from findmybus.live and the OSM wiki; paths © OpenStreetMap contributors; bus models are stylised',
 );
 
 /** Models are drawn within this distance of the camera (metres), the nearest first. */
