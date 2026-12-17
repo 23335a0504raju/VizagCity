@@ -41,6 +41,13 @@ Vizag 3D lets you fly over Visakhapatnam, open its landmarks, look up buildings,
 - A tilt-shift lens for the miniature look.
 - Layouts for desktop and phone, and shareable deep links.
 
+### Phase 1: cinematic, street level and the Control Room
+- A cinematic tour that flies to each landmark along an arc and circles it; clicking the map stops it.
+- Street level: walk the city at eye height with W A S D, starting on the nearest mapped road. There is no collision with buildings.
+- Discover: places around where the camera looks, filtered by kind, or Surprise me, from the bundled OpenStreetMap place index.
+- Night lighting: main and secondary roads glow with street lighting, lit shopfronts, and headlight and tail-light beams on every bus.
+- Control Room: the real city near the camera turns into a glowing hologram further away, coloured by population density, with live bus figures, people per km² at the view centre and people within 1 km.
+
 ### City buses
 - Every bus due on the road at the current time in India, moving along real roads in the left-hand lane.
 - Route panel with the published timetable, stops, departures and a follow camera.
@@ -90,11 +97,13 @@ Frame rates and load times were measured on a development machine, not across a 
 - Roofs are flat. Landmark models are stylised, and many of their dimensions are invented.
 - Most trees show that an area is wooded, not where each tree stands.
 - Buses without a live GPS report are placed from timetables. The live feed is unofficial, delayed by minutes, and not permitted or endorsed by APSRTC that we know of; public route numbers come from findmybus.live's published route table and the OpenStreetMap wiki, and some routes have none.
+- Population density is Meta's High Resolution Population Density estimate (about 30 m cells, 1,933,287 people in the 3D area), modelled from satellite-detected buildings and census totals and smoothed to about 100 m. It describes streets and wards, not individual buildings.
+- Night street lamps and lit shopfronts are decoration: lamp positions are an assumed spacing, and which buildings have a lit shop is random.
 - The data is a snapshot from the time it was downloaded.
 
 ## Data credits
 
-OpenStreetMap contributors (ODbL) · Microsoft Global ML Building Footprints · Google Open Buildings · Copernicus DEM · ESA WorldCover 2021 · APSRTC timetable and live feed by reclaim.city (ODbL) · route numbers from findmybus.live (ODbL) and the OpenStreetMap wiki · openrouteservice by HeiGIT · Cesium ion (optional imagery) · Wikimedia Commons photos
+OpenStreetMap contributors (ODbL) · Microsoft Global ML Building Footprints · Google Open Buildings · Copernicus DEM · ESA WorldCover 2021 · APSRTC timetable and live feed by reclaim.city (ODbL) · route numbers from findmybus.live (ODbL) and the OpenStreetMap wiki · openrouteservice by HeiGIT · Meta High Resolution Population Density Maps (CC BY 4.0) · Cesium ion (optional imagery) · Wikimedia Commons photos
 
 ---
 
