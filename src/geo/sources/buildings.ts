@@ -1,4 +1,5 @@
 import { Cartesian3, Cartesian4, Cesium3DTileset, Cesium3DTileStyle, createOsmBuildingsAsync, Credit, CustomShader, CustomShaderMode, TextureUniform, UniformType } from 'cesium';
+import { APARTMENT_HIDDEN } from '../apartmentModel';
 import { HEIGHT_DATA_COLORS, type BuildingSourceId } from '../config';
 
 /**
@@ -12,6 +13,9 @@ import { HEIGHT_DATA_COLORS, type BuildingSourceId } from '../config';
  *   osmId and name.
  * - cesium-osm: Cesium OSM Buildings via Cesium ion (token required).
  */
+
+/** Footprints the apartment models (apartmentModel.ts) stand in for. */
+const NOT_MODELLED = `\${replaced} !== 1 && ${APARTMENT_HIDDEN.map((id) => `\${osmId} !== '${id}'`).join(' && ')}`;
 
 const PAPER = "color('#efe6d6', 1.0)";
 
@@ -31,7 +35,7 @@ const STYLES: Record<Exclude<BuildingSourceId, 'none'>, { plain: Cesium3DTileSty
     // so tall blocks read clearly. Tiles built without `use` fall back to warm white.
     plain: new Cesium3DTileStyle({
       // Footprints a landmark model stands in for (build_landmarks.py) are hidden; older tiles have no flag.
-      show: '${replaced} !== 1',
+      show: NOT_MODELLED,
       color: {
         conditions: [
           ...(Object.entries(USE_COLORS) as [string, [string, string]][]).map(
@@ -42,7 +46,7 @@ const STYLES: Record<Exclude<BuildingSourceId, 'none'>, { plain: Cesium3DTileSty
       },
     }),
     data: new Cesium3DTileStyle({
-      show: '${replaced} !== 1',
+      show: NOT_MODELLED,
       color: {
         conditions: [
           ["${heightSource} === 'osm-height'", `color('${HEIGHT_DATA_COLORS.height}')`],

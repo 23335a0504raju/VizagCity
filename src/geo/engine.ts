@@ -153,7 +153,6 @@ export class GeoEngine {
     this.camera = new CameraController(this.widget);
     this.overlays = new OverlayLayer(this.widget);
     this.roads = new RoadsLayer(this.widget);
-    (window as any).__dbgWidget = this.widget; // TEMP-DEBUG
     this.models = new LandmarkModels(this.widget);
     this.trees = new TreesLayer(this.widget, this.lowPower, (tileset) => this.lighting.setTrees(tileset));
     this.routeLayer = new RouteLayer(this.widget);

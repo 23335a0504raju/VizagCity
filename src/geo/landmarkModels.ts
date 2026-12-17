@@ -25,6 +25,7 @@ import {
 } from 'cesium';
 import { stadiumParts, type StadiumDoc } from './stadiumModel';
 import { stationParts, type StationDoc } from './stationModel';
+import { apartmentParts, type ApartmentsDoc } from './apartmentModel';
 
 /**
  * Simple 3D models of the landmark objects, built in code (no third-party models). Positions, headings
@@ -36,6 +37,7 @@ const URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-landmark-objects.js
 const STATUES_URL = `${import.meta.env.BASE_URL}data/beach/vizag-beach-statues.json`;
 const STADIUM_URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-stadium.json`;
 const STATION_URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-station.json`;
+const APARTMENTS_URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-apartments.json`;
 const ATTRACTIONS_URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-attractions.json`;
 
 export const MODELS_CREDIT = new Credit('Landmark models: stylised, built in code; positions, outlines and headings from OpenStreetMap (ODbL)');
@@ -575,7 +577,7 @@ interface Anchor {
   parts: Part[];
   landmark: string;
   /** Optional ground slabs from an outline (metres east/north of the anchor), from `depth` below the ground. */
-  slab?: { outline: [number, number][]; height: number; color: string; depth?: number; scale?: number; from?: number }[];
+  slab?: { outline: [number, number][]; height: number; color: string; depth?: number; scale?: number; from?: number; night?: boolean }[];
   /** Extra points whose ground heights the parts need: `build` gets them relative to the anchor's ground. */
   probes?: { lon: number; lat: number }[];
   build?: (rel: number[]) => Part[];
@@ -587,6 +589,9 @@ export class LandmarkModels {
   /** Solid parts, and the few glass ones (drawn in the translucent pass, which writes no depth). */
   private primitives: Primitive[] = [];
   private anchors: Anchor[] = [];
+  /** Lit windows: drawn unshaded, and only at Night. */
+  private windows: Primitive | undefined;
+  private night = false;
 
   constructor(private readonly widget: CesiumWidget) {}
 
@@ -657,6 +662,18 @@ export class LandmarkModels {
     } catch (e) {
       console.warn('[vizag] station unavailable', e);
     }
+    try {
+      const res = await fetch(APARTMENTS_URL);
+      if (res.ok) {
+        const apartments = (await res.json()) as ApartmentsDoc;
+        for (const c of apartments.complexes) {
+          const { parts, slab } = apartmentParts(c);
+          this.anchors.push({ lon: c.lon, lat: c.lat, heading: 0, parts, slab, landmark: `apartments:${c.id}` });
+        }
+      }
+    } catch (e) {
+      console.warn('[vizag] apartments unavailable', e);
+    }
     for (const t of doc.tanks) this.anchors.push({ lon: t.lon, lat: t.lat, heading: 0, parts: tank(t.diameter, t.height), landmark: LANDMARK_OF.tank });
     for (const c of doc.cranes) this.anchors.push({ lon: c.lon, lat: c.lat, heading: c.heading, parts: crane(), landmark: LANDMARK_OF.crane });
   }
@@ -701,6 +718,8 @@ export class LandmarkModels {
     const glass: GeometryInstance[] = [];
     const surfaces: GeometryInstance[] = [];
     const glow: GeometryInstance[] = [];
+    const lit: GeometryInstance[] = [];
+    this.windows = undefined;
     let j = 0;
     this.anchors.forEach((a) => {
       const ground = (padded ? a.ground : undefined) ?? heights[j] ?? 0;
@@ -734,7 +753,7 @@ export class LandmarkModels {
             vertexFormat: VF,
           }),
         );
-        if (poly) instances.push(new GeometryInstance({ geometry: poly, id: a.landmark, attributes: { color: ColorGeometryInstanceAttribute.fromColor(Color.fromCssColorString(s.color)) } }));
+        if (poly) (s.night ? lit : instances).push(new GeometryInstance({ geometry: poly, id: a.landmark, attributes: { color: ColorGeometryInstanceAttribute.fromColor(Color.fromCssColorString(s.color)) } }));
       }
     });
     this.primitives.push(
@@ -745,12 +764,23 @@ export class LandmarkModels {
       if (!list.length) continue;
       this.primitives.push(scene.primitives.add(new Primitive({ geometryInstances: list, appearance: new PerInstanceColorAppearance({ closed: false, translucent: false, flat }), asynchronous: false })));
     }
+    if (lit.length) {
+      this.windows = scene.primitives.add(new Primitive({ geometryInstances: lit, appearance: new PerInstanceColorAppearance({ closed: true, translucent: false, flat: true }), asynchronous: false, show: this.night }));
+      this.primitives.push(this.windows);
+    }
     if (glass.length) {
       this.primitives.push(
         scene.primitives.add(new Primitive({ geometryInstances: glass, appearance: new PerInstanceColorAppearance({ closed: true, translucent: true }), asynchronous: false })),
       );
     }
     scene.requestRender();
+  }
+
+  /** Lit windows show at Night only. */
+  setNight(night: boolean) {
+    this.night = night;
+    if (this.windows) this.windows.show = night;
+    this.widget.scene.requestRender();
   }
 
   destroy() {
