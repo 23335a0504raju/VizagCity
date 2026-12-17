@@ -85,10 +85,10 @@ export const FACADE_SHADER = new CustomShader({
   mode: CustomShaderMode.MODIFY_MATERIAL,
   uniforms: {
     u_night: { type: UniformType.FLOAT, value: 0 },
-    /** Control Room: 1 draws the part of the city beyond u_holoFrom (eye distance, m) as a glowing hologram. */
+    /** Control Room: 1 draws the city outside a circle (u_holoCentre, Earth-fixed metres; u_holoRadius, m) as a glowing hologram. */
     u_holo: { type: UniformType.FLOAT, value: 0 },
-    u_holoFrom: { type: UniformType.FLOAT, value: 1e9 },
-    u_holoTo: { type: UniformType.FLOAT, value: 1e9 },
+    u_holoCentre: { type: UniformType.VEC3, value: new Cartesian3(0, 0, 0) },
+    u_holoRadius: { type: UniformType.FLOAT, value: 1e9 },
     /** 1: the hologram takes its colour from the population grid u_pop (RGBA by lon/lat in u_popBox: W, S, E, N degrees). */
     u_popOn: { type: UniformType.FLOAT, value: 0 },
     u_popBox: { type: UniformType.VEC4, value: new Cartesian4(0, 0, 1, 1) },
@@ -100,10 +100,10 @@ export const FACADE_SHADER = new CustomShader({
     float facadeHash(vec2 p) {
       return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
     }
-    // How much of the hologram this fragment gets: 0 near the camera, 1 beyond u_holoTo.
+    // How much of the hologram this fragment gets: 0 inside the circle, 1 a quarter of its radius beyond it.
     float holoAmount(FragmentInput fsInput) {
       if (u_holo <= 0.0) return 0.0;
-      return u_holo * smoothstep(u_holoFrom, u_holoTo, length(fsInput.attributes.positionEC));
+      return u_holo * smoothstep(u_holoRadius * 0.97, u_holoRadius * 1.22, distance(fsInput.attributes.positionWC, u_holoCentre));
     }
     // The hologram's colour: cyan, or the population density colour at this place.
     vec3 holoTint(FragmentInput fsInput) {
@@ -195,8 +195,8 @@ export const FACADE_SHADER = new CustomShader({
       }
       if (u_holo > 0.0) {
         // The scan line where the real city turns into the hologram.
-        float d = length(fsInput.attributes.positionEC);
-        float band = exp(-pow((d - u_holoFrom) / max(1.0, u_holoFrom * 0.03), 2.0));
+        float d = distance(fsInput.attributes.positionWC, u_holoCentre);
+        float band = exp(-pow((d - u_holoRadius * 1.02) / max(1.0, u_holoRadius * 0.03), 2.0));
         material.emissive += vec3(0.5, 0.9, 1.0) * band * 2.2;
       }
     }

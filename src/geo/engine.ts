@@ -41,6 +41,7 @@ import { TreesLayer } from './treesLayer';
 import { buildingStyle, createBuildings, FACADE_SHADER, OPEN_BUILDINGS_CREDIT } from './sources/buildings';
 import { createTerrain } from './sources/terrain';
 import { createDrawnMap, type MapTone } from './sources/drawnMap';
+import { HoloZone } from './holoZone';
 import { loadRoads } from './sources/roadsData';
 import { loadPopulation } from '../services/population';
 import { loadLocalDem } from '../services/elevation/localDem';
@@ -95,7 +96,7 @@ export class GeoEngine {
   /** The drawn map's water tone (MapTone), rebuilt when the time of day moves to or from Sunset. */
   private drawnTone: MapTone | undefined;
   private retoneTimer = 0;
-  private holoListener: (() => void) | undefined;
+  private readonly holo: HoloZone;
   private destroyed = false;
   private initialised = false;
   private loaderTimer = 0;
@@ -144,8 +145,10 @@ export class GeoEngine {
       scene.camera.moveEnd.addEventListener(() => {
         const c = this.camera.lookingAt();
         if (c) useCityStore.getState().setViewCentre(c);
+        this.fitHolo();
       }),
     );
+    this.holo = new HoloZone(this.widget);
     this.lighting = new LightingController(this.widget);
     this.camera = new CameraController(this.widget);
     this.overlays = new OverlayLayer(this.widget);
@@ -187,6 +190,7 @@ export class GeoEngine {
     const st = useCityStore.getState();
     this.active = { ...st.sources };
     this.lighting.apply(st.timeOfDay, false);
+    this.models.setNight(st.timeOfDay === 'night');
     this.applyCamera(st.cameraRequest, st, true);
     this.sync(st, undefined);
     this.disposers.push(useCityStore.subscribe((s, prev) => this.sync(s, prev)));
@@ -480,8 +484,8 @@ export class GeoEngine {
   }
 
   /**
-   * Control Room: the city beyond about 60 % of the distance to the point in view becomes a hologram, coloured
-   * by population density (services/population.ts) or plain cyan; the nearer part stays the real model.
+   * Control Room: the city outside a circle around the point in view becomes a hologram (holoZone.ts), coloured by
+   * population density (services/population.ts) or plain cyan; inside the circle it stays the real model.
    */
   private syncControl(on: boolean, byPopulation: boolean) {
     const { scene } = this.widget;
@@ -498,19 +502,8 @@ export class GeoEngine {
         })
         .catch((e) => this.notice('population', 'warning', `Population density could not be loaded (${e instanceof Error ? e.message : String(e)}).`));
     }
-    this.holoListener?.();
-    this.holoListener = undefined;
-    if (on) {
-      this.holoListener = scene.preRender.addEventListener(() => {
-        const d = this.camera.focusDistance() ?? scene.camera.positionCartographic.height;
-        FACADE_SHADER.setUniform('u_holoFrom', d * 0.6);
-        FACADE_SHADER.setUniform('u_holoTo', d * 0.9);
-      });
-      this.disposers.push(this.holoListener);
-    } else {
-      FACADE_SHADER.setUniform('u_holoFrom', 1e9);
-      FACADE_SHADER.setUniform('u_holoTo', 1e9);
-    }
+    this.holo.setActive(on);
+    if (on) this.fitHolo(true);
     scene.requestRender();
   }
 
@@ -518,6 +511,14 @@ export class GeoEngine {
    * Street level starts on the nearest mapped road within 250 m of the point in view (so it is not inside a building),
    * facing along the road in the direction the camera already looks; with no road that close, on the spot itself.
    */
+  /** Centres the Control Room's hologram circle on the point in view, with a radius of about 45 % of the distance to it. */
+  private fitHolo(force = false) {
+    if (!useCityStore.getState().control) return;
+    const c = this.camera.lookingAt() ?? OVERVIEW.target;
+    const d = this.camera.focusDistance() ?? this.widget.camera.positionCartographic.height;
+    this.holo.update(c, Math.min(6000, Math.max(180, d * 0.45)), force);
+  }
+
   private async startStreet(on: boolean) {
     if (!on) return this.camera.setStreet(false);
     const here = this.camera.lookingAt();
@@ -684,6 +685,7 @@ export class GeoEngine {
     }
     if (s.timeOfDay !== prev.timeOfDay) {
       this.lighting.apply(s.timeOfDay, true);
+      this.models.setNight(s.timeOfDay === 'night');
       this.surf.setTime(s.timeOfDay);
       // Re-tone the water when the light changes colour, at the end of the transition, not before it.
       window.clearTimeout(this.retoneTimer);
@@ -742,6 +744,7 @@ export class GeoEngine {
     this.landmarks.destroy();
     this.overlays.destroy();
     this.roads.destroy();
+    this.holo.destroy();
     this.trees.destroy();
     this.models.destroy();
     this.routeLayer.destroy();
