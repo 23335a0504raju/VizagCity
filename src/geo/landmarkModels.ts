@@ -24,6 +24,7 @@ import {
   type CesiumWidget,
 } from 'cesium';
 import { stadiumParts, type StadiumDoc } from './stadiumModel';
+import { stationParts, type StationDoc } from './stationModel';
 
 /**
  * Simple 3D models of the landmark objects, built in code (no third-party models). Positions, headings
@@ -34,6 +35,7 @@ import { stadiumParts, type StadiumDoc } from './stadiumModel';
 const URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-landmark-objects.json`;
 const STATUES_URL = `${import.meta.env.BASE_URL}data/beach/vizag-beach-statues.json`;
 const STADIUM_URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-stadium.json`;
+const STATION_URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-station.json`;
 const ATTRACTIONS_URL = `${import.meta.env.BASE_URL}data/landmarks/vizag-attractions.json`;
 
 export const MODELS_CREDIT = new Credit('Landmark models: stylised, built in code; positions, outlines and headings from OpenStreetMap (ODbL)');
@@ -644,6 +646,16 @@ export class LandmarkModels {
       }
     } catch (e) {
       console.warn('[vizag] stadium unavailable', e);
+    }
+    try {
+      const res = await fetch(STATION_URL);
+      if (res.ok) {
+        const station = (await res.json()) as StationDoc;
+        const { parts, slab } = stationParts(station);
+        this.anchors.push({ lon: station.lon, lat: station.lat, heading: 0, parts, slab, landmark: 'station', ground: station.ground });
+      }
+    } catch (e) {
+      console.warn('[vizag] station unavailable', e);
     }
     for (const t of doc.tanks) this.anchors.push({ lon: t.lon, lat: t.lat, heading: 0, parts: tank(t.diameter, t.height), landmark: LANDMARK_OF.tank });
     for (const c of doc.cranes) this.anchors.push({ lon: c.lon, lat: c.lat, heading: c.heading, parts: crane(), landmark: LANDMARK_OF.crane });

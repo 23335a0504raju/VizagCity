@@ -1,6 +1,6 @@
 """Writes the building pads: footprints the app levels the terrain under.
 
-  python -I scripts/data/build_pads.py $W/buildings.npz public/data/buildings-pads.json [min_range_m] [stadium.json]
+  python -I scripts/data/build_pads.py $W/buildings.npz public/data/buildings-pads.json [min_range_m] [stadium.json] [station.json]
 
 With vizag-stadium.json (build_stadium.py), the three stands get no pads of their own and the whole stadium
 gets one, at its ground height, out to 4 m beyond the stands.
@@ -28,7 +28,7 @@ MXD = 111_320 * math.cos(math.radians(17.73))
 MYD = 110_650
 
 
-def main(buildings_path, out_path, min_range=1.0, stadium_path=None):
+def main(buildings_path, out_path, min_range=1.0, stadium_path=None, station_path=None):
     min_range = float(min_range)
     b = np.load(buildings_path)
     rc, rl, co = b['ring_counts'], b['ring_lengths'], b['coords']
@@ -43,6 +43,16 @@ def main(buildings_path, out_path, min_range=1.0, stadium_path=None):
         ring = [(round((st['lon'] + radius * math.cos(a) / MXD) * Q), round((st['lat'] + radius * math.sin(a) / MYD) * Q))
                 for a in np.linspace(0, 2 * math.pi, 48, endpoint=False)]
         out = [int(round(st['ground'] * 10)), *ring[0]]
+        for (x0, y0), (x1, y1) in zip(ring, ring[1:]):
+            out += [x1 - x0, y1 - y0]
+        pads.append(out)
+        pts_total += len(ring)
+    if station_path:
+        # The railway station (build_station.py): one level for the whole site, its footprints get no pads of their own.
+        sn = json.load(open(station_path, encoding='utf-8'))
+        skip |= set(sn['hidden'])
+        ring = [(round(x * Q), round(y * Q)) for x, y in sn['pad']]
+        out = [int(round(sn['ground'] * 10)), *ring[0]]
         for (x0, y0), (x1, y1) in zip(ring, ring[1:]):
             out += [x1 - x0, y1 - y0]
         pads.append(out)
@@ -70,4 +80,4 @@ def main(buildings_path, out_path, min_range=1.0, stadium_path=None):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:6])

@@ -6,7 +6,7 @@ pause between requests, small cells, and results cached per cell so an
 interrupted run resumes instead of starting over. Cells that time out are split
 into four and retried.
 
-Usage: [OSM_BBOX=south,west,north,east] python fetch_osm.py buildings|roads|landuse|coast|trees|landmarks|bus|busstops|statues|attractions <out.json> <cache_dir>
+Usage: [OSM_BBOX=south,west,north,east] python fetch_osm.py buildings|roads|landuse|coast|trees|landmarks|bus|busstops|statues|attractions|station <out.json> <cache_dir>
 Licence of the output: © OpenStreetMap contributors, ODbL 1.0.
 """
 import json
@@ -52,6 +52,10 @@ def query(kind, bb):
         return (f'[out:json][timeout:90];(way["aerialway"]({bb});node["aerialway"]({bb});way["railway"="miniature"]({bb});'
                 f'way["bridge"]["surface"="glass"]({bb});nwr["tourism"="artwork"]["artwork_type"="sculpture"]({bb});'
                 f'node["tourism"="attraction"]({bb}););out tags geom;')
+    if kind == 'station':
+        # The railway station's platforms, tracks and buildings (build_station.py); run with OSM_BBOX=17.715,83.282,17.728,83.297.
+        return (f'[out:json][timeout:90];(nwr["railway"~"^(platform|station|rail)$"]({bb});nwr["public_transport"~"^(platform|station)$"]({bb});'
+                f'nwr["building"~"^(train_station|transportation)$"]({bb}););out tags geom;')
     if kind == 'places':
         # Named places people search for (build_places.py): settlements, colleges, hospitals, stations, temples, malls, parks...
         sel = [
@@ -123,7 +127,7 @@ def fetch(kind, s, w, n, e, cache, depth=0):
 
 def main(kind, out, cache):
     os.makedirs(cache, exist_ok=True)
-    nx, ny = {'buildings': (6, 5), 'roads': (8, 7), 'landuse': (4, 4), 'coast': (2, 2), 'trees': (2, 2), 'landmarks': (1, 1), 'bus': (1, 1), 'busstops': (1, 1), 'statues': (1, 1), 'attractions': (1, 1), 'places': (3, 3)}[kind]
+    nx, ny = {'buildings': (6, 5), 'roads': (8, 7), 'landuse': (4, 4), 'coast': (2, 2), 'trees': (2, 2), 'landmarks': (1, 1), 'bus': (1, 1), 'busstops': (1, 1), 'statues': (1, 1), 'attractions': (1, 1), 'station': (1, 1), 'places': (3, 3)}[kind]
     s0, w0, n0, e0 = COAST_BBOX if kind == 'coast' else PLACES_BBOX if kind == 'places' else (S, W, N, E)
     strip = os.environ.get('OSM_BBOX')  # "south,west,north,east": fetch only this box (e.g. a strip added to the study area)
     if strip:
