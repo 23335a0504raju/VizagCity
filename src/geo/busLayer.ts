@@ -153,7 +153,7 @@ export class BusLayer {
     onFollowEnd: () => void,
     private readonly onHover: (trip: number | null) => void,
   ) {
-    this.live = new LiveBusLayer(widget, heightAt);
+    this.live = new LiveBusLayer(widget, heightAt, light);
     // Taking hold of the map lets go of the bus.
     this.stopFollowing = () => this.follow && onFollowEnd();
     widget.canvas.addEventListener('pointerdown', this.stopFollowing);
@@ -283,7 +283,7 @@ export class BusLayer {
     const taken: Spot[] = [];
     const running = schedule.running(minute);
     if (performance.now() - this.replaced.at > 1000) {
-      this.replaced = { at: performance.now(), trips: replacedTrips(this.live.fresh(), running, minute, schedule, this.timetable) };
+      this.replaced = { at: performance.now(), trips: replacedTrips(this.live.fresh(), this.live.routes, running, minute, schedule, this.timetable) };
     }
     for (const trip of running) {
       // The bus the person picked stays, so that its panel and the camera keep their subject.

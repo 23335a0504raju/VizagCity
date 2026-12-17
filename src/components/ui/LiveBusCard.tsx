@@ -1,44 +1,63 @@
 import { useCallback, useEffect, useState } from 'react';
 import { loadBuses, type BusSchedule } from '../../services/buses';
-import { ageSeconds, ageText, liveRoute, liveRouteName } from '../../services/liveBuses';
+import { ageSeconds, ageText, liveRoute, loadLiveRoutes, nextStop, type LiveRoutes } from '../../services/liveBuses';
 import { loadTimetable, type Timetable } from '../../services/timetable';
 import { liveCardAnchor } from '../../store/labelAnchor';
 import { useCityStore } from '../../store/useCityStore';
 
-/** Card over a live bus, under the mouse or tapped (geo/liveBusLayer.ts places it). */
+/** Card over a live bus, under the mouse, tapped or picked from the list (geo/liveBusLayer.ts places it). */
 export function LiveBusCard() {
   const id = useCityStore((s) => s.liveCard);
   const bus = useCityStore((s) => s.liveBuses.find((b) => b.id === s.liveCard));
+  const drawn = useCityStore((s) => s.liveRoute);
+  const [routes, setRoutes] = useState<LiveRoutes>();
   const [data, setData] = useState<{ schedule: BusSchedule; timetable: Timetable }>();
   useEffect(() => {
-    if (!id || data) return;
+    if (!id) return;
+    void loadLiveRoutes().then(setRoutes, () => undefined);
     void Promise.all([loadBuses(), loadTimetable()]).then(
       ([schedule, timetable]) => setData({ schedule, timetable }),
       () => undefined,
     );
-  }, [id, data]);
+  }, [id]);
 
   const ref = useCallback((el: HTMLDivElement | null) => {
     liveCardAnchor.el = el;
   }, []);
 
-  const route = bus && data ? liveRoute(bus, data.schedule, data.timetable) : undefined;
+  const info = bus && (routes?.info(bus) ?? { number: bus.code, code: bus.code, name: '', type: '' });
+  const path = bus && routes?.path(bus);
+  const next = bus && path ? nextStop(bus, path) : undefined;
+  const city = bus && info && data ? liveRoute(bus, info.code, data.schedule, data.timetable) : undefined;
 
   return (
     <div ref={ref} className="pointer-events-none invisible absolute top-0 left-0 z-[9] opacity-0 will-change-transform">
-      {bus && (
+      {bus && info && (
         <div className="glass-dark pointer-events-auto w-max max-w-[260px] -translate-x-1/2 -translate-y-full rounded-[14px] px-3.5 py-2.5 text-[12.5px] text-ink/70" role="status">
           <div className="flex items-center gap-2">
-            <span className="rounded-md bg-[#15803d] px-1.5 py-0.5 text-[10.5px] font-bold tracking-[0.05em] text-white uppercase">Live GPS</span>
-            <b className="font-mono text-[13px] text-ink">{bus.code}</b>
+            <span className="rounded-md bg-[#15803d] px-1.5 py-0.5 font-mono text-[13px] font-bold text-white">{info.number}</span>
+            <span className="text-[10.5px] font-bold tracking-[0.05em] text-[#15803d] uppercase">Live GPS</span>
           </div>
-          <b className="mt-1 block text-[13.5px] leading-snug font-semibold text-ink">{liveRouteName(bus) || 'Route not named'}</b>
-          <span className="block">Position from {ageText(ageSeconds(bus))}</span>
-          {route !== undefined && (
-            <button type="button" onClick={() => useCityStore.getState().selectBusRoute(route)} className="mt-1 block font-semibold text-teal hover:underline">
-              Route timetable →
-            </button>
-          )}
+          <b className="mt-1 block text-[13.5px] leading-snug font-semibold text-ink">{info.name || 'Route not named'}</b>
+          {info.type && <span className="block text-[11.5px]">{info.type}{info.number !== info.code && ` · APSRTC code ${info.code}`}</span>}
+          {next && <span className="block">Next stop: {next}</span>}
+          <span className="block">
+            {(bus.speed ?? 0) < 1 ? 'Stopped at its last report, ' : 'Last GPS report '}
+            {ageText(ageSeconds(bus))}
+          </span>
+          {(bus.speed ?? 0) >= 1 && <span className="block text-[11.5px]">Movement since then is estimated.</span>}
+          <div className="mt-1 flex flex-wrap gap-x-3">
+            {path && (
+              <button type="button" onClick={() => useCityStore.setState({ liveRoute: drawn === bus.id ? null : bus.id, livePinned: true })} className="font-semibold text-teal hover:underline">
+                {drawn === bus.id ? 'Hide route' : 'Show route'}
+              </button>
+            )}
+            {city !== undefined && (
+              <button type="button" onClick={() => useCityStore.getState().selectBusRoute(city)} className="font-semibold text-teal hover:underline">
+                Timetable →
+              </button>
+            )}
+          </div>
           <span className="mt-1 block text-[11px] text-ink/55">Unofficial feed (reclaim.city)</span>
         </div>
       )}

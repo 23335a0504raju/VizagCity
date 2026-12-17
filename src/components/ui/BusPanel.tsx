@@ -5,6 +5,7 @@ import { busClock, formatClock, loadBuses, metresBetween, type BusSchedule } fro
 import { useCityStore } from '../../store/useCityStore';
 import { CloseIcon } from './icons';
 import { SheetGrip, useSheet } from './PhoneSheet';
+import { LiveList } from './LiveList';
 import { PlanTab } from './PlanTab';
 import { whereAmI } from '../../services/busLinks';
 
@@ -29,7 +30,7 @@ export function BusPanel() {
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [near, setNear] = useState<{ busy?: boolean; error?: string; stops?: { id: number; name: string; metres: number }[] }>();
-  const [tab, setTab] = useState<'routes' | 'plan'>('routes');
+  const [tab, setTab] = useState<'live' | 'routes' | 'plan'>('routes');
   // On a phone the panel opens compact (time and search); the grip, the search box or a tab opens it fully.
   const [size, setSize] = useSheet(on);
   // Whole minutes only: the panel shows no seconds, so it re-renders once a minute of bus time, not on a timer.
@@ -158,7 +159,7 @@ export function BusPanel() {
       {failed && <p className="mt-2 text-[12.5px] text-laterite">The bus timetable could not be loaded.</p>}
 
       <div className="mt-2 flex gap-1.5 max-md:group-data-[sheet=peek]/sheet:hidden" role="tablist" aria-label="Buses">
-        {(['routes', 'plan'] as const).map((t) => (
+        {(['routes', 'live', 'plan'] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -170,13 +171,18 @@ export function BusPanel() {
             }}
             className={`rounded-full px-3 py-1 text-[12px] font-semibold ${tab === t ? 'bg-ink text-card' : 'bg-ink/[0.06] text-ink/70 hover:bg-ink/[0.12]'}`}
           >
-            {t === 'routes' ? 'Routes' : 'Plan a trip'}
+            {t === 'routes' ? 'Routes' : t === 'live' ? `Live ${live}` : 'Plan a trip'}
           </button>
         ))}
       </div>
       {tab === 'plan' && schedule && (
         <div className="flex min-h-0 flex-1 flex-col max-md:group-data-[sheet=peek]/sheet:hidden">
           <PlanTab schedule={schedule} minute={minute} />
+        </div>
+      )}
+      {tab === 'live' && (
+        <div className="flex min-h-0 flex-1 flex-col max-md:group-data-[sheet=peek]/sheet:hidden">
+          <LiveList />
         </div>
       )}
       {tab === 'routes' && (<>

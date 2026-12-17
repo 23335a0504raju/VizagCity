@@ -14,6 +14,10 @@ export interface LiveBus {
   routeId: string;
   lon: number;
   lat: number;
+  /** Degrees clockwise from north, as the bus reported it. */
+  bearing?: number;
+  /** Metres a second, as the bus reported it. */
+  speed?: number;
   /** When the bus reported this position (Unix seconds). */
   seen: number;
 }
@@ -29,13 +33,97 @@ export const ageSeconds = (b: LiveBus, now = Date.now()) => Math.max(0, now / 10
 
 export const ageText = (seconds: number) => (seconds < 90 ? `${Math.round(seconds / 10) * 10 || 10} s ago` : `${Math.round(seconds / 60)} min ago`);
 
-/** "f017-gulivindada-r-k-beach" -> "Gulivindada R K Beach": the feed names a route's two ends only in its id. */
-export const liveRouteName = (b: LiveBus) =>
-  b.routeId
-    .split('-')
-    .slice(1)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
+const M_LAT = 110_650;
+const M_LON = 111_320 * Math.cos((17.73 * Math.PI) / 180);
+
+/** A trip's path inside the map and the stops on it (public/data/buses/vizag-live-routes.json). */
+export interface LivePath {
+  lon: Float64Array;
+  lat: Float64Array;
+  /** Metres from the start to each point. */
+  along: Float64Array;
+  stops: { name: string; lon: number; lat: number; along: number }[];
+}
+
+export class LiveRoutes {
+  private readonly cache = new Map<number, LivePath>();
+
+  constructor(
+    private readonly doc: { routes: Record<string, [string, string, string, string?]>; trips: Record<string, number>; paths: [number[], [number, string][]][] },
+  ) {}
+
+  /**
+   * The route's number (the public one where the wiki table matches it, else APSRTC's code), APSRTC's code, name
+   * and service type.
+   */
+  info(b: LiveBus): { number: string; code: string; name: string; type: string } {
+    const r = this.doc.routes[b.routeId];
+    return r ? { number: r[3] || r[0], code: r[0], name: r[1], type: r[2] } : { number: b.code, code: b.code, name: '', type: '' };
+  }
+
+  path(b: LiveBus): LivePath | undefined {
+    const i = this.doc.trips[b.id];
+    if (i === undefined) return undefined;
+    let out = this.cache.get(i);
+    if (out) return out;
+    const [flat, marks] = this.doc.paths[i];
+    const n = flat.length / 2;
+    const made: LivePath = { lon: new Float64Array(n), lat: new Float64Array(n), along: new Float64Array(n), stops: [] };
+    let x = 0;
+    let y = 0;
+    for (let k = 0; k < n; k++) {
+      x += flat[2 * k];
+      y += flat[2 * k + 1];
+      made.lon[k] = x / 1e5;
+      made.lat[k] = y / 1e5;
+      if (k) made.along[k] = made.along[k - 1] + Math.hypot((made.lon[k] - made.lon[k - 1]) * M_LON, (made.lat[k] - made.lat[k - 1]) * M_LAT);
+    }
+    made.stops = marks.map(([k, name]) => ({ name, lon: made.lon[k], lat: made.lat[k], along: made.along[k] }));
+    out = made;
+    this.cache.set(i, out);
+    return out;
+  }
+}
+
+/** Where a point falls on a path: metres along it and metres off it. */
+export function snap(path: LivePath, p: { lon: number; lat: number }): { along: number; off: number } {
+  let best = { along: 0, off: Infinity };
+  for (let i = 1; i < path.lon.length; i++) {
+    const ax = (path.lon[i - 1] - p.lon) * M_LON;
+    const ay = (path.lat[i - 1] - p.lat) * M_LAT;
+    const dx = (path.lon[i] - path.lon[i - 1]) * M_LON;
+    const dy = (path.lat[i] - path.lat[i - 1]) * M_LAT;
+    const t = Math.min(1, Math.max(0, -(ax * dx + ay * dy) / Math.max(1e-9, dx * dx + dy * dy)));
+    const off = Math.hypot(ax + t * dx, ay + t * dy);
+    if (off < best.off) best = { along: path.along[i - 1] + t * (path.along[i] - path.along[i - 1]), off };
+  }
+  return best;
+}
+
+export function pointOn(path: LivePath, metres: number): { lon: number; lat: number } {
+  let i = 1;
+  while (i < path.along.length - 1 && path.along[i] < metres) i++;
+  const t = Math.min(1, Math.max(0, (metres - path.along[i - 1]) / Math.max(1e-6, path.along[i] - path.along[i - 1])));
+  return { lon: path.lon[i - 1] + (path.lon[i] - path.lon[i - 1]) * t, lat: path.lat[i - 1] + (path.lat[i] - path.lat[i - 1]) * t };
+}
+
+/** The first stop ahead of the bus, when it is near enough its path for that to mean something. */
+export function nextStop(b: LiveBus, path: LivePath): string | undefined {
+  const at = snap(path, b);
+  return at.off > 80 ? undefined : path.stops.find((s) => s.along > at.along + 30)?.name;
+}
+
+let routes: Promise<LiveRoutes> | undefined;
+
+export function loadLiveRoutes(): Promise<LiveRoutes> {
+  routes ??= (async () => {
+    const res = await fetch(`${import.meta.env.BASE_URL}data/buses/vizag-live-routes.json`);
+    if (!res.ok) throw new Error(`live routes: HTTP ${res.status}`);
+    return new LiveRoutes(await res.json());
+  })();
+  routes.catch(() => (routes = undefined));
+  return routes;
+}
 
 export async function fetchLive(signal?: AbortSignal): Promise<LiveBus[]> {
   const res = await fetch(`${import.meta.env.BASE_URL}api/live`, { signal });
@@ -44,8 +132,8 @@ export async function fetchLive(signal?: AbortSignal): Promise<LiveBus[]> {
 }
 
 /** The city route of the timetable a live bus belongs to: by its service number if possible, else its code. */
-export function liveRoute(b: LiveBus, schedule: BusSchedule, timetable?: Timetable): number | undefined {
-  const codes = schedule.routes.map((r, i) => (r.code === b.code ? i : -1)).filter((i) => i >= 0);
+export function liveRoute(b: LiveBus, number: string, schedule: BusSchedule, timetable?: Timetable): number | undefined {
+  const codes = schedule.routes.map((r, i) => (r.code === number ? i : -1)).filter((i) => i >= 0);
   return codes.find((i) => timetable?.directions(i).some((d) => d.trips.some((t) => t.service === b.service))) ?? codes[0];
 }
 
@@ -54,7 +142,7 @@ export function liveRoute(b: LiveBus, schedule: BusSchedule, timetable?: Timetab
  * service number, else the nearest running bus of the same route code. A guess where the two copies of the
  * timetable differ.
  */
-export function replacedTrips(live: LiveBus[], running: number[], minute: number, schedule: BusSchedule, timetable?: Timetable): Set<number> {
+export function replacedTrips(live: LiveBus[], routes: LiveRoutes | undefined, running: number[], minute: number, schedule: BusSchedule, timetable?: Timetable): Set<number> {
   const out = new Set<number>();
   for (const bus of live) {
     let best: number | undefined;
@@ -63,7 +151,7 @@ export function replacedTrips(live: LiveBus[], running: number[], minute: number
       if (out.has(i)) continue;
       const trip = schedule.trips[i];
       const route = schedule.patterns[trip.pattern].route;
-      if (schedule.routes[route].code !== bus.code) continue;
+      if (schedule.routes[route].code !== (routes?.info(bus).code ?? bus.code)) continue;
       if (timetable?.directions(route).some((d) => d.trips.some((t) => t.id === trip.timetable && t.service === bus.service))) {
         best = i;
         break;

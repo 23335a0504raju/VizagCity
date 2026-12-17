@@ -70,6 +70,11 @@ interface CityState {
   liveBuses: LiveBus[];
   liveError: boolean;
   liveCard: string | null;
+  /** The card stays (tapped, or picked from the list); the live bus whose route is drawn. */
+  livePinned: boolean;
+  liveRoute: string | null;
+  /** Fly to a live bus and keep its card up. */
+  focusLive: (id: string) => void;
   timeOfDay: TimeOfDay;
   isDrawerOpen: boolean;
   cameraRequest: CameraRequest;
@@ -211,6 +216,15 @@ export const useCityStore = create<CityState>((set, get) => ({
   liveBuses: [],
   liveError: false,
   liveCard: null,
+  livePinned: false,
+  liveRoute: null,
+  focusLive: (id) =>
+    set((s) => {
+      const bus = s.liveBuses.find((b) => b.id === id);
+      return bus
+        ? { liveCard: id, livePinned: true, busFollow: false, autoRotate: false, cameraRequest: { kind: 'place', location: { lon: bus.lon, lat: bus.lat }, key: s.cameraRequest.key + 1 } }
+        : {};
+    }),
   isSceneReady: false,
   loadProgress: 0.02,
   loadStep: 'Initialising the geographic engine',

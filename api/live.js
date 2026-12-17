@@ -30,7 +30,7 @@ async function read() {
     if (!(time - seen <= MAX_AGE_S)) continue;
     // A trip id reads <route code>_<service number>_<depot>.
     const [code, number] = String(id).split('_');
-    buses.push({ id: String(id), code, service: `${code}/${number}`, routeId: String(v.trip.routeId ?? ''), lon: p.longitude, lat: p.latitude, seen });
+    buses.push({ id: String(id), code, service: `${code}/${number}`, routeId: String(v.trip.routeId ?? ''), lon: p.longitude, lat: p.latitude, bearing: p.bearing, speed: p.speed, seen });
   }
   return JSON.stringify({ time, buses });
 }
