@@ -72,6 +72,8 @@ const CARRY_S = 120;
 const MOVING_MPS = 1;
 /** A report further behind the drawn bus than this (m) moves it back at once; a smaller gap, it waits. */
 const BACK_M = 150;
+/** A report this near its trip's path is drawn on the path (the GPS is a few tens of metres out); further off, it is a dot only. */
+const SNAP_M = 100;
 
 /**
  * Buses from live GPS (services/liveBuses.ts): a 3D bus near the camera, a ringed dot from further off, labelled
@@ -255,7 +257,7 @@ export class LiveBusLayer {
   /** Where the report falls on the trip's path, if it is on it. */
   private place(m: Moving) {
     const at = snap(m.path!, m.bus);
-    m.reportAt = at.off < 60 ? at.along : undefined;
+    m.reportAt = at.off < SNAP_M ? at.along : undefined;
     m.drawnAt ??= m.reportAt;
   }
 
@@ -309,7 +311,8 @@ export class LiveBusLayer {
       const position = Cartesian3.fromDegrees(at.lon, at.lat, ground + 0.1);
       const distance = Cartesian3.distance(camera.positionWC, position);
       const faded = (selected !== undefined && (this.routes?.info(m.bus).code ?? m.bus.code) !== selected) || (chosen !== null && chosen !== id);
-      const modelled = distance < MODEL_RANGE && !faded;
+      // A bus that is off its path (or has none) stays a dot: its raw GPS point is often inside a building.
+      const modelled = distance < MODEL_RANGE && !faded && m.reportAt !== undefined;
       if (modelled && !m.model && !m.loading) void this.addModel(m);
       if (m.model) {
         m.model.show = modelled;

@@ -121,10 +121,16 @@ export class CameraController {
       }
     };
     window.addEventListener('wheel', wheel, { capture: true, passive: false });
+    // Safari's pinch gestures zoom the page the same way.
+    const gesture = (e: Event) => this.mapTakesScroll && e.preventDefault();
+    document.addEventListener('gesturestart', gesture);
+    document.addEventListener('gesturechange', gesture);
     this.cleanupPointer = () => {
       canvas.removeEventListener('pointerdown', down);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('wheel', wheel, { capture: true });
+      document.removeEventListener('gesturestart', gesture);
+      document.removeEventListener('gesturechange', gesture);
     };
   }
 
