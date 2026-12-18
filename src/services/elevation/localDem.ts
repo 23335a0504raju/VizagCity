@@ -68,16 +68,43 @@ export function loadLocalDem(): Promise<LocalDem> {
   return pending;
 }
 
+/**
+ * fetch() with retries: core.bin is 1.5 MB gzipped and can take 10 s or more on mobile data, where one dropped
+ * request used to leave the whole visit on a flat globe. Retries network errors and 5xx answers, 4 tries in all.
+ */
+async function fetchRetry(url: string): Promise<Response> {
+  let last: unknown;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 1500 * 2 ** (attempt - 1)));
+    try {
+      const res = await fetch(url);
+      if (res.ok || res.status < 500) return res;
+      last = new Error(`HTTP ${res.status}`);
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
+}
+
 async function load(): Promise<LocalDem> {
-  const metaRes = await fetch(`${BASE}vizag-dem.json`);
+  const metaRes = await fetchRetry(`${BASE}vizag-dem.json`);
   if (!metaRes.ok) throw new Error(`terrain metadata: HTTP ${metaRes.status}`);
   const meta = (await metaRes.json()) as DemMeta;
   const grids = await Promise.all(
     (['core', 'outer'] as const).map(async (name) => {
       const g = meta.grids[name];
-      const res = await fetch(`${BASE}${g.file}`);
-      if (!res.ok) throw new Error(`terrain ${name}: HTTP ${res.status}`);
-      const buf = await res.arrayBuffer();
+      let buf: ArrayBuffer | undefined;
+      // The body can also break off mid-download: read it inside the retry.
+      for (let attempt = 0; !buf; attempt++) {
+        const res = await fetchRetry(`${BASE}${g.file}`);
+        if (!res.ok) throw new Error(`terrain ${name}: HTTP ${res.status}`);
+        try {
+          buf = await res.arrayBuffer();
+        } catch (e) {
+          if (attempt >= 2) throw e;
+        }
+      }
       if (buf.byteLength !== g.width * g.height * 2) throw new Error(`terrain ${name}: unexpected size`);
       return { ...g, data: new Int16Array(buf) } as Grid;
     }),

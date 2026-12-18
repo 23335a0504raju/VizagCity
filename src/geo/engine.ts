@@ -280,7 +280,7 @@ export class GeoEngine {
 
   // ---------------------------------------------------------------- sources
 
-  private async setTerrain(id: TerrainSourceId) {
+  private async setTerrain(id: TerrainSourceId, retry = 0) {
     const order: TerrainSourceId[] = [id, ...(['copernicus', 'ellipsoid'] as const).filter((x) => x !== id)];
     for (const candidate of order) {
       try {
@@ -289,7 +289,15 @@ export class GeoEngine {
         this.widget.terrainProvider = provider;
         this.dem = dem ?? this.dem;
         this.active.terrain = candidate;
+        if (candidate === id && retry > 0 && !this.destroyed) useCityStore.getState().dismissNotice('terrain');
         if (candidate !== id) this.notice('terrain', 'warning', `The selected terrain could not be loaded, so ${candidate === 'copernicus' ? 'Copernicus GLO-30' : 'a flat globe'} is shown instead.`);
+        // On a flat globe (usually a dropped download on mobile data), try the real terrain again a little later and
+        // swap it in quietly if it arrives.
+        if (candidate === 'ellipsoid' && retry < 3) {
+          window.setTimeout(() => {
+            if (!this.destroyed && this.active.terrain === 'ellipsoid') void this.setTerrain(id, retry + 1);
+          }, 8000 * (retry + 1));
+        }
         break;
       } catch (e) {
         console.warn('[vizag] terrain failed', candidate, e);
