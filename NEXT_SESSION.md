@@ -1,6 +1,6 @@
 # Handoff: next session
 
-Updated 2026-12-16. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
+Updated 2026-12-18. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
 
 ## Prompt for the next chat (paste this)
 
@@ -28,6 +28,18 @@ For each change: look at it in the running app first (phone size too) and say wh
 data exists. Keep positions and facts real, say what is invented, show me screenshots, measure frame
 rate before and after (alternating old and new), commit when a piece is finished, push only when I say.
 ```
+
+## Session 2026-12-18 (local commits, not pushed)
+
+The user asked to finish leftovers: walk-mode collision, Thotlakonda and places, phone layout and the cricket field gap, and "the buildings and some places correct formation" (they named RK Beach / Beach Road, the high-rise models, and the Port / Steel Plant area).
+
+- **Street level** (`745e78d`): walls stop the walker. `CameraController.blocked` casts `Scene.pickFromRay` (private API) at waist height. Its hit position came back empty (pick depth unread), so the pick camera's far plane is limited to one probe interval plus 1 m instead. One probe per 5° direction every 120 ms; it slides along walls and ignores trees. Walking costs 29-30 vs 31-33 fps. Touch screens get `StreetPad.tsx` (stick, push to the rim to run, Leave button); the landmark strip hides at street level.
+- **Phones** (`745e78d`): the cricket field gap is confirmed and fixed. Coarse terrain tiles (over 6 m spacing) skipped every pad; now a pad at least 8 samples wide applies at any spacing. From 1500 m at 390x844, terrain above the field went from 47 of 317 sampled points (up to 2.66 m) to 0. Also: a compact Control Room (details fold away, capped above the bus sheet), the tour caption at the top, and live bus labels fading by 3 km on phones and 5.5 km on desktop (was 9 km).
+- **High-rises** (`06f4ab5`): separate window panes in 3.4 m bays instead of a glass band on every floor; Night lights single windows. About 5-8 % lower fps at close views of the towers.
+- **Industrial belt + RK Beach** (`f924070`): the landmarks extract now covers the whole belt and adds chimneys and goods conveyors (see scripts/data/README step 15/16). 8 heightless Microsoft boxes on the Beach Road sand are hidden. Tiles are `tilesetVersion` 10. The models went from 78k to 156k triangles, within fps noise (shown vs hidden, same page).
+- **Thotlakonda** (`cd4724d`): 14th landmark, with facts from Wikipedia (accessed 2026-12-18) and a CC BY-SA photo. OSM has only the outline, so the ruins layout is invented and the card says so. Still unverified: who manages the site (Wikipedia doesn't say).
+- Not done: trees were not rebuilt around the new tanks (industrial land use, none seen). The Vizag Port pin still sits in the harbour water (the port area's centroid). The steel plant has no blast furnace or coke oven models: OSM maps none.
+- Browser checks used a CDP script on Node's WebSocket (scratchpad `cdp.mjs`, `lib.mjs`), Chrome from `~/.cache/puppeteer`. Restart the test server after code edits, or the store import is a different instance.
 
 ## Status after the 2026-12-15 night session (local commits a6364ad, 7349aa0; not pushed)
 

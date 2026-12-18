@@ -31,7 +31,7 @@ Vizag 3D lets you fly over Visakhapatnam, open its landmarks, look up buildings,
 - Terrain from the 30 m Copernicus elevation model.
 - Roads painted with lanes, kerbs, zebra crossings and flyovers.
 - Sea, beaches with animated surf, forests and ground cover.
-- 3D models of places including Simhachalam temple, Kailasagiri, the cricket stadium, the INS Kursura submarine museum, the TU-142 aircraft museum, the port and Visakhapatnam Junction railway station (platforms and rails from OpenStreetMap, canopies invented).
+- 3D models of places including Simhachalam temple, Kailasagiri, the cricket stadium, the INS Kursura submarine museum, the TU-142 aircraft museum, the port, the refinery and steel plant's tanks, chimneys and conveyors, the Thotlakonda Buddhist ruins (layout invented) and Visakhapatnam Junction railway station (platforms and rails from OpenStreetMap, canopies invented).
 
 ### Exploring
 - Fly to any landmark and read its story, with sources.
@@ -43,7 +43,7 @@ Vizag 3D lets you fly over Visakhapatnam, open its landmarks, look up buildings,
 
 ### Phase 1: cinematic, street level and the Control Room
 - A cinematic tour that flies to each landmark along an arc and circles it; clicking the map stops it.
-- Street level: walk the city at eye height with W A S D, starting on the nearest mapped road. There is no collision with buildings.
+- Street level: walk the city at eye height with W A S D (an on-screen stick on touch screens), starting on the nearest mapped road. Walls stop you and you slide along them; trees don't.
 - Discover: places around where the camera looks, filtered by kind, or Surprise me, from the bundled OpenStreetMap place index.
 - Night lighting: main and secondary roads glow with street lighting, lit shopfronts, and headlight and tail-light beams on every bus.
 - Control Room: the real city near the camera turns into a glowing hologram further away, coloured by population density, with live bus figures, people per km² at the view centre and people within 1 km.
