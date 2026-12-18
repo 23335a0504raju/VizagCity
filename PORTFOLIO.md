@@ -31,7 +31,7 @@ Vizag 3D lets you fly over Visakhapatnam, open its landmarks, look up buildings,
 - Terrain from the 30 m Copernicus elevation model.
 - Roads painted with lanes, kerbs, zebra crossings and flyovers.
 - Sea, beaches with animated surf, forests and ground cover.
-- 3D models of places including Simhachalam temple, Kailasagiri, the cricket stadium, the INS Kursura submarine museum, the TU-142 aircraft museum, the port, the refinery and steel plant's tanks, chimneys and conveyors, the Thotlakonda Buddhist ruins (layout invented) and Visakhapatnam Junction railway station (platforms and rails from OpenStreetMap, canopies invented).
+- 3D models of places including Simhachalam temple, Kailasagiri, the cricket stadium, the INS Kursura submarine museum, the TU-142 aircraft museum, the port, the refinery and steel plant's tanks, chimneys and conveyors, a stylised blast furnace and gas holders placed from satellite-derived heights, the Thotlakonda Buddhist ruins (layout invented) and Visakhapatnam Junction railway station (platforms and rails from OpenStreetMap, canopies invented).
 
 ### Exploring
 - Fly to any landmark and read its story, with sources.

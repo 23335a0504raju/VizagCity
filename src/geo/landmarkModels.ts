@@ -475,6 +475,99 @@ function chimney(h: number, d: number): Part[] {
   return parts;
 }
 
+/**
+ * Steel plant structures read from Google's 2.5D building heights (2023): OSM maps neither the blast furnaces nor the
+ * gas holders, so what each one is, is a guess from its shape. Positions, diameters and heights are measured from the
+ * raster (half-maximum outline, 90th percentile height); everything else is invented. See NEXT_SESSION.md 2026-12-18.
+ */
+const STEEL_FURNACE = { lon: 83.19176, lat: 17.62047, height: 74, conveyorBearing: 27 };
+/** Round flat-topped structures 35-58 m across, read as gas holders. */
+const STEEL_GAS_HOLDERS = [
+  { lon: 83.18878, lat: 17.61153, d: 37, h: 77 },
+  { lon: 83.19225, lat: 17.61808, d: 57, h: 68 },
+  { lon: 83.18963, lat: 17.61436, d: 35, h: 61 },
+  { lon: 83.19295, lat: 17.62057, d: 58, h: 58 },
+];
+
+/** A dry gas holder: a tall panelled drum with pilasters, ring girders, a shallow roof and a stair tower. */
+function gasHolder(d: number, h: number): Part[] {
+  const r = d / 2;
+  const roof = Math.min(0.08 * d, 4);
+  const body = h - roof;
+  const parts: Part[] = [{ shape: { cyl: { length: body + 1, top: r, bottom: r, slices: 28 } }, at: [0, 0, (body - 1) / 2], color: '#a9b0b3' }];
+  const PIL = 14;
+  for (let k = 0; k < PIL; k++) {
+    const a = (k / PIL) * 2 * Math.PI;
+    parts.push({ shape: { box: [0.9, 0.9, body] }, at: [Math.cos(a) * (r + 0.35), Math.sin(a) * (r + 0.35), body / 2], color: '#7c8589' });
+  }
+  for (let z = 12; z < body - 2; z += 12) parts.push({ shape: { cyl: { length: 0.7, top: r + 0.5, bottom: r + 0.5, slices: 28 } }, at: [0, 0, z], color: '#7c8589' });
+  parts.push({ shape: { ell: [r, r, roof] }, at: [0, 0, body], color: '#8e979b' });
+  // Stair tower on the south side with a walkway to the roof.
+  parts.push({ shape: { box: [4, 4, h + 1] }, at: [0, -(r + 2.6), (h + 1) / 2 - 1], color: '#676f74' });
+  parts.push({ shape: { box: [2, 3.2, 0.5] }, at: [0, -(r + 0.4), body + 0.5], color: '#676f74' });
+  parts.push({ shape: { ell: [0.5, 0.5, 0.5] }, at: [0, 0, body + roof + 0.3], color: '#ff3b30', glow: true });
+  return parts;
+}
+
+/**
+ * A blast furnace, stylised: casthouse, refractory-lined shell inside a steel tower, top with bleeder pipes, a downcomer
+ * to a dust catcher, a row of four hot blast stoves and an inclined charging conveyor along the gallery the height
+ * raster shows (bearing `bearing`, degrees from north). Only the position, the height and the conveyor's line are from
+ * data.
+ */
+function blastFurnace(h: number, bearing: number): Part[] {
+  const parts: Part[] = [];
+  const IRON = '#5a4a43';
+  const STEEL = '#6c7378';
+  const RUST = '#8a6b57';
+  // Casthouse around the base.
+  parts.push({ shape: { box: [48, 34, 18] }, at: [-4, 0, 9], color: RUST });
+  parts.push({ shape: { box: [48.6, 34.6, 1] }, at: [-4, 0, 18.5], color: '#6f5646' });
+  // Furnace shell: bosh and stack.
+  parts.push({ shape: { cyl: { length: 26, top: 7.2, bottom: 8.6, slices: 20 } }, at: [0, 0, 18 + 13], color: IRON });
+  parts.push({ shape: { cyl: { length: 14, top: 5.4, bottom: 7.2, slices: 20 } }, at: [0, 0, 44 + 7], color: IRON });
+  // Tower frame: corner columns and ring girders.
+  const top = h - 14;
+  for (const [x, y] of [[-10, -10], [10, -10], [10, 10], [-10, 10]]) parts.push({ shape: { box: [1.3, 1.3, top] }, at: [x, y, top / 2], color: STEEL });
+  for (let z = 24; z <= top; z += 10) {
+    parts.push({ shape: { box: [21.3, 0.8, 0.9] }, at: [0, -10, z], color: STEEL }, { shape: { box: [21.3, 0.8, 0.9] }, at: [0, 10, z], color: STEEL });
+    parts.push({ shape: { box: [0.8, 21.3, 0.9] }, at: [-10, 0, z], color: STEEL }, { shape: { box: [0.8, 21.3, 0.9] }, at: [10, 0, z], color: STEEL });
+  }
+  // Top platform, charging house and the four uptakes / bleeders.
+  parts.push({ shape: { box: [22, 22, 1.2] }, at: [0, 0, top], color: STEEL });
+  parts.push({ shape: { box: [9, 9, 8] }, at: [0, 0, top + 4.6], color: '#7d8489' });
+  for (const [x, y] of [[-3.2, -3.2], [3.2, -3.2], [3.2, 3.2], [-3.2, 3.2]]) parts.push({ shape: { cyl: { length: h - top + 1, top: 0.8, bottom: 0.9, slices: 10 } }, at: [x, y, (top + h) / 2], color: '#4f5357' });
+  // Downcomer to the dust catcher (west).
+  const dc: [number, number] = [-34, -12];
+  parts.push(beam([-3, -1, top - 2], [dc[0], dc[1], 38], 2.6, 2.6, '#4f5357'));
+  parts.push({ shape: { cyl: { length: 16, top: 6, bottom: 6, slices: 18 } }, at: [dc[0], dc[1], 30], color: '#6b6e70' });
+  parts.push({ shape: { cyl: { length: 9, top: 6, bottom: 1.4, slices: 18 } }, at: [dc[0], dc[1], 17.5], color: '#6b6e70' });
+  for (const [x, y] of [[-4, -4], [4, -4], [4, 4], [-4, 4]]) parts.push({ shape: { box: [0.9, 0.9, 22] }, at: [dc[0] + x, dc[1] + y, 11], color: STEEL });
+  // Hot blast stoves in a row to the east, with the hot blast main to the furnace.
+  const SX = 30;
+  for (const y of [-19, -7, 5, 17]) {
+    parts.push({ shape: { cyl: { length: 44, top: 4.6, bottom: 4.6, slices: 18 } }, at: [SX, y, 22], color: '#8f8a83' });
+    parts.push({ shape: { ell: [4.6, 4.6, 3.4] }, at: [SX, y, 44], color: '#8f8a83' });
+    parts.push({ shape: { cyl: { length: 0.6, top: 4.9, bottom: 4.9, slices: 18 } }, at: [SX, y, 30], color: STEEL });
+  }
+  parts.push(beam([SX - 5, -19, 24], [SX - 5, 17, 24], 2.2, 2.2, '#4f5357'));
+  parts.push(beam([SX - 5, -1, 24], [8.8, -1, 24], 2.2, 2.2, '#4f5357'));
+  // Inclined charging conveyor up to the top, on trestles.
+  const ux = Math.sin(CMath.toRadians(bearing));
+  const uy = Math.cos(CMath.toRadians(bearing));
+  const L = 185;
+  const foot: [number, number, number] = [ux * L, uy * L, 6];
+  const head: [number, number, number] = [ux * 9, uy * 9, top + 3];
+  parts.push(beam(foot, head, 3.4, 2.8, '#9a9c97'));
+  for (let s = 20; s < L - 20; s += 22) {
+    const f = (L - s) / (L - 9);
+    const z = 6 + (top + 3 - 6) * (1 - f);
+    parts.push({ shape: { box: [1.1, 1.1, z - 1.4] }, at: [ux * s, uy * s, (z - 1.4) / 2], color: STEEL });
+  }
+  parts.push({ shape: { ell: [0.6, 0.6, 0.6] }, at: [0, 0, h + 0.4], color: '#ff3b30', glow: true });
+  return parts;
+}
+
 /** Conveyor gallery height above the ground (m) and trestle spacing (m): invented, OSM maps only the line. */
 const GALLERY = 9;
 const TRESTLE = 24;
@@ -820,6 +913,8 @@ export class LandmarkModels {
       console.warn('[vizag] apartments unavailable', e);
     }
     this.anchors.push({ lon: 83.40927, lat: 17.82852, heading: 0, parts: thotlakonda(), landmark: 'thotlakonda' });
+    this.anchors.push({ lon: STEEL_FURNACE.lon, lat: STEEL_FURNACE.lat, heading: 0, parts: blastFurnace(STEEL_FURNACE.height, STEEL_FURNACE.conveyorBearing), landmark: 'industry' });
+    for (const g of STEEL_GAS_HOLDERS) this.anchors.push({ lon: g.lon, lat: g.lat, heading: 0, parts: gasHolder(g.d, g.h), landmark: 'industry' });
     for (const t of doc.tanks) this.anchors.push({ lon: t.lon, lat: t.lat, heading: 0, parts: tank(t.diameter, t.height), landmark: industryOf(t.lon, t.lat) });
     for (const c of doc.cranes) this.anchors.push({ lon: c.lon, lat: c.lat, heading: c.heading, parts: crane(), landmark: industryOf(c.lon, c.lat) });
     for (const c of doc.chimneys ?? []) this.anchors.push({ lon: c.lon, lat: c.lat, heading: 0, parts: chimney(c.height, c.diameter), landmark: industryOf(c.lon, c.lat) });
