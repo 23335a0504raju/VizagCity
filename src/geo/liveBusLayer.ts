@@ -32,7 +32,11 @@ const LIVE = Color.fromCssColorString('#15803d');
 const LIVE_RING = Color.fromCssColorString('#22c55e');
 /** For live buses that are on no city route of the timetable (mostly long-distance). */
 const OTHER = '#57534e';
-const LABEL_RANGE = 9000;
+/**
+ * Route-number labels fade out by this distance (m). About 250 buses are live at once, so from city height their labels
+ * piled into an unreadable band; a narrow phone screen has room for fewer still.
+ */
+const LABEL_RANGE = typeof window !== 'undefined' && window.innerWidth < 768 ? 3000 : 5500;
 const SHOW_THROUGH = 40_000;
 /** How close (px) a tap or the mouse must be to a live bus. */
 const HIT_PX = 18;

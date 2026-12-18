@@ -53,6 +53,11 @@ export class TreesLayer {
   }
 
   /** Pending tile requests, for the loading indicator. */
+  /** The loaded tileset, if any (walking ignores trees: see CameraController.walkExclude). */
+  get primitive(): Cesium3DTileset | undefined {
+    return this.tileset;
+  }
+
   get tilesLoaded() {
     return !this.tileset || !this.tileset.show || this.tileset.tilesLoaded;
   }

@@ -54,7 +54,7 @@ export function ControlRail() {
     [
       { label: 'Discover', desc: 'List places near where you are looking, filter them by kind (beaches, temples, colleges…), or fly to a random one.', Icon: DiscoverIcon, onClick: toggleDiscover, active: discoverOpen },
       { label: 'Cinematic tour', desc: 'Fly through all the landmarks one after another, circling each. Click the map to stop.', Icon: TourIcon, onClick: toggleTour, active: tour },
-      { label: 'Street level', desc: 'Drop to eye height on the nearest road and walk: W A S D or arrows, Shift to run, drag to look, Esc to leave. You can walk through buildings.', Icon: WalkIcon, onClick: toggleStreet, active: street },
+      { label: 'Street level', desc: 'Drop to eye height on the nearest road and walk: W A S D or arrows (on a touch screen, the stick), Shift to run, drag to look, Esc to leave. Walls stop you; trees do not.', Icon: WalkIcon, onClick: toggleStreet, active: street },
       { label: 'Control Room', desc: 'A hologram of the city around a circle of real model: coloured by population density, with live bus figures and the density at the middle of the screen.', Icon: ControlIcon, onClick: toggleControl, active: control },
     ],
     [

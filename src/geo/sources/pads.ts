@@ -13,14 +13,21 @@ const URL = `${import.meta.env.BASE_URL}data/buildings-pads.json`;
 const Q = 1e5;
 const MY = 110_650;
 const MX = 111_320 * Math.cos((17.73 * Math.PI) / 180);
-/** Pads are applied only to terrain tiles whose samples are this close (m) or closer. */
+/**
+ * Pads are applied to terrain tiles whose samples are this close (m) or closer. A coarser tile can't draw a house-sized
+ * pad, but it can draw a big one (the cricket ground, about 200 m across): a pad at least LARGE samples wide is applied
+ * at any spacing, or on a phone's coarser far tiles the natural slope pokes up through the field.
+ */
 const MAX_SPACING = 6;
+const LARGE = 8;
 /** Distance (m) over which the pad blends into the natural terrain. */
 const BLEND = 5;
 const CELL = 0.001; // degrees, for the spatial index
 
 interface Pad {
   height: number;
+  /** The footprint's smaller side of its bounding box (m). */
+  size: number;
   /** lon, lat pairs. */
   ring: Float64Array;
   west: number;
@@ -32,6 +39,7 @@ interface Pad {
 export class PadIndex {
   private readonly pads: Pad[] = [];
   private readonly grid = new Map<number, number[]>();
+  private largest = 0;
 
   constructor(data: { pads: number[][] }) {
     for (const e of data.pads) {
@@ -52,7 +60,9 @@ export class PadIndex {
         south = Math.min(south, lat);
         north = Math.max(north, lat);
       }
-      const idx = this.pads.push({ height: e[0] / 10, ring, west, south, east, north }) - 1;
+      const size = Math.min((east - west) * MX, (north - south) * MY);
+      const idx = this.pads.push({ height: e[0] / 10, size, ring, west, south, east, north }) - 1;
+      this.largest = Math.max(this.largest, size);
       for (let i = Math.floor(west / CELL); i <= Math.floor(east / CELL); i++) {
         for (let j = Math.floor(south / CELL); j <= Math.floor(north / CELL); j++) {
           const key = i * 100000 + j;
@@ -74,13 +84,14 @@ export class PadIndex {
    */
   apply(out: Float32Array, west: number, south: number, east: number, north: number, n: number): boolean {
     const spacing = ((north - south) * MY) / (n - 1);
-    if (spacing > MAX_SPACING) return false;
+    const minSize = spacing > MAX_SPACING ? spacing * LARGE : 0;
+    if (minSize > this.largest) return false;
     const mx = BLEND / MX;
     const my = BLEND / MY;
     const seen = new Set<number>();
     for (let i = Math.floor((west - mx) / CELL); i <= Math.floor((east + mx) / CELL); i++) {
       for (let j = Math.floor((south - my) / CELL); j <= Math.floor((north + my) / CELL); j++) {
-        for (const p of this.grid.get(i * 100000 + j) ?? []) seen.add(p);
+        for (const p of this.grid.get(i * 100000 + j) ?? []) if (this.pads[p].size >= minSize) seen.add(p);
       }
     }
     if (!seen.size) return false;

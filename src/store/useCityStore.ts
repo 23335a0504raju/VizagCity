@@ -134,6 +134,9 @@ interface CityState {
   tourStop: { name: string; tagline: string; index: number; total: number } | null;
   /** Street level: walk the city at eye height (WASD and mouse look). */
   street: boolean;
+  /** Street level on a touch screen: the on-screen stick (StreetPad.tsx), x right, y forward, each -1..1. */
+  walkPad: { x: number; y: number; run: boolean } | null;
+  setWalkPad: (pad: { x: number; y: number; run: boolean } | null) => void;
   /** Control Room: the holographic city at night with live bus data. */
   control: boolean;
   /** Control Room: colour the hologram by population density (otherwise plain cyan). */
@@ -328,13 +331,15 @@ export const useCityStore = create<CityState>((set, get) => ({
   tour: false,
   tourStop: null,
   street: false,
+  walkPad: null,
+  setWalkPad: (walkPad) => set({ walkPad }),
   control: false,
   controlPop: true,
   toggleControlPop: () => set((s) => ({ controlPop: !s.controlPop })),
   toggleTour: () =>
     set((s) => (s.tour ? { tour: false, tourStop: null } : { tour: true, street: false, autoRotate: false, isDrawerOpen: false, selectedLandmarkId: null, dataPanelOpen: false })),
   setTourStop: (tourStop) => set({ tourStop }),
-  toggleStreet: () => set((s) => (s.street ? { street: false } : { street: true, tour: false, tourStop: null, autoRotate: false, isDrawerOpen: false, selectedLandmarkId: null })),
+  toggleStreet: () => set((s) => (s.street ? { street: false, walkPad: null } : { street: true, tour: false, tourStop: null, autoRotate: false, isDrawerOpen: false, selectedLandmarkId: null })),
   toggleControl: () => set((s) => (s.control ? { control: false } : { control: true, busesOn: true, timeOfDay: s.timeOfDay === 'morning' ? 'sunset' : s.timeOfDay })),
 
   toggleOutlines: () => set((s) => ({ outlines: !s.outlines })),

@@ -155,6 +155,8 @@ export class GeoEngine {
     this.roads = new RoadsLayer(this.widget);
     this.models = new LandmarkModels(this.widget);
     this.trees = new TreesLayer(this.widget, this.lowPower, (tileset) => this.lighting.setTrees(tileset));
+    // Walking stops at walls but passes through trees (most are a decorative scatter, not real trunks).
+    this.camera.walkExclude = () => (this.trees.primitive ? [this.trees.primitive] : []);
     this.routeLayer = new RouteLayer(this.widget);
     this.buses = new BusLayer(
       this.widget,
@@ -704,6 +706,7 @@ export class GeoEngine {
       void this.startStreet(s.street);
       if (this.tiltShift) this.tiltShift.enabled = s.lens && !s.street;
     }
+    if (s.walkPad !== prev.walkPad) this.camera.setWalkPad(s.street ? s.walkPad : null);
     if (s.control !== prev.control || s.controlPop !== prev.controlPop) this.syncControl(s.control, s.controlPop);
     if ((s.lens !== prev.lens) && this.tiltShift) {
       this.tiltShift.enabled = s.lens && !s.street;

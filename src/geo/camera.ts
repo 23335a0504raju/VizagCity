@@ -8,6 +8,7 @@ import {
   Math as CMath,
   Matrix4,
   PerspectiveFrustum,
+  Ray,
   CameraEventType,
   Transforms,
   type CesiumWidget,
@@ -19,6 +20,15 @@ import { useCityStore } from '../store/useCityStore';
 const EYE_HEIGHT = 1.7;
 const WALK_MS = 7;
 const RUN_MS = 22;
+/**
+ * A walker stops this far from walls (m): more than the 0.3 m near plane, so the wall stays drawn, and clear of a
+ * model's balcony or canopy overhang. The probe is BODY_WIDTH wide and runs PROBE_DROP below the eye, at waist height.
+ */
+const BODY_RADIUS = 1.0;
+const BODY_WIDTH = 0.5;
+/** Seconds between wall probes in one direction (see CameraController.blocked). */
+const PROBE_EVERY = 0.12;
+const PROBE_DROP = 0.8;
 
 /** The camera never comes closer than this to the point it zooms towards (metres). */
 const MIN_ZOOM_DISTANCE = 35;
@@ -66,6 +76,8 @@ export class CameraController {
   private street = false;
   private readonly keys = new Set<string>();
   private streetReturn: { position: Cartesian3; heading: number; pitch: number } | undefined;
+  /** Primitives a walker passes through (set by the engine: the trees). */
+  walkExclude: () => object[] = () => [];
   private zoomRaf = 0;
   /** Wheel zoom still to cover (log of the distance factor; < 0 zooms in), its target point and screen position. */
   private wheelLog = 0;
@@ -517,8 +529,9 @@ export class CameraController {
 
   /**
    * Drops to eye height at the point under the middle of the screen (or straight below the camera) and hands over
-   * to the keys: W/S or arrows walk, A/D step sideways, Shift runs, dragging looks around. There is no collision
-   * with buildings. Leaving flies back to the pose it came from.
+   * to the keys: W/S or arrows walk, A/D step sideways, Shift runs, dragging looks around (on touch screens,
+   * StreetPad.tsx). Walls stop the walker, who slides along them (`blocked`); trees don't. Leaving flies back to the
+   * pose it came from.
    */
   setStreet(on: boolean, at?: { lon: number; lat: number; heading: number }) {
     const { scene } = this.widget;
@@ -577,11 +590,23 @@ export class CameraController {
     const fwd = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
     const side = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
     const carto = camera.positionCartographic;
-    if (fwd || side) {
-      const speed = (k.has('shift') ? RUN_MS : WALK_MS) * dt;
+    const pad = this.pad;
+    const fx = pad ? pad.x : 0;
+    const fy = pad ? pad.y : 0;
+    if (fwd || side || fx || fy) {
+      const mps = k.has('shift') || (pad?.run ?? false) ? RUN_MS : WALK_MS;
+      const speed = mps * dt;
       const h = camera.heading;
-      const east = (Math.sin(h) * fwd + Math.cos(h) * side) * speed;
-      const north = (Math.cos(h) * fwd - Math.sin(h) * side) * speed;
+      const f = fwd || fy;
+      const s = side || fx;
+      let east = (Math.sin(h) * f + Math.cos(h) * s) * speed;
+      let north = (Math.cos(h) * f - Math.sin(h) * s) * speed;
+      // Walls: try the whole step, else slide along the wall on whichever axis is still free.
+      if (this.blocked(east, north, mps)) {
+        if (!this.blocked(east, 0, mps)) north = 0;
+        else if (!this.blocked(0, north, mps)) east = 0;
+        else return scene.requestRender(); // against a wall: keep the frame loop going while the key is held
+      }
       const lat = carto.latitude + north / 6_371_000;
       const lon = carto.longitude + east / (6_371_000 * Math.cos(carto.latitude));
       const ground = scene.globe.getHeight(new Cartographic(lon, lat)) ?? carto.height - EYE_HEIGHT;
@@ -601,6 +626,62 @@ export class CameraController {
       }
     }
   }
+
+  /** Touch walking (StreetPad.tsx): x steps right, y walks forward, each -1..1; null when not touched. */
+  private pad: { x: number; y: number; run: boolean } | null = null;
+  setWalkPad(pad: { x: number; y: number; run: boolean } | null) {
+    this.pad = pad;
+    this.lastTick = performance.now();
+    this.widget.scene.requestRender();
+  }
+
+  /**
+   * Whether walking towards (east, north) at `mps` metres a second would take the walker into a building or landmark
+   * model within the next PROBE_EVERY seconds: a horizontal ray at waist height, through everything but the trees.
+   * Terrain doesn't block (the feet follow it). A pick re-runs the scene update, so each direction (in 5° steps) is
+   * probed at most every PROBE_EVERY seconds, far enough ahead to cover the distance walked until the next probe.
+   */
+  private blocked(east: number, north: number, mps: number): boolean {
+    const len = Math.hypot(east, north);
+    if (len < 1e-6) return false;
+    const { scene } = this.widget;
+    const origin = scene.camera.positionWC;
+    const now = performance.now();
+    const ahead = mps * PROBE_EVERY;
+    const bucket = Math.round(Math.atan2(east, north) / (Math.PI / 36));
+    const cached = this.probes.get(bucket);
+    if (cached && now - cached.at < PROBE_EVERY * 1000 && Cartesian3.distance(cached.from, origin) <= ahead) return cached.blocked;
+    const enu = Transforms.eastNorthUpToFixedFrame(origin, undefined, this.enuScratch);
+    const dir = Matrix4.multiplyByPointAsVector(enu, new Cartesian3(east / len, north / len, 0), new Cartesian3());
+    const up = Matrix4.multiplyByPointAsVector(enu, Cartesian3.UNIT_Z, new Cartesian3());
+    const start = Cartesian3.add(origin, Cartesian3.multiplyByScalar(up, -PROBE_DROP, up), new Cartesian3());
+    // Scene.pickFromRay is marked private in CesiumJS (no typings) but has been stable for years. It finds the first
+    // object along an endless ray, and its hit position (read from a pick depth buffer) came back empty here, so the
+    // range is limited instead: the ray's orthographic pick camera gets a far plane a body and a probe interval
+    // ahead, and anything it still draws is in the way. Globe hits come back without an `object`, so slopes never
+    // count as walls.
+    const s = scene as unknown as {
+      pickFromRay: (r: Ray, exclude: object[], width: number) => { object?: unknown } | undefined;
+      _picking?: { _pickOffscreenView?: { camera?: { frustum?: { far: number } } } };
+    };
+    const frustum = s._picking?._pickOffscreenView?.camera?.frustum;
+    if (!frustum) return false; // internals changed: walk freely, as before
+    const far = frustum.far;
+    frustum.far = Math.max(len, ahead) + BODY_RADIUS;
+    let hit = false;
+    try {
+      hit = !!s.pickFromRay(new Ray(start, dir), this.walkExclude(), BODY_WIDTH)?.object;
+    } catch {
+      hit = false;
+    } finally {
+      frustum.far = far;
+    }
+    if (this.probes.size > 72) this.probes.clear();
+    this.probes.set(bucket, { at: now, from: Cartesian3.clone(origin), blocked: hit });
+    return hit;
+  }
+  private readonly probes = new Map<number, { at: number; from: Cartesian3; blocked: boolean }>();
+  private readonly enuScratch = new Matrix4();
 
   destroy() {
     this.stopTour();

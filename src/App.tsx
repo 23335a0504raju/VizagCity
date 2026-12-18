@@ -20,6 +20,7 @@ import { Navbar } from './components/ui/Navbar';
 import { PinLabel } from './components/ui/PinLabel';
 import { RouteSheet } from './components/ui/RouteSheet';
 import { StopSheet } from './components/ui/StopSheet';
+import { StreetPad } from './components/ui/StreetPad';
 import { MappedSheet } from './components/ui/MappedSheet';
 import { BusLinks } from './components/ui/BusLinks';
 import { useCityStore } from './store/useCityStore';
@@ -68,6 +69,7 @@ export default function App() {
           <LandmarkDock />
           <ControlRail />
           <ControlRoom />
+          <StreetPad />
           <DiscoverPanel />
           <MapCards />
           <BusPanel />

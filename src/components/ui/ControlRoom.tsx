@@ -26,6 +26,9 @@ export function ControlRoom() {
   const byPop = useCityStore((s) => s.controlPop);
   const toggleByPop = useCityStore((s) => s.toggleControlPop);
   const [pop, setPop] = useState<Population>();
+  // Phones show the live figures only; the city table and the sources fold behind "Details".
+  const [more, setMore] = useState(false);
+  const coarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
   useEffect(() => {
     if (control && !pop) loadPopulation().then(setPop, () => undefined);
   }, [control, pop]);
@@ -46,10 +49,10 @@ export function ControlRoom() {
   return (
     <>
       {control && (
-        <aside className="pointer-events-auto absolute top-[84px] left-4 lg:left-[372px] z-[6] w-[290px] rounded-2xl border border-cyan-300/25 bg-[#04162b]/80 p-4 text-cyan-50 shadow-[0_0_40px_rgba(30,160,255,0.25)] backdrop-blur-md max-md:top-[72px] max-md:left-2.5 max-md:w-[210px] max-md:p-3">
-          <p className="text-[11px] font-semibold tracking-[0.18em] text-cyan-300 uppercase">Vizag City Control Room</p>
+        <aside className="pointer-events-auto absolute top-[84px] left-4 lg:left-[372px] z-[6] w-[290px] rounded-2xl border border-cyan-300/25 bg-[#04162b]/80 p-4 text-cyan-50 shadow-[0_0_40px_rgba(30,160,255,0.25)] backdrop-blur-md max-md:top-[72px] max-md:left-2.5 max-md:max-h-[calc(100svh-72px-200px)] max-md:w-[196px] max-md:overflow-y-auto max-md:p-3">
+          <p className="text-[11px] font-semibold tracking-[0.18em] text-cyan-300 uppercase max-md:text-[10px] max-md:tracking-[0.12em]">Vizag City Control Room</p>
           <p className="mt-2 text-[11px] tracking-wider text-cyan-200/60 uppercase">Buses now (live GPS)</p>
-          <div className="mt-1 font-mono text-4xl font-light text-white tabular-nums">{liveError && !live.length ? '—' : live.length}</div>
+          <div className="mt-1 font-mono text-4xl font-light text-white tabular-nums max-md:text-3xl">{liveError && !live.length ? '—' : live.length}</div>
           <div className="mt-1 text-xs text-cyan-100/70">
             {live.length ? `${moving.length} moving · avg ${avgKmh.toFixed(0)} km/h · median report ${Math.round(median / 60)} min old` : liveError ? 'Live feed unavailable' : 'Waiting for the feed…'}
           </div>
@@ -64,9 +67,9 @@ export function ControlRoom() {
               {byPop ? 'On' : 'Off'}
             </button>
           </div>
-          <div className="mt-1 font-mono text-2xl font-light text-white tabular-nums">
+          <div className="mt-1 font-mono text-2xl font-light text-white tabular-nums max-md:text-xl">
             {here === undefined ? '—' : `${Math.round(here / 100) * 100 >= 1000 ? (Math.round(here / 100) * 100).toLocaleString('en-IN') : Math.round(here / 10) * 10}`}
-            <span className="ml-1.5 font-sans text-xs text-cyan-100/60">people / km² at the centre</span>
+            <span className="ml-1.5 font-sans text-xs text-cyan-100/60 max-md:ml-0 max-md:block">people / km² at the centre</span>
           </div>
           {within !== undefined && <p className="mt-1 text-xs text-cyan-100/70">≈ {(Math.round(within / 1000) * 1000).toLocaleString('en-IN')} people within 1 km</p>}
           <div className="mt-2 h-2 rounded-full" style={{ background: `linear-gradient(90deg, ${POP_LEGEND.map((l) => l.css).join(',')})` }} />
@@ -76,22 +79,32 @@ export function ControlRoom() {
             <span>40k+</span>
           </div>
           {pop && <p className="mt-1.5 text-[11px] text-cyan-100/60">{pop.meta.total.toLocaleString('en-IN')} people modelled in the 3D area</p>}
-          <div className="mt-3 text-[11px] tracking-wider text-cyan-200/60 uppercase">City data</div>
-          <dl className="mt-1 text-[13px]">
-            {CITY.map(([k, v]) => (
-              <div key={k} className={stat}>
-                <dt className="text-cyan-100/70">{k}</dt>
-                <dd className="font-mono text-white tabular-nums">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-3 text-[10.5px] leading-snug text-cyan-100/50">
-            Density: Meta High Resolution Population Density (CC BY 4.0), modelled from satellite-detected buildings and census totals, smoothed to about 100 m; not a count per building. Bus feed is unofficial and minutes old; bus movement between reports is an estimate.
-          </p>
+          <button
+            type="button"
+            onClick={() => setMore((m) => !m)}
+            aria-expanded={more}
+            className="mt-3 text-[11px] tracking-wider text-cyan-200/70 uppercase underline-offset-2 hover:underline md:hidden"
+          >
+            {more ? 'Less' : 'Details and sources'}
+          </button>
+          <div className={more ? '' : 'max-md:hidden'}>
+            <div className="mt-3 text-[11px] tracking-wider text-cyan-200/60 uppercase">City data</div>
+            <dl className="mt-1 text-[13px]">
+              {CITY.map(([k, v]) => (
+                <div key={k} className={stat}>
+                  <dt className="text-cyan-100/70">{k}</dt>
+                  <dd className="font-mono text-white tabular-nums">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-3 text-[10.5px] leading-snug text-cyan-100/50">
+              Density: Meta High Resolution Population Density (CC BY 4.0), modelled from satellite-detected buildings and census totals, smoothed to about 100 m; not a count per building. Bus feed is unofficial and minutes old; bus movement between reports is an estimate.
+            </p>
+          </div>
         </aside>
       )}
       {tour && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[110px] z-[6] grid place-items-center px-4 text-center md:bottom-14">
+        <div className="pointer-events-none absolute inset-x-0 top-[76px] z-[6] grid place-items-center px-4 text-center md:top-auto md:bottom-14">
           <div className="rounded-2xl bg-black/55 px-6 py-3 text-white backdrop-blur-sm">
             <p className="text-[11px] tracking-[0.2em] text-white/60 uppercase">
               Cinematic tour{tourStop ? ` · ${tourStop.index + 1} of ${tourStop.total}` : ''} · click the map to stop
@@ -102,9 +115,9 @@ export function ControlRoom() {
         </div>
       )}
       {street && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[110px] z-[6] grid place-items-center px-4 md:bottom-8">
+        <div className={`pointer-events-none absolute inset-x-0 z-[6] grid place-items-center px-4 md:bottom-8 ${coarse ? 'top-[76px]' : 'bottom-[110px]'}`}>
           <p className="rounded-full bg-black/55 px-4 py-2 text-[13px] text-white backdrop-blur-sm">
-            Street level · W A S D or arrows to walk · Shift to run · drag to look · Esc to leave · you can walk through buildings
+            {coarse ? 'Street level · stick to walk · push to the edge to run · drag to look' : 'Street level · W A S D or arrows to walk · Shift to run · drag to look · Esc to leave'}
           </p>
         </div>
       )}
