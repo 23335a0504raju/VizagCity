@@ -8,21 +8,18 @@ Updated 2026-12-18. Read this first, then `README.md` (architecture, data, servi
 Continue the Vizag 3D project (c:\projects\VizagCity). Before changing anything, read NEXT_SESSION.md,
 then README.md and scripts/data/README.md. Follow the "Rules to keep" in NEXT_SESSION.md.
 
-Where things stand (2026-12-16):
-- The night lighting fix and the smaller phone cards were pushed on 2026-12-16. Don't push new work
-  until I say. When I do, push from the owner account (see "GitHub" in NEXT_SESSION.md).
-- My 2026-12-15 report is done: place suggestions in search, Anandapuram/NSRIT on the map, compact
-  phone cards, and buildings (the north was 4-7 % covered; now filled where Google's data agrees).
+Where things stand (2026-12-18):
+- Everything up to the 2026-12-18 session is pushed (live on Vercel). Don't push new work until I say.
+  When I do, push from the owner account (see "GitHub" in NEXT_SESSION.md).
+- Done: walk collision and touch stick, Thotlakonda, industrial belt objects, high-rise windows,
+  cricket field gap on phones, terrain download retries, folded phone cards, Kailasagiri glass skywalk,
+  Vizag Port pin on land. See "Session 2026-12-18".
 
-Open questions, in this order; ask me before doing them:
-1. (Decided 2026-12-16: the 70,747 Google v3 footprints with no 2.5D height stay out. Do not re-ask.)
-
-2. Which "famous places" to detail next (Simhachalam, Kailasagiri and, 2026-12-16, the ACA-VDCA cricket
-   stadium are done)? Thotlakonda monastery is nearly empty on the map; its OSM data is not checked yet.
-3. Night and sunset on the new buildings: checked 2026-12-16; night was too bright, fixed with a dim
-   ambient (equal frame rate). Still open: a real phone.
-4. At phone size (390x844) terrain shows through the right side of the cricket field, day and night.
-   Likely the coarser terrain level skips the pads (not confirmed).
+Open, ask me before doing them:
+1. "Sky park bridge" was read as the Kailasagiri glass skywalk. If I meant the Vaisakhi Sky Park
+   apartments, ask which towers it joins and at what floor.
+2. Not yet checked on a real phone: night lighting, the folded Control Room, the terrain retry.
+3. Steel plant blast furnaces / coke ovens: OSM maps none, so any model would be invented.
 
 For each change: look at it in the running app first (phone size too) and say what you see and what
 data exists. Keep positions and facts real, say what is invented, show me screenshots, measure frame
@@ -38,7 +35,7 @@ The user asked to finish leftovers: walk-mode collision, Thotlakonda and places,
 - **High-rises** (`06f4ab5`): separate window panes in 3.4 m bays instead of a glass band on every floor; Night lights single windows. About 5-8 % lower fps at close views of the towers.
 - **Industrial belt + RK Beach** (`f924070`): the landmarks extract now covers the whole belt and adds chimneys and goods conveyors (see scripts/data/README step 15/16). 8 heightless Microsoft boxes on the Beach Road sand are hidden. Tiles are `tilesetVersion` 10. The models went from 78k to 156k triangles, within fps noise (shown vs hidden, same page).
 - **Thotlakonda** (`cd4724d`): 14th landmark, with facts from Wikipedia (accessed 2026-12-18) and a CC BY-SA photo. OSM has only the outline, so the ruins layout is invented and the card says so. Still unverified: who manages the site (Wikipedia doesn't say).
-- Not done: trees were not rebuilt around the new tanks (industrial land use, none seen). The Vizag Port pin still sits in the harbour water (the port area's centroid). The steel plant has no blast furnace or coke oven models: OSM maps none.
+- Not done: trees were not rebuilt around the new tanks (industrial land use, none seen). The Vizag Port pin sat in the harbour water (the port area's centroid); moved onto the quay east of the inner channel (83.28497, 17.70136) later that day, since OSM names no port office. The steel plant has no blast furnace or coke oven models: OSM maps none.
 - **Later the same day**, from a phone screenshot of the live site (`?buses`, older deploy) with the note "in mobile screens whole page is covered with cards" and "make sky park bridge as well":
   - Terrain (`d374ba9`): the phone showed "a flat globe is shown instead". The local DEM is the only terrain input that can fail, and core.bin is 1.5 MB gzipped (11 s here). Its downloads now retry (4 tries with backoff, also when the body breaks off). A flat-globe fallback retries the real terrain in the background (8, 16 and 24 s) and swaps it in, clearing the warning. Tested by failing core.bin 4 times in the page: flat first, then Copernicus about 8 s later.
   - Phone cards (`361b854`): the Control Room opens folded to a one-line chip (buses, density; tap to open, fold button inside). The City buses sheet (new store flag `busSheet`) stays folded away while the Control Room is on, until the bus button is pressed; on desktop nothing changes.

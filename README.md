@@ -370,7 +370,7 @@ Every landmark stores `[lon, lat]`, the OSM element it came from, and an access 
 | it-sez | IT SEZ, Hill No. 3, Madhurawada | 83.38810, 17.81121 | OSM node 13586469143 |
 | dolphins-nose | Dolphin's Nose lighthouse | 83.29273, 17.67646 | OSM node 1054461946 (agrees with DGLL's 17°40.5′N 83°17.7′E) |
 | yarada | Yarada Beach | 83.26615, 17.65420 | OSM way 1528782011 |
-| vizag-port | Visakhapatnam Port | 83.28165, 17.70195 | OSM relation 14721813 (a point inside the port area) |
+| vizag-port | Visakhapatnam Port | 83.28497, 17.70136 | OSM relation 14721813 (a point on the quay east of the inner harbour channel; the area's centre fell in the water) |
 | simhachalam | Simhachalam temple | 83.25052, 17.76633 | OSM way 397989468 |
 | kambalakonda | Kambalakonda Eco Park / Wildlife Sanctuary | 83.33793, 17.77537 | Eco Park, OSM way 1583758813; checked to lie inside sanctuary relation 9332867 |
 
