@@ -123,7 +123,12 @@ function surface(tri: number[]): Geometry {
   const attributes = new GeometryAttributes();
   attributes.position = new GeometryAttribute({ componentDatatype: ComponentDatatype.DOUBLE, componentsPerAttribute: 3, values: Float64Array.from(tri) });
   attributes.normal = new GeometryAttribute({ componentDatatype: ComponentDatatype.FLOAT, componentsPerAttribute: 3, values: normals });
-  return new Geometry({ attributes, primitiveType: PrimitiveType.TRIANGLES, boundingSphere: BoundingSphere.fromVertices(tri) });
+  // Sequential indices: Cesium can't batch geometries with and without indices into one primitive (the night
+  // lights mix window panes with boxes and slabs).
+  const count = tri.length / 3;
+  const indices = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+  for (let i = 0; i < count; i++) indices[i] = i;
+  return new Geometry({ attributes, indices, primitiveType: PrimitiveType.TRIANGLES, boundingSphere: BoundingSphere.fromVertices(tri) });
 }
 
 function geometry(shape: Shape): Geometry | undefined {
@@ -613,30 +618,69 @@ function track(xy: [number, number][], rel: number[]): Part[] {
 }
 
 /**
- * The glass skybridge: a level deck and side panels of glass between its two mapped ends, steel edges.
- * `rel`: ground at the ends and along the span; the deck clears the highest of them (the 30 m terrain
- * smooths away the gully it crosses). Heights invented.
+ * Kailasagiri's glass skywalk, a cantilever reported at about 55 m out over the hillside; OSM maps it as a 52 m line.
+ * `xy`: the two mapped ends; `rel`: ground at the first end, then at a quarter, half, three quarters and the second
+ * end. The deck sits level, 1.2 m above the higher end (the anchor, on the hill) and runs out over the falling slope.
+ * Under it a steel truss is deep at the anchor and shallow at the tip, held by a concrete block on the hill. The
+ * position and length come from OSM; the structure's form and sizes are invented (stylised).
  */
 function glassBridge(xy: [number, number][], rel: number[]): Part[] {
-  const [p, q] = xy;
+  // The anchor is the end on higher ground.
+  const flip = rel[rel.length - 1] > rel[0];
+  const [p, q] = flip ? [xy[1], xy[0]] : xy;
+  const ground = flip ? [...rel].reverse() : rel;
+  const groundAt = (f: number) => {
+    const i = Math.min(ground.length - 2, Math.floor(f * (ground.length - 1)));
+    const t = f * (ground.length - 1) - i;
+    return ground[i] + (ground[i + 1] - ground[i]) * t;
+  };
   const deck = Math.max(...rel) + 1.2;
-  const a: [number, number, number] = [p[0], p[1], deck];
-  const b: [number, number, number] = [q[0], q[1], deck];
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  const nx = -(b[1] - a[1]) / l;
-  const ny = (b[0] - a[0]) / l;
-  const side = (s: number, dz: number): [[number, number, number], [number, number, number]] => [
-    [a[0] + nx * s, a[1] + ny * s, a[2] + dz],
-    [b[0] + nx * s, b[1] + ny * s, b[2] + dz],
-  ];
-  return [
-    beam(a, b, 2.6, 0.2, 'rgba(160,214,228,0.65)'),
-    ...[-1.35, 1.35].flatMap((s) => [
-      beam(...side(s, -0.15), 0.18, 0.4, '#5d646b'),
-      beam(...side(s, 0.65), 0.06, 1.1, 'rgba(190,228,238,0.4)'),
-      beam(...side(s, 1.25), 0.1, 0.1, '#8b939a'),
-    ]),
-  ];
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+  const ux = (q[0] - p[0]) / l;
+  const uy = (q[1] - p[1]) / l;
+  const nx = -uy;
+  const ny = ux;
+  /** A point f of the way out, s metres to the side, at height z. */
+  const at = (f: number, s: number, z: number): [number, number, number] => [p[0] + (q[0] - p[0]) * f + nx * s, p[1] + (q[1] - p[1]) * f + ny * s, z];
+  const STEEL = '#59616a';
+  const HALF = 1.6;
+  // Truss depth below the deck: 3.2 m at the anchor down to 0.7 m at the tip, never into the slope.
+  const bottom = (f: number) => Math.max(deck - 3.2 + 2.5 * f, groundAt(f) + 0.4);
+  const parts: Part[] = [];
+  // Concrete anchor block on the hill, sunk into it.
+  const back = at(-0.07, 0, 0);
+  parts.push({ shape: { box: [6.5, 7, deck + 3] }, at: [back[0], back[1], (deck - 3) / 2 + 0.3], yaw: deg(Math.atan2(uy, ux)) - 90, color: '#b9b4aa' });
+  // Glass floor.
+  parts.push(beam(at(0, 0, deck), at(1, 0, deck), HALF * 2, 0.18, 'rgba(150,210,226,0.6)'));
+  const N = 12;
+  for (const s of [-HALF + 0.15, HALF - 0.15]) {
+    // Top and bottom chords of the side trusses, and their diagonal webs.
+    parts.push(beam(at(0, s, deck - 0.2), at(1, s, deck - 0.2), 0.22, 0.4, STEEL));
+    for (let i = 0; i < N; i++) {
+      const f0 = i / N;
+      const f1 = (i + 1) / N;
+      parts.push(beam(at(f0, s, bottom(f0)), at(f1, s, bottom(f1)), 0.2, 0.3, STEEL));
+      parts.push(beam(at(f0, s, deck - 0.3), at(f1, s, bottom(f1)), 0.12, 0.12, STEEL));
+      parts.push(beam(at(f1, s, deck - 0.3), at(f1, s, bottom(f1)), 0.12, 0.12, STEEL));
+    }
+  }
+  // Cross ribs under the glass, posts, glass balustrade and handrail.
+  for (let i = 0; i <= N; i++) {
+    const f = i / N;
+    parts.push(beam(at(f, -HALF, deck - 0.25), at(f, HALF, deck - 0.25), 0.16, 0.22, STEEL));
+    parts.push(beam(at(f, -HALF, bottom(f)), at(f, HALF, bottom(f)), 0.12, 0.16, STEEL));
+    for (const s of [-HALF, HALF]) parts.push(beam(at(f, s, deck), at(f, s, deck + 1.15), 0.08, 0.08, STEEL));
+  }
+  for (const s of [-HALF, HALF]) {
+    parts.push(beam(at(0, s, deck + 0.6), at(1, s, deck + 0.6), 0.04, 1.05, 'rgba(190,228,238,0.35)'));
+    parts.push(beam(at(0, s, deck + 1.18), at(1, s, deck + 1.18), 0.09, 0.09, '#8b939a'));
+    // A light strip along the deck edge, shown at night.
+    parts.push({ ...beam(at(0, s * 0.94, deck + 0.12), at(1, s * 0.94, deck + 0.12), 0.06, 0.06, '#9fe8ff'), night: true });
+  }
+  // Tip rail across the end.
+  parts.push(beam(at(1, -HALF, deck + 1.18), at(1, HALF, deck + 1.18), 0.09, 0.09, '#8b939a'));
+  parts.push(beam(at(1, -HALF, deck + 0.6), at(1, HALF, deck + 0.6), 0.04, 1.05, 'rgba(190,228,238,0.35)'));
+  return parts;
 }
 
 /** Stroke shapes of the sign's letters, in a unit box (u across, v up). */
