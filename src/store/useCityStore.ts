@@ -93,6 +93,8 @@ interface CityState {
   dataPanelOpen: boolean;
   /** Scheduled city buses: layer and panel. */
   busesOn: boolean;
+  /** False while the Control Room is on and the bus sheet has not been asked for: on a phone the sheet then stays folded away. */
+  busSheet: boolean;
   /** Minutes added to the current time in India for the bus positions (0 = now). */
   busOffset: number;
   /** How fast the bus clock runs: 1 is real time, 0 stops it. */
@@ -227,6 +229,7 @@ function initialFromUrl() {
     isDrawerOpen: Boolean(landmark),
     isExploring: Boolean(landmark) || params.has('explore') || params.has('buses') || params.has('route') || params.has('stop'),
     busesOn: params.has('buses') || params.has('route') || params.has('stop'),
+    busSheet: true,
     cameraRequest: (landmark ? { kind: 'landmark', id: landmark.id, key: 0 } : { kind: 'overview', key: 0 }) as CameraRequest,
   };
 }
@@ -340,7 +343,7 @@ export const useCityStore = create<CityState>((set, get) => ({
     set((s) => (s.tour ? { tour: false, tourStop: null } : { tour: true, street: false, autoRotate: false, isDrawerOpen: false, selectedLandmarkId: null, dataPanelOpen: false })),
   setTourStop: (tourStop) => set({ tourStop }),
   toggleStreet: () => set((s) => (s.street ? { street: false, walkPad: null } : { street: true, tour: false, tourStop: null, autoRotate: false, isDrawerOpen: false, selectedLandmarkId: null })),
-  toggleControl: () => set((s) => (s.control ? { control: false } : { control: true, busesOn: true, timeOfDay: s.timeOfDay === 'morning' ? 'sunset' : s.timeOfDay })),
+  toggleControl: () => set((s) => (s.control ? { control: false, busSheet: true } : { control: true, busesOn: true, busSheet: false, timeOfDay: s.timeOfDay === 'morning' ? 'sunset' : s.timeOfDay })),
 
   toggleOutlines: () => set((s) => ({ outlines: !s.outlines })),
 
@@ -370,7 +373,12 @@ export const useCityStore = create<CityState>((set, get) => ({
   setDataPanelOpen: (dataPanelOpen) => set({ dataPanelOpen }),
   toggleBuses: () => {
     setPlayback(1);
-    set((s) => ({ busesOn: !s.busesOn, ...NO_ROUTE, busOffset: 0, busSpeed: 1 }));
+    set((s) =>
+      // On a phone in the Control Room the buses are already on with the sheet folded away: the button shows it.
+      s.busesOn && !s.busSheet && s.control && window.matchMedia('(max-width: 767px)').matches
+        ? { busSheet: true }
+        : { busesOn: !s.busesOn, busSheet: true, ...NO_ROUTE, busOffset: 0, busSpeed: 1 },
+    );
   },
   setBusOffset: (busOffset) => set({ busOffset }),
   setBusSpeed: (busSpeed) =>

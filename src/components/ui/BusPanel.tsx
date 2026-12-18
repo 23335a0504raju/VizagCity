@@ -17,6 +17,9 @@ export function BusPanel() {
   const on = useCityStore((s) => s.busesOn);
   const isExploring = useCityStore((s) => s.isExploring);
   const isDrawerOpen = useCityStore((s) => s.isDrawerOpen);
+  // The Control Room turns the buses on for the map; on a phone its own panel carries the bus figures, so the
+  // sheet stays out of the way until the bus button is pressed.
+  const folded = useCityStore((s) => s.control && !s.busSheet);
   const offset = useCityStore((s) => s.busOffset);
   const speed = useCityStore((s) => s.busSpeed);
   const route = useCityStore((s) => s.busRoute);
@@ -96,7 +99,7 @@ export function BusPanel() {
       aria-label="City buses (scheduled)"
       data-sheet={size}
       className={`group/sheet glass absolute right-[64px] bottom-9 left-2.5 z-[8] flex max-h-[56%] flex-col rounded-[22px] p-3.5 max-md:pt-5 md:top-[96px] md:right-auto md:bottom-auto md:left-6 md:max-h-[calc(100%-184px)] md:w-[316px] ${
-        isDrawerOpen ? 'max-md:hidden' : route !== null || stop !== null ? 'max-lg:hidden' : ''
+        isDrawerOpen || folded ? 'max-md:hidden' : route !== null || stop !== null ? 'max-lg:hidden' : ''
       }`}
     >
       <SheetGrip size={size} onSize={setSize} />
