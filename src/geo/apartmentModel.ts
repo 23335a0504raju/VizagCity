@@ -5,7 +5,7 @@ import type { Part } from './landmarkModels';
  * CMR Karlan Square, Lansum and Meghana Royal Towers.
  *
  * Real (OpenStreetMap): each tower's footprint and its building:levels. Invented: the 3.2 m storey, colours, the
- * lobby base, window bands, stepped crown, lift core and water tank. The flat boxes the tiles draw for these
+ * lobby base, the window bays (one pane every 3.4 m of wall), balconies, stepped crown, lift core and water tank. The flat boxes the tiles draw for these
  * footprints are hidden by osmId (APARTMENT_HIDDEN).
  */
 export interface ApartmentsDoc {
@@ -83,6 +83,9 @@ export function apartmentParts(doc: ApartmentsDoc['complexes'][number]): { parts
   const c = PALETTES[doc.id] ?? FALLBACK;
   const parts: Part[] = [];
   const slab: Slab[] = [];
+  // Window panes, collected as two triangle meshes: glass by day, and the lit ones drawn only at Night.
+  const glass: number[] = [];
+  const lit: number[] = [];
   for (const [k, t] of doc.towers.entries()) {
     const H = t.levels * STOREY;
     const quad = t.outline.length <= 6;
@@ -92,15 +95,19 @@ export function apartmentParts(doc: ApartmentsDoc['complexes'][number]): { parts
     // Lobby and parking base, wider than the shaft, with a canopy line on top.
     slab.push({ outline: offset(t.outline, 0.9), height: BASE_STOREYS * STOREY, from: 0, color: c.base });
     slab.push({ outline: offset(t.outline, 1.4), from: BASE_STOREYS * STOREY, height: BASE_STOREYS * STOREY + 0.5, color: c.crown });
-    // Per floor: recessed glazing, and a balcony slab projecting under it (the shadow line that makes a tower read as floors).
-    const glazed = offset(t.outline, 0.12);
+    // Per floor: separate window panes in bays along each wall, and a balcony slab projecting under them (the
+    // shadow line that makes a tower read as floors). The wall shows between the panes, as on Vizag's painted towers;
+    // a continuous glass band read as an office block.
     const balcony = offset(t.outline, 0.85);
     for (let i = BASE_STOREYS; i < t.levels; i++) {
-      slab.push({ outline: glazed, from: i * STOREY + 0.65, height: i * STOREY + 2.45, color: c.glass });
-      // Lit at Night: a deterministic scatter of floors, not real occupancy.
-      const h = Math.sin(i * 12.9898 + k * 78.233 + doc.lon * 1e3) * 43758.5453;
-      if (h - Math.floor(h) < 0.42) slab.push({ outline: offset(t.outline, 0.2), from: i * STOREY + 0.8, height: i * STOREY + 2.3, color: '#ffd9a0', night: true });
-      slab.push({ outline: balcony, from: i * STOREY, height: i * STOREY + 0.28, color: c.crown });
+      const z = i * STOREY;
+      for (const [x0, y0, x1, y1, nx, ny] of panes(t.outline)) {
+        pane(glass, x0 + nx * 0.15, y0 + ny * 0.15, x1 + nx * 0.15, y1 + ny * 0.15, z + 0.85, z + 2.35);
+        // Lit at Night: a deterministic scatter of windows, not real occupancy.
+        const h = Math.sin(i * 12.9898 + x0 * 78.233 + y0 * 37.719 + k * 3.1 + doc.lon * 1e3) * 43758.5453;
+        if (h - Math.floor(h) < 0.38) pane(lit, x0 + nx * 0.22, y0 + ny * 0.22, x1 + nx * 0.22, y1 + ny * 0.22, z + 0.95, z + 2.25);
+      }
+      slab.push({ outline: balcony, from: z, height: z + 0.28, color: c.crown });
     }
     // Corner columns in the accent colour, full height.
     if (quad) {
@@ -123,7 +130,50 @@ export function apartmentParts(doc: ApartmentsDoc['complexes'][number]): { parts
     parts.push({ shape: { box: [3.6, 3.6, 3.4] }, at: [cx, cy, H + (quad ? 5.4 : 0) + 1.7], color: c.body });
     parts.push({ shape: { cyl: { length: 2.4, top: 1.6, bottom: 1.6, slices: 14 } }, at: [cx + 4.2, cy - 3, H + (quad ? 5.4 : 0) + 1.2], color: '#d9dde0' });
   }
+  parts.push({ shape: { tri: glass }, at: [0, 0, 0], color: c.glass });
+  if (lit.length) parts.push({ shape: { tri: lit }, at: [0, 0, 0], color: '#ffd9a0', night: true });
   return { parts, slab };
+}
+
+/** Window bay width along a wall (m) and the pane's share of it. */
+const BAY = 3.4;
+const PANE = 0.5;
+
+/**
+ * Window panes along each wall of a footprint: [x0, y0, x1, y1, nx, ny] per pane, with the wall's outward normal.
+ * A wall gets one pane per BAY metres, centred in its bay; a wall too short for a bay (curved outlines are many short
+ * walls) gets one small pane if it has room.
+ */
+function panes(ring: Ring): [number, number, number, number, number, number][] {
+  let area = 0;
+  for (let i = 0; i < ring.length; i++) area += ring[i][0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * ring[i][1];
+  const sign = area > 0 ? 1 : -1;
+  const out: [number, number, number, number, number, number][] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, ay] = ring[i];
+    const [bx, by] = ring[(i + 1) % ring.length];
+    const L = Math.hypot(bx - ax, by - ay);
+    if (L < 1.6) continue;
+    const [dx, dy] = [(bx - ax) / L, (by - ay) / L];
+    const [nx, ny] = [dy * sign, -dx * sign];
+    const n = Math.floor(L / BAY);
+    const bays = n || 1;
+    const w = n ? (L / bays) * PANE : Math.min(1.2, L - 0.4);
+    for (let b = 0; b < bays; b++) {
+      const mid = (L / bays) * (b + 0.5);
+      const p0: [number, number] = [ax + dx * (mid - w / 2), ay + dy * (mid - w / 2)];
+      const p1: [number, number] = [ax + dx * (mid + w / 2), ay + dy * (mid + w / 2)];
+      // pane() faces right of its direction, which is outward on a counter-clockwise ring: reverse it on a clockwise one.
+      const [q0, q1] = sign > 0 ? [p0, p1] : [p1, p0];
+      out.push([q0[0], q0[1], q1[0], q1[1], nx, ny]);
+    }
+  }
+  return out;
+}
+
+/** A vertical rectangle from (x0, y0) to (x1, y1), z0 to z1, as two triangles facing right of the x0→x1 direction. */
+function pane(tri: number[], x0: number, y0: number, x1: number, y1: number, z0: number, z1: number) {
+  tri.push(x0, y0, z0, x1, y1, z0, x1, y1, z1, x0, y0, z0, x1, y1, z1, x0, y0, z1);
 }
 
 function square(x: number, y: number, h: number): Ring {

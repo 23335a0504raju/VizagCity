@@ -91,6 +91,8 @@ export interface Part {
   color: string;
   /** Drawn unshaded, so it stays bright at Night (floodlamps). */
   glow?: boolean;
+  /** Drawn unshaded and only at Night (lit windows). */
+  night?: boolean;
 }
 
 const VF = PerInstanceColorAppearance.VERTEX_FORMAT;
@@ -736,7 +738,7 @@ export class LandmarkModels {
         if (p.pitch) m = Matrix4.multiplyByMatrix3(m, Matrix3.fromRotationX(CMath.toRadians(p.pitch)), m);
         if (p.roll) m = Matrix4.multiplyByMatrix3(m, Matrix3.fromRotationY(CMath.toRadians(p.roll)), m);
         const color = Color.fromCssColorString(p.color);
-        const list = p.glow ? glow : 'tri' in p.shape ? surfaces : color.alpha < 1 ? glass : instances;
+        const list = p.night ? lit : p.glow ? glow : 'tri' in p.shape ? surfaces : color.alpha < 1 ? glass : instances;
         list.push(
           new GeometryInstance({ geometry: geom, modelMatrix: m, id: a.landmark, attributes: { color: ColorGeometryInstanceAttribute.fromColor(color) } }),
         );
@@ -765,7 +767,8 @@ export class LandmarkModels {
       this.primitives.push(scene.primitives.add(new Primitive({ geometryInstances: list, appearance: new PerInstanceColorAppearance({ closed: false, translucent: false, flat }), asynchronous: false })));
     }
     if (lit.length) {
-      this.windows = scene.primitives.add(new Primitive({ geometryInstances: lit, appearance: new PerInstanceColorAppearance({ closed: true, translucent: false, flat: true }), asynchronous: false, show: this.night }));
+      // Not closed: lit window panes are single faces.
+      this.windows = scene.primitives.add(new Primitive({ geometryInstances: lit, appearance: new PerInstanceColorAppearance({ closed: false, translucent: false, flat: true }), asynchronous: false, show: this.night }));
       this.primitives.push(this.windows);
     }
     if (glass.length) {
