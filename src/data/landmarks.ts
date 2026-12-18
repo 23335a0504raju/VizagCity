@@ -2,7 +2,7 @@ import type { CameraView, Landmark, LandmarkImage, LonLat, SourceRef } from '../
 import { distanceMetres } from '../geo/distance';
 
 /**
- * The 13 landmarks, with coordinates taken from OpenStreetMap (cross-checked
+ * The 14 landmarks, with coordinates taken from OpenStreetMap (cross-checked
  * against Wikidata and, for the lighthouse, the Directorate General of
  * Lighthouses and Lightships). Text is limited to what the listed sources
  * support; anything that could not be verified is `null` and shows as
@@ -487,6 +487,47 @@ const DATA: LandmarkInput[] = [
         'The Hans India: Simhachalam gears up for “Nijaroopa” darshan',
         'https://www.thehansindia.com/andhra-pradesh/visakhapatnam-simhachalam-gears-up-for-nijaroopa-darshan-794101',
       ),
+    ],
+  },
+  {
+    id: 'thotlakonda',
+    name: 'Thotlakonda Buddhist Complex',
+    shortName: 'Thotlakonda',
+    category: 'heritage',
+    area: 'Hill near Bheemunipatnam, on the coast',
+    location: { lon: 83.40927, lat: 17.82852 },
+    locationSource: osm('way', 1088318134, 'Thotlakonda Buddhist Complex, historic=ruins; outline centre'),
+    locationNote:
+      'The pin marks the centre of the site outline mapped in OpenStreetMap. OpenStreetMap maps none of the structures inside it, so the model’s layout is invented (see below).',
+    view: { heading: 200, pitch: -30, range: 650 },
+    tagline: 'A Buddhist monastery of 2,000 years ago on a hill above the sea.',
+    best: null,
+    experience: 'Ruins & sea views',
+    history:
+      'Thotlakonda’s peak activity was between the 2nd century BCE and the 2nd century CE, and it had declined by the end of the 3rd century; Nikaya Buddhism appears to have been practised here. The site came to light during an aerial survey by the Indian Navy for a naval base, and the Andhra Pradesh State Archaeology Department excavated it from 1988 to 1993.',
+    culture:
+      'Excavations found terracotta tiles, stucco pieces, sculptured panels, miniature stone stupas, Buddha footprints, Satavahana lead and Roman silver coins and twelve inscriptions. Rock-cut cisterns are hewn into the bedrock, and a tank south of the complex supplied water. The stupa, partly damaged by the 2019 monsoon, was restored by 2021.',
+    facts: [
+      'The hill is about 128 m above sea level and overlooks the ocean.',
+      'It lies about 15 km from Visakhapatnam, near Bheemunipatnam.',
+      'In the 3D model only the site outline is mapped: the main stupa, three small stupas, the chaitya hall and the monastery cells are stylised, and where they stand inside the outline is invented.',
+    ],
+    glance: [
+      { label: 'Active', value: '2nd c. BCE – 2nd c. CE' },
+      { label: 'Excavated', value: '1988–1993' },
+    ],
+    image: commons(
+      '001_Maha_Stupa_and_Three_Stupas.jpg',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/e/ee/001_Maha_Stupa_and_Three_Stupas.jpg/960px-001_Maha_Stupa_and_Three_Stupas.jpg',
+      'Anandajoti Bhikkhu',
+      'CC BY-SA 4.0',
+      BY_SA_4,
+      'The Maha Stupa and three smaller stupas at Thotlakonda',
+    ),
+    sources: [
+      { ...wiki('Thotlakonda'), accessed: '2026-12-18' },
+      { ...osm('way', 1088318134, 'Thotlakonda Buddhist Complex'), accessed: '2026-12-18' },
+      { label: 'Wikimedia Commons: Category Thotlakonda', url: 'https://commons.wikimedia.org/wiki/Category:Thotlakonda', accessed: '2026-12-18' },
     ],
   },
   {

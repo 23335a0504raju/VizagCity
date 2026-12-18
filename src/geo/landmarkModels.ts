@@ -497,6 +497,51 @@ function conveyor(xy: [number, number][], rel: number[]): Part[] {
   return parts;
 }
 
+/**
+ * Thotlakonda's ruins (OSM maps only the site outline, way 1088318134): a restored brick Maha Stupa on a round
+ * platform, three small stupas beside it (as in the Commons photo "Maha Stupa and Three Stupas"), the low walls of an
+ * apsidal chaitya hall and of a monastery court with cells. Sizes and where each stands inside the outline are
+ * invented; footings are sunk 1.5 m so they sit on the sloping 30 m terrain.
+ */
+function thotlakonda(): Part[] {
+  const brick = '#a5603f';
+  const ruin = '#b98c6c';
+  const parts: Part[] = [
+    { shape: { cyl: { length: 2.4, top: 11, bottom: 11.4, slices: 32 } }, at: [0, 0, -0.6], color: ruin },
+    { shape: { cyl: { length: 2.0, top: 8.4, bottom: 8.4, slices: 32 } }, at: [0, 0, 1.6], color: brick },
+    { shape: { ell: [8.2, 8.2, 6.2] }, at: [0, 0, 2.6], color: brick },
+    { shape: { box: [2.2, 2.2, 1.4] }, at: [0, 0, 9.3], color: '#8a4d33' },
+  ];
+  for (const y of [-7, 0, 7]) {
+    parts.push({ shape: { cyl: { length: 2.2, top: 2.4, bottom: 2.5, slices: 18 } }, at: [-17, y, -0.4], color: ruin });
+    parts.push({ shape: { ell: [2.2, 2.2, 1.8] }, at: [-17, y, 0.7], color: brick });
+  }
+  // Low walls: footings 1.5 m into the ground, 0.9 m standing.
+  const wall = (x0: number, y0: number, x1: number, y1: number): Part => {
+    const l = Math.hypot(x1 - x0, y1 - y0);
+    return { shape: { box: [l + 0.8, 0.8, 2.4] }, at: [(x0 + x1) / 2, (y0 + y1) / 2, -0.3], yaw: (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI, color: ruin };
+  };
+  // Chaitya hall: two side walls and an apse to the east, opening west.
+  parts.push(wall(18, 5, 30, 5), wall(18, 13, 30, 13));
+  for (let k = 0; k < 6; k++) {
+    const a0 = -Math.PI / 2 + (k * Math.PI) / 6;
+    const a1 = a0 + Math.PI / 6;
+    parts.push(wall(30 + 4 * Math.cos(a0), 9 + 4 * Math.sin(a0), 30 + 4 * Math.cos(a1), 9 + 4 * Math.sin(a1)));
+  }
+  // Monastery court: a square of cells (3.4 m) round an open yard.
+  const [cx, cy, half, depth] = [10, -42, 16, 4];
+  for (const [x0, y0, x1, y1] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
+    parts.push(wall(cx + x0 * half, cy + y0 * half, cx + x1 * half, cy + y1 * half));
+    parts.push(wall(cx + x0 * (half - depth), cy + y0 * (half - depth), cx + x1 * (half - depth), cy + y1 * (half - depth)));
+  }
+  for (let t = -half + 3.4; t < half - 1; t += 3.4) {
+    for (const [px, py, nx, ny] of [[t, -half, 0, 1], [t, half, 0, -1], [-half, t, 1, 0], [half, t, -1, 0]]) {
+      parts.push(wall(cx + px, cy + py, cx + px + nx * depth, cy + py + ny * depth));
+    }
+  }
+  return parts;
+}
+
 // ------------------------------------------------------------------ hill attractions (Kailasagiri)
 
 interface AttractionsDoc {
@@ -730,6 +775,7 @@ export class LandmarkModels {
     } catch (e) {
       console.warn('[vizag] apartments unavailable', e);
     }
+    this.anchors.push({ lon: 83.40927, lat: 17.82852, heading: 0, parts: thotlakonda(), landmark: 'thotlakonda' });
     for (const t of doc.tanks) this.anchors.push({ lon: t.lon, lat: t.lat, heading: 0, parts: tank(t.diameter, t.height), landmark: industryOf(t.lon, t.lat) });
     for (const c of doc.cranes) this.anchors.push({ lon: c.lon, lat: c.lat, heading: c.heading, parts: crane(), landmark: industryOf(c.lon, c.lat) });
     for (const c of doc.chimneys ?? []) this.anchors.push({ lon: c.lon, lat: c.lat, heading: 0, parts: chimney(c.height, c.diameter), landmark: industryOf(c.lon, c.lat) });
