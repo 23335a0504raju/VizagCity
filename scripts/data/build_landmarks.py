@@ -14,7 +14,9 @@ What is measured, and what is not:
 - cranes (OSM points) point their jibs at the nearest water;
 - the statue faces the nearest OSM sea, as the national tourism portal describes ("faces the sea");
 - storage-tank diameters come from their outlines; heights from the building under them, else the
-  Google 2.5D median inside the outline, else they are marked estimated.
+  Google 2.5D median inside the outline, else they are marked estimated;
+- chimneys (OSM points or outlines) take the OSM height, else the highest Google 2.5D pixel within 6 m when it reads
+  20 m or more, else an estimated 45 m; goods conveyors keep their OSM line (the gallery height is invented in the app).
 Shapes of the models themselves (sail, wings, decks, tower) are stylised in code, not surveyed.
 
 Usage: python build_landmarks.py <landmarks.json> <buildings.npz> <google_heights.npz> <vizag-landuse.json> <out.json> <replaced.npy>
@@ -105,6 +107,7 @@ def main(landmarks_path, buildings_path, google_path, landuse_path, out_path, re
     doc = json.load(open(landmarks_path, encoding='utf-8'))
     els = doc['elements']
     objects, tanks, cranes, replace_polys, statue = [], [], [], [], None
+    chimneys, conveyors = [], []
     lighthouse_osm = None
     temple_poly = None
 
@@ -133,6 +136,31 @@ def main(landmarks_path, buildings_path, google_path, landuse_path, out_path, re
                     vals.append(gh[i, j])
         return float(np.median(vals)) if vals else None
 
+    def google_max(poly):
+        minx, miny, maxx, maxy = poly.bounds
+        i0, i1 = int((gy1 - maxy) // gres), int((gy1 - miny) // gres) + 1
+        j0, j1 = int((minx - gx0) // gres), int((maxx - gx0) // gres) + 1
+        win = gh[max(i0, 0):min(i1, gh.shape[0]), max(j0, 0):min(j1, gh.shape[1])]
+        win = win[np.isfinite(win)]
+        return float(win.max()) if win.size else None
+
+    def tag_height(tags):
+        try:
+            return float(str(tags['height']).split()[0]) if 'height' in tags else None
+        except ValueError:
+            return None
+
+    def chimney(el, tags, xy):
+        sx, sy = xy.mean(axis=0)
+        h, src = tag_height(tags), 'osm-height'
+        if h is None:
+            gm = google_max(Point(sx, sy).buffer(6))
+            h, src = (round(gm, 1), 'google-2.5d') if gm is not None and gm >= 20 else (45.0, 'estimated')
+        base = 2 * math.sqrt(Polygon(xy).buffer(0).area / math.pi) if len(xy) >= 4 else None
+        lon, lat = geo(np.array([sx, sy]))
+        chimneys.append({'osm': f"{el['type'][0]}{el['id']}", 'lon': lon, 'lat': lat, 'height': h, 'heightSource': src,
+                         'diameter': round(min(12.0, max(3.0, base)), 1) if base else 5.0})
+
     def overlapping(poly, share):
         out = []
         for i in tree.query(poly, predicate='intersects'):
@@ -149,10 +177,22 @@ def main(landmarks_path, buildings_path, google_path, landuse_path, out_path, re
         if el['type'] == 'node' and tags.get('man_made') == 'crane':
             cranes.append({'osm': f"n{el['id']}", 'lon': el['lon'], 'lat': el['lat']})
             continue
+        if el['type'] == 'node' and tags.get('man_made') == 'chimney':
+            chimney(el, tags, utm(np.array([(el['lon'], el['lat'])])))
+            continue
         if el['type'] != 'way' or 'geometry' not in el:
             continue
         ring = np.array([(p['lon'], p['lat']) for p in el['geometry']])
         xy = utm(ring)
+        if tags.get('man_made') == 'goods_conveyor':
+            line = shapely.LineString(xy).simplify(2.0)
+            if line.length >= 20:
+                conveyors.append({'osm': f"w{el['id']}", 'length': round(line.length),
+                                  'line': [list(geo(np.array(p))) for p in line.coords]})
+            continue
+        if tags.get('man_made') == 'chimney':
+            chimney(el, tags, xy)
+            continue
         if len(xy) < 4:
             continue
         poly = Polygon(xy).buffer(0)
@@ -279,6 +319,8 @@ def main(landmarks_path, buildings_path, google_path, landuse_path, out_path, re
         'objects': objects,
         'tanks': tanks,
         'cranes': cranes,
+        'chimneys': chimneys,
+        'conveyors': conveyors,
     }
     with open(out_path, 'w', encoding='utf-8') as f:
         json.dump(out, f, separators=(',', ':'), ensure_ascii=False)
@@ -287,6 +329,8 @@ def main(landmarks_path, buildings_path, google_path, landuse_path, out_path, re
         print({k: v for k, v in o.items() if k != 'outline'})
     from collections import Counter
     print('tanks', len(tanks), Counter(t['heightSource'] for t in tanks), 'cranes', len(cranes))
+    print('chimneys', [(c['osm'], c['height'], c['heightSource']) for c in chimneys])
+    print('conveyors', len(conveyors), sum(c['length'] for c in conveyors), 'm')
     print('replaced buildings', int(replaced.sum()), [str(ids[i]) or i for i in np.where(replaced)[0][:20]])
 
 

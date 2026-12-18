@@ -39,12 +39,14 @@ def query(kind, bb):
     if kind == 'buildings':
         return f'[out:json][timeout:90];(way["building"]({bb});relation["building"]["type"="multipolygon"]({bb}););out tags geom;'
     if kind == 'landmarks':
-        # The objects modelled in 3D at the landmarks (see build_landmarks.py), plus port cranes and tanks.
+        # The objects modelled in 3D at the landmarks (see build_landmarks.py), plus the industrial belt's cranes,
+        # tanks, chimneys and goods conveyors: the port, the refinery, Gangavaram port and the steel plant (until
+        # 2026-12-18 only the port, 17.670-17.720 N, 83.250-83.310 E).
         ways = ','.join(str(i) for i in LANDMARK_WAYS)
         nodes = ','.join(str(i) for i in LANDMARK_NODES)
-        port = '17.670,83.250,17.720,83.310'
+        belt = '17.600,83.150,17.730,83.330'
         return (f'[out:json][timeout:90];(way(id:{ways});node(id:{nodes});'
-                f'nwr["man_made"~"^(crane|storage_tank|silo)$"]({port}););out tags geom;')
+                f'nwr["man_made"~"^(crane|storage_tank|silo|chimney|goods_conveyor)$"]({belt}););out tags geom;')
     if kind == 'trees':
         return f'[out:json][timeout:90];(node["natural"="tree"]({bb});way["natural"="tree_row"]({bb}););out tags geom;'
     if kind == 'attractions':

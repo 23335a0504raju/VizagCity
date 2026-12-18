@@ -58,10 +58,20 @@ interface Doc {
   objects: ObjectDoc[];
   tanks: { lon: number; lat: number; diameter: number; height: number }[];
   cranes: { lon: number; lat: number; heading: number }[];
+  /** Since 2026-12-18 (the industrial belt): chimneys and goods conveyors. */
+  chimneys?: { lon: number; lat: number; height: number; diameter: number }[];
+  conveyors?: { osm: string; line: [number, number][] }[];
 }
 
+/**
+ * Tanks and cranes inside the port's own box open the Vizag Port card; those at the refinery, Gangavaram port and the
+ * steel plant open nothing (no card describes them yet).
+ */
+const inPort = (lon: number, lat: number) => lat >= 17.67 && lat <= 17.72 && lon >= 83.25 && lon <= 83.31;
+const industryOf = (lon: number, lat: number) => (inPort(lon, lat) ? 'vizag-port' : 'industry');
+
 /** The landmark (drawer) each object belongs to. */
-const LANDMARK_OF: Record<ObjectDoc['kind'] | 'tank' | 'crane', string> = {
+const LANDMARK_OF: Record<ObjectDoc['kind'], string> = {
   submarine: 'ins-kursura',
   aircraft: 'tu-142',
   memorial: 'victory-at-sea',
@@ -69,9 +79,7 @@ const LANDMARK_OF: Record<ObjectDoc['kind'] | 'tank' | 'crane', string> = {
   wreck: 'tenneti-park',
   lighthouse: 'dolphins-nose',
   temple: 'simhachalam',
-  tank: 'vizag-port',
-  crane: 'vizag-port',
-};
+}; // tanks, cranes, chimneys and conveyors: industryOf()
 
 type Shape =
   | { box: [number, number, number] }
@@ -443,6 +451,52 @@ function crane(): Part[] {
   ];
 }
 
+/**
+ * An industrial chimney: a tapering concrete stack with two red and white bands at the top. Height from OSM or Google's
+ * 2.5D heights (else estimated, see build_landmarks.py); the taper and the bands are invented.
+ */
+function chimney(h: number, d: number): Part[] {
+  const r = d / 2;
+  const band = Math.min(4, h * 0.06);
+  const top = r * 0.62;
+  const at = (f: number) => r + (top - r) * f;
+  const shaft = h - 3 * band;
+  const parts: Part[] = [{ shape: { cyl: { length: shaft + 1, top: at(shaft / h), bottom: r, slices: 18 } }, at: [0, 0, (shaft - 1) / 2], color: '#bdb6aa' }];
+  ['#c8453b', '#f1efe9', '#c8453b'].forEach((color, k) => {
+    const z0 = shaft + k * band;
+    parts.push({ shape: { cyl: { length: band, top: at((z0 + band) / h), bottom: at(z0 / h), slices: 18 } }, at: [0, 0, z0 + band / 2], color });
+  });
+  parts.push({ shape: { cyl: { length: 0.6, top: top + 0.2, bottom: top + 0.2, slices: 18 } }, at: [0, 0, h - 0.3], color: '#5c5852' });
+  return parts;
+}
+
+/** Conveyor gallery height above the ground (m) and trestle spacing (m): invented, OSM maps only the line. */
+const GALLERY = 9;
+const TRESTLE = 24;
+
+/** A covered goods conveyor on trestles along its OSM line; `rel`: the ground at each vertex. */
+function conveyor(xy: [number, number][], rel: number[]): Part[] {
+  const parts: Part[] = [];
+  let carry = 0;
+  for (let i = 0; i + 1 < xy.length; i++) {
+    const a: [number, number, number] = [xy[i][0], xy[i][1], rel[i] + GALLERY];
+    const b: [number, number, number] = [xy[i + 1][0], xy[i + 1][1], rel[i + 1] + GALLERY];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l < 0.5) continue;
+    parts.push(beam(a, b, 3.2, 2.4, '#9a9c97'));
+    parts.push(beam([a[0], a[1], a[2] + 1.35], [b[0], b[1], b[2] + 1.35], 3.6, 0.3, '#c9cbc6'));
+    for (let s = TRESTLE - carry; s < l; s += TRESTLE) {
+      const f = s / l;
+      const x = a[0] + (b[0] - a[0]) * f;
+      const y = a[1] + (b[1] - a[1]) * f;
+      const g = rel[i] + (rel[i + 1] - rel[i]) * f;
+      parts.push({ shape: { box: [0.7, 0.7, GALLERY - 1.2] }, at: [x, y, g + (GALLERY - 1.2) / 2 - 0.3], color: '#7b7d79' });
+    }
+    carry = (carry + l) % TRESTLE;
+  }
+  return parts;
+}
+
 // ------------------------------------------------------------------ hill attractions (Kailasagiri)
 
 interface AttractionsDoc {
@@ -676,8 +730,14 @@ export class LandmarkModels {
     } catch (e) {
       console.warn('[vizag] apartments unavailable', e);
     }
-    for (const t of doc.tanks) this.anchors.push({ lon: t.lon, lat: t.lat, heading: 0, parts: tank(t.diameter, t.height), landmark: LANDMARK_OF.tank });
-    for (const c of doc.cranes) this.anchors.push({ lon: c.lon, lat: c.lat, heading: c.heading, parts: crane(), landmark: LANDMARK_OF.crane });
+    for (const t of doc.tanks) this.anchors.push({ lon: t.lon, lat: t.lat, heading: 0, parts: tank(t.diameter, t.height), landmark: industryOf(t.lon, t.lat) });
+    for (const c of doc.cranes) this.anchors.push({ lon: c.lon, lat: c.lat, heading: c.heading, parts: crane(), landmark: industryOf(c.lon, c.lat) });
+    for (const c of doc.chimneys ?? []) this.anchors.push({ lon: c.lon, lat: c.lat, heading: 0, parts: chimney(c.height, c.diameter), landmark: industryOf(c.lon, c.lat) });
+    for (const c of doc.conveyors ?? []) {
+      const [lon0, lat0] = c.line[0];
+      const xy = c.line.map(([lon, lat]) => local(lon0, lat0, lon, lat));
+      this.anchors.push({ lon: lon0, lat: lat0, heading: 0, parts: [], landmark: industryOf(lon0, lat0), probes: c.line.slice(1).map(([lon, lat]) => ({ lon, lat })), build: (rel) => conveyor(xy, [0, ...rel]) });
+    }
   }
 
   /** Kailasagiri's ropeway, toy-train track, glass bridge and letter sign (positions from OSM). */
