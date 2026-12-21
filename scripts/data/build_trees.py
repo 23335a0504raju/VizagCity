@@ -8,6 +8,8 @@ Inputs:
   terrain dir          public/data/terrain, for the ground height of each tree
   overlays (optional)  public/data/vizag-overlays.geojson: the Kambalakonda sanctuary boundary (OSM relation 9332867)
   objects (optional)   public/data/landmarks/vizag-landmark-objects.json: trees are kept clear of the landmark models
+  extras (optional)    --sites=<file>,... : the station, stadium and pads files; trees are kept off the station's site, inside the stadium's ring of stands, and stand on the levelled ground
+  pads (optional)      --pads=public/data/buildings-pads.json: trees on levelled ground (and within 5 m of it) take the pad's height, as the app's terrain does
 Output:
   <out_dir>/tileset.json, <out_dir>/models/*.glb (one shared model per tree type),
   <out_dir>/t/<x>_<y>.cmpt (one composite tile per 0.01° cell: an i3dm per tree type)
@@ -22,7 +24,7 @@ What is real and what is not:
 - no tree is placed on a building footprint, within a road's width, or where a later land-use polygon
   (water, a pitch, a parking area) is drawn on top of the vegetation.
 
-Usage: python build_trees.py <vizag-landuse.json> <trees.json> <vizag-roads.json> <buildings.npz> <terrain_dir> <out_dir> [overlays.geojson] [objects.json]
+Usage: python build_trees.py <vizag-landuse.json> <trees.json> <vizag-roads.json> <buildings.npz> <terrain_dir> <out_dir> [overlays.geojson] [objects.json] [--landmarks-dir=public/data/landmarks] [--pads=public/data/buildings-pads.json]
 """
 import json
 import math
@@ -264,7 +266,41 @@ def cmpt(tiles):
 
 # ------------------------------------------------------------------ main
 
-def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_dir, overlays_path=None, objects_path=None):
+PAD_BLEND = 5.0  # metres, as BLEND in src/geo/sources/pads.ts
+
+
+def pad_ground(pads_path, X, Y, ground):
+    """Ground height under each tree as the app draws it: terrain levelled under building pads (public/data/buildings-pads.json,
+    build_pads.py), blended back to the natural height over PAD_BLEND metres. Same rule as PadIndex.apply (the smoothstep of the
+    distance outside the footprint, the strongest pad wins), so a tree next to a cut or terrace doesn't float or sink."""
+    data = json.load(open(pads_path, encoding='utf-8'))['pads']
+    polys, heights = [], []
+    for e in data:
+        n = (len(e) - 1) // 2
+        d = np.array(e[1:1 + 2 * n], dtype=np.int64).reshape(n, 2).cumsum(axis=0) / 1e5
+        polys.append(Polygon(np.column_stack(to_m(d[:, 0], d[:, 1]))).buffer(0))
+        heights.append(e[0] / 10)
+    heights = np.array(heights)
+    tree = shapely.STRtree(polys)
+    pts = shapely.points(X, Y)
+    ti, pi = tree.query(pts, predicate='dwithin', distance=PAD_BLEND)
+    best = np.zeros(len(X))
+    out = ground.copy()
+    dist = shapely.distance(pts[ti], np.array(polys, dtype=object)[pi])
+    t = np.clip(1 - dist / PAD_BLEND, 0, 1)
+    w = t * t * (3 - 2 * t)
+    for k in np.argsort(w):  # weakest first, so the strongest pad is applied last
+        i = ti[k]
+        if w[k] >= best[i]:
+            best[i] = w[k]
+            out[i] = ground[i] + (heights[pi[k]] - ground[i]) * w[k]
+    print('trees on or beside a pad', int((best > 0).sum()), 'moved more than 1 m', int((np.abs(out - ground) > 1).sum()), 'max', float(np.abs(out - ground).max()))
+    for i in np.argsort(-np.abs(out - ground))[:4]:
+        print('  largest shift %.1f m at lon %.5f lat %.5f' % (out[i] - ground[i], X[i] / KX + LON0, Y[i] / KY + LAT0))
+    return out
+
+
+def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_dir, overlays_path=None, objects_path=None, landmarks_dir=None, pads_path=None):
     lu = json.load(open(landuse_path, encoding='utf-8'))
     classes = lu['classes']
     polys, cls_of = [], []
@@ -300,17 +336,32 @@ def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_
     print('buildings', len(bpolys), 'roads', len(rlines))
 
     # Landmark models (build_landmarks.py): a clear circle around each, so trees don't stand in them.
-    clear_zones = []
+    zones = []
     if objects_path:
         doc = json.load(open(objects_path, encoding='utf-8'))
         for o in doc['objects']:
             r = {'statue': 16.0, 'lighthouse': 9.0, 'temple': 14.0}.get(o['kind'], max(o.get('length', 0), o.get('width', 0)) / 2 + 8)
-            clear_zones.append((*to_m(o['lon'], o['lat']), r))
+            zones.append(Point(*to_m(o['lon'], o['lat'])).buffer(r, 12))
         for t in doc['tanks']:
-            clear_zones.append((*to_m(t['lon'], t['lat']), t['diameter'] / 2 + 3))
+            zones.append(Point(*to_m(t['lon'], t['lat'])).buffer(t['diameter'] / 2 + 3, 12))
         for c in doc['cranes']:
-            clear_zones.append((*to_m(c['lon'], c['lat']), 12.0))
-    zone_tree = shapely.STRtree([Point(float(x), float(y)).buffer(r, 12) for x, y, r in clear_zones]) if clear_zones else None
+            zones.append(Point(*to_m(c['lon'], c['lat'])).buffer(12.0, 12))
+        for c in doc.get('chimneys', []):
+            zones.append(Point(*to_m(c['lon'], c['lat'])).buffer(c['diameter'] / 2 + 3, 12))
+        for c in doc.get('conveyors', []):
+            ln = np.array(c['line'])
+            zones.append(LineString(np.column_stack(to_m(ln[:, 0], ln[:, 1]))).buffer(3.0))
+    if landmarks_dir:
+        # The railway station's site (levelled) and the cricket ground's stands plus masts.
+        st = json.load(open(f'{landmarks_dir}/vizag-station.json', encoding='utf-8'))
+        pad = np.array(st['pad'])
+        zones.append(Polygon(np.column_stack(to_m(pad[:, 0], pad[:, 1]))).buffer(2.0))
+        sd = json.load(open(f'{landmarks_dir}/vizag-stadium.json', encoding='utf-8'))
+        outer = max(r for stand in sd['stands'] for _, _, r in stand['sections'])
+        reach = max(outer, max(math.hypot(*m) for m in sd['masts'])) + 8.0
+        zones.append(Point(*to_m(sd['lon'], sd['lat'])).buffer(reach, 24))
+    print('clear zones', len(zones))
+    zone_tree = shapely.STRtree(zones) if zones else None
 
     def clear_of_obstacles(x, y, extra_road=0.0):
         pts = shapely.points(x, y)
@@ -411,6 +462,8 @@ def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_
     tone = np.concatenate(tones)
     lon, lat = X / KX + LON0, Y / KY + LAT0
     ground = Terrain(terrain_dir).sample(lon, lat)
+    if pads_path:
+        ground = pad_ground(pads_path, X, Y, ground)
     print('trees', len(X), 'scatter', n_scatter, 'mapped', len(mx), {n: int((T == k).sum()) for k, n in enumerate(TYPES)})
 
     os.makedirs(f'{out_dir}/models', exist_ok=True)
@@ -460,4 +513,5 @@ def main(landuse_path, trees_path, roads_path, buildings_path, terrain_dir, out_
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:9])
+    flags = dict(a[2:].split('=', 1) for a in sys.argv[1:] if a.startswith('--'))
+    main(*[a for a in sys.argv[1:] if not a.startswith('--')][:8], landmarks_dir=flags.get('landmarks-dir'), pads_path=flags.get('pads'))
