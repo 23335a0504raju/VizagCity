@@ -1,30 +1,47 @@
 # Handoff: next session
 
-Updated 2026-12-18. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
+Updated 2026-12-21. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
 
 ## Prompt for the next chat (paste this)
 
 ```
-Continue the Vizag 3D project (c:\projects\VizagCity). Before changing anything, read NEXT_SESSION.md,
-then README.md and scripts/data/README.md. Follow the "Rules to keep" in NEXT_SESSION.md.
+Continue the Vizag 3D project (c:\New projects\personal projects\VizagCity). Work as a senior UI/UX
+developer. Before changing anything, read NEXT_SESSION.md, then README.md and scripts/data/README.md.
+Follow the "Rules to keep" in NEXT_SESSION.md.
 
-Where things stand (2026-12-18):
-- Everything up to the 2026-12-18 session is pushed (live on Vercel). Don't push new work until I say.
-  When I do, push from the owner account (see "GitHub" in NEXT_SESSION.md).
-- Done: walk collision and touch stick, Thotlakonda, industrial belt objects, high-rise windows,
-  cricket field gap on phones, terrain download retries, folded phone cards, Kailasagiri glass skywalk,
-  Vizag Port pin on land. See "Session 2026-12-18".
+Where things stand (2026-12-21):
+- origin/main has everything up to the 2026-12-18 steel plant work (live on Vercel). 6 local commits are
+  NOT pushed: industrial facades (tiles version 12), Vaisakhi Sky Park bridges, roof gardens, rooftop skywalk,
+  semicircular side terraces, docs. See "Session 2026-12-21". Don't push until I say; when I do, push
+  from the owner account (see "GitHub").
+- Sky Park is finished for now; move on to other parts of the app.
 
-Open, ask me before doing them:
-1. "Sky park bridge": the user confirmed on 2026-12-21 (with developer renders) it is the Vaisakhi Skypark apartments; built as a rooftop skywalk, see "Sky Park skywalk" below. The Kailasagiri skywalk stays too.
-2. Not yet checked on a real phone: night lighting, the folded Control Room, the terrain retry.
-3. Steel plant: a stylised blast furnace and 4 gas holders were added from Google's heights (guesses,
-   labelled). The plant's other buildings now have an industrial facade (2026-12-21, not yet seen on a phone).
+Pick up from "Open work" in NEXT_SESSION.md. Start with a UI/UX pass (item 1), then show me a short
+plan for the rest and ask which to do. Items marked "ask" need my answer first.
 
-For each change: look at it in the running app first (phone size too) and say what you see and what
-data exists. Keep positions and facts real, say what is invented, show me screenshots, measure frame
-rate before and after (alternating old and new), commit when a piece is finished, push only when I say.
+For each change: look at it in the running app first (desktop and 390x844 phone) and say what you see
+and what data exists. Keep positions and facts real, say what is invented, show me screenshots,
+measure frame rate before and after (alternating old and new), commit when a piece is finished,
+push only when I say.
 ```
+
+## Open work (2026-12-21)
+
+1. **UI/UX pass, desktop and phone (390x844):** every panel and sheet (landmark card, bus panel, route/stop/mapped sheets, place card, Control Room, Map data, About, builder section, loading screen, street-level pad). Look for overlap with the map, tap targets under 44 px, contrast (light and Night glass), keyboard focus and Escape to close, `prefers-reduced-motion`, text cut off, empty and error states (no network, ORS quota, terrain fallback). Fix what is clearly wrong; list the rest for the user.
+2. **Real-phone check (user):** night lighting, folded Control Room, terrain retry, industrial facades, Sky Park skywalk. Only emulated so far.
+3. **Famous places (ask):** Simhachalam, Kailasagiri, Thotlakonda, Sky Park done. Ask which others and what is wrong with each.
+4. **Buildings:** 29 % use the 3 m default height; option: add the 70,747 Google v3 footprints with no 2.5D height (more density, ask). Steel plant: no coke ovens or rolling mills modelled (OSM maps none).
+5. **Buses:** don't pause at stops; one-way tags not checked road by road; live positions left out on purpose (APSRTC terms unclear, don't add without asking).
+6. **Ground detail:** trees not rebuilt around the 2026-12-18 tanks; trees, roads and drawn-map shading are not pad-aware (small floats or sinks on slopes).
+7. **Performance:** one-off shader compile stalls (0.3-0.5 s, first visit); phone 1.5x render scale never checked on a real device.
+8. **Small (user):** restrict the Cesium ion token to the Vercel URL; second Vercel project `vizag` builds on every push (keep?); Thotlakonda's managing body unverified.
+9. **Sky Park leftovers (only if asked):** the north-west tower (`w1346852831`) has no side terrace (no spot clear of the bridges).
+
+## Session 2026-12-21 (local commits, not pushed)
+
+- **Industrial facades** (`9b95a6b`): see scripts/data/README "Industrial look". Tiles `tilesetVersion` 12.
+- **Vaisakhi Sky Park** (`f9ea382`, `e26b88e`, `72f35a2`, `9766dd3`): the user sent two developer renders (aerial by day, top view at night). Roof gardens, the rooftop skywalk and the side terraces; details in "Session 2026-12-18" below under "Sky Park skywalk" (written there by mistake, kept). The first try (straight planks at floor 19) was rejected as "not like I pasted"; the skywalk replaced it.
+- Test scripts this session: scratchpad `cdp.mjs`, `lib.mjs`, `steel.mjs`, `sky2.mjs` (views at roof height via a raised `lookAt` target), `skyfps.mjs` (frame rate only, for `git stash` A/B). Copy them from `C:/Users/LENOVO/AppData/Local/Temp/claude/s/602460270960/scratchpad/` if still there.
 
 ## Session 2026-12-18 (local commits, not pushed)
 
