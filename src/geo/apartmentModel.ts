@@ -86,6 +86,13 @@ export function apartmentParts(doc: ApartmentsDoc['complexes'][number]): { parts
   // Window panes, collected as two triangle meshes: glass by day, and the lit ones drawn only at Night.
   const glass: number[] = [];
   const lit: number[] = [];
+  // Vaisakhi Sky Park: the rooftop skywalk, built first so the roof gardens and lift cores keep clear of it.
+  const walk = doc.id === 'vaisakhi-sky-park' ? skyWalk(doc.towers) : null;
+  if (walk) {
+    parts.push(...walk.parts);
+    slab.push(...walk.slab);
+  }
+  const clear = (x: number, y: number, r: number) => !walk || walk.clear(x, y, r);
   for (const [k, t] of doc.towers.entries()) {
     const H = t.levels * STOREY;
     const quad = t.outline.length <= 6;
@@ -123,20 +130,25 @@ export function apartmentParts(doc: ApartmentsDoc['complexes'][number]): { parts
       slab.push({ outline: offset(t.outline, -1.2), from: H + 0.5, height: H + 0.75, color: '#557f40' });
       slab.push({ outline: offset(t.outline, -3.2), from: H + 0.75, height: H + 0.85, color: '#d8cfbd' });
       slab.push({ outline: offset(t.outline, -5.6), from: H + 0.85, height: H + 1.0, color: '#628c47' });
-      if (k % 3 === 0) {
-        const [px, py] = [cx - 3, cy + 8];
-        slab.push({ outline: [[px - 3, py - 5], [px + 3, py - 5], [px + 3, py + 5], [px - 3, py + 5]], from: H + 1.0, height: H + 1.12, color: '#62b6d8' });
-      }
       const xs = t.outline.map((p) => p[0]);
       const ys = t.outline.map((p) => p[1]);
       const hx = (Math.max(...xs) - Math.min(...xs)) / 2 - 3.2;
       const hy = (Math.max(...ys) - Math.min(...ys)) / 2 - 3.2;
+      if (k % 3 === 0) {
+        // A pool where the skywalk leaves room.
+        const spot = ([[-0.4, 0.5], [0.4, -0.5], [-0.4, -0.5], [0.4, 0.5]] as const).map(([fx, fy]) => [cx + fx * hx, cy + fy * hy] as const).find(([x, y]) => clear(x, y, 6));
+        if (spot) {
+          const [px, py] = spot;
+          slab.push({ outline: [[px - 3, py - 5], [px + 3, py - 5], [px + 3, py + 5], [px - 3, py + 5]], from: H + 1.0, height: H + 1.12, color: '#62b6d8' });
+        }
+      }
       for (let i = 0; i < 6; i++) {
         const fx = (i % 2 ? 1 : -1) * 0.75;
         const fy = (i - 2.5) / 2.6;
         const tx = cx + fx * hx;
         const ty = cy + fy * hy;
         const r = 1.5 + (i % 3) * 0.35;
+        if (!clear(tx, ty, r)) continue;
         parts.push({ shape: { cyl: { length: 2.2, top: 0.15, bottom: 0.2, slices: 8 } }, at: [tx, ty, H + 1.0 + 1.1], color: '#7a5e44' });
         parts.push({ shape: { ell: [r, r, r * 0.85] }, at: [tx, ty, H + 1.0 + 2.6 + r * 0.3], color: ['#4f8a47', '#5c9a4d', '#437d3f'][i % 3] });
       }
@@ -151,11 +163,23 @@ export function apartmentParts(doc: ApartmentsDoc['complexes'][number]): { parts
       slab.push({ outline: offset(t.outline, -back), from: H, height: H + 4.8, color: c.body });
       slab.push({ outline: offset(t.outline, -back + 0.3), from: H + 4.8, height: H + 5.4, color: ROOF });
     }
-    // Lift core and a water tank.
-    parts.push({ shape: { box: [3.6, 3.6, 3.4] }, at: [cx, cy, H + (garden ? 1.0 : quad ? 5.4 : 0) + 1.7], color: c.body });
-    parts.push({ shape: { cyl: { length: 2.4, top: 1.6, bottom: 1.6, slices: 14 } }, at: [cx + 4.2, cy - 3, H + (garden ? 1.0 : quad ? 5.4 : 0) + 1.2], color: '#d9dde0' });
+    // Lift core and a water tank (on the Sky Park roofs, moved to the spot furthest from the skywalk).
+    let [ox, oy] = [cx, cy];
+    if (garden && walk) {
+      const xs = t.outline.map((p) => p[0]);
+      const ys = t.outline.map((p) => p[1]);
+      const hx = (Math.max(...xs) - Math.min(...xs)) / 2 - 5;
+      const hy = (Math.max(...ys) - Math.min(...ys)) / 2 - 5;
+      let best = -1;
+      for (const fx of [-1, 0, 1]) for (const fy of [-1, -0.5, 0, 0.5, 1]) {
+        const d = walk.distance(cx + fx * hx, cy + fy * hy);
+        if (d > best) [best, ox, oy] = [d, cx + fx * hx, cy + fy * hy];
+      }
+    }
+    const lift = H + (garden ? 1.0 : quad ? 5.4 : 0);
+    parts.push({ shape: { box: [3.6, 3.6, 3.4] }, at: [ox, oy, lift + 1.7], color: c.body });
+    parts.push({ shape: { cyl: { length: 2.4, top: 1.6, bottom: 1.6, slices: 14 } }, at: [ox + (ox > cx ? -4.2 : 4.2), oy - 3, lift + 1.2], color: '#d9dde0' });
   }
-  if (doc.id === 'vaisakhi-sky-park') parts.push(...skyBridges(doc.towers));
   parts.push({ shape: { tri: glass }, at: [0, 0, 0], color: c.glass });
   if (lit.length) parts.push({ shape: { tri: lit }, at: [0, 0, 0], color: '#ffd9a0', night: true });
   return { parts, slab };
@@ -206,73 +230,308 @@ function square(x: number, y: number, h: number): Ring {
   return [[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]];
 }
 
-/**
- * Vaisakhi Sky Park's sky bridges. Which towers they join and at what floor is read from the developer's renders
- * (a rooftop garden walkway linking the towers round the courtyard, lit amber at night); no map or survey gives it.
- * The pairs are towers whose facing walls are 9-14 m apart in OSM; the deck level (floor 19 of 21), the 7.5 m width,
- * planters, shrubs, balustrade and light strip are invented. Decks run straight along x or y between the towers'
- * bounding boxes and end 2 m inside each wall (hidden in the tower).
- */
-const SKY_LEVEL = 19;
-const SKY_LINKS: [string, string][] = [
-  ['w1346852829', 'w1346852830'], // west pair
-  ['w1346852830', 'w1346852834'],
-  ['w1346852834', 'w1346852828'],
-  ['w1346852828', 'w1346852827'], // east pair
-  ['w1346852828', 'w1346852832'],
-  ['w1346852832', 'w1346852833'],
-  ['w1346852833', 'w1346852831'],
-  ['w1346852831', 'w1346852830'],
-];
 
-function skyBridges(towers: ApartmentsDoc['complexes'][number]['towers']): Part[] {
-  const box = (osm: string) => {
-    const t = towers.find((q) => q.osm === osm);
-    if (!t) return null;
-    const xs = t.outline.map((p) => p[0]);
-    const ys = t.outline.map((p) => p[1]);
+// ------------------------------------------------------------------ Vaisakhi Sky Park skywalk
+
+/**
+ * Vaisakhi Sky Park's skywalk, from the developer's renders (an aerial view by day and a top view at night): a
+ * garden walkway on the roofs that loops round the courtyard over six towers, crossing the gaps between them as
+ * bridges, with a spur to each end tower: a round garden pod on the west one, a stepped amphitheatre on the east one,
+ * and round garden plazas where the spurs leave the loop. At night the path itself glows amber.
+ *
+ * Real (OpenStreetMap): the eight towers' footprints and 21 levels, so where the towers stand and how far apart.
+ * Read from the renders, not measured: which towers the walk joins, that it runs at roof level, its curving route.
+ * Invented: the exact route (a smooth curve through the middle of each gap and, on each roof, the point halfway between its two gaps),
+ * the 6 m width, the arch over each gap, planters, shrubs, balustrades, plazas, amphitheatre and lighting.
+ */
+type P = [number, number];
+/** The loop, in order round the courtyard (counter-clockwise from the west), and the two spurs (loop tower, end tower). */
+const SKY_LOOP = ['w1346852830', 'w1346852834', 'w1346852828', 'w1346852832', 'w1346852833', 'w1346852831'];
+const SKY_POD = ['w1346852830', 'w1346852829'];
+const SKY_AMPHI = ['w1346852828', 'w1346852827'];
+const WALK_W = 6;
+const PAVING = '#e4dccc';
+const FASCIA = '#f2eee6';
+const AMBER = '#ffb042';
+const HEDGE = ['#4f8a47', '#5c9a4d', '#437d3f'];
+
+function inside(ring: Ring, x: number, y: number): boolean {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+/** Catmull-Rom curve through the points; a closed curve ends on its first point. */
+function catmull(pts: P[], closed: boolean, per = 14): P[] {
+  const n = pts.length;
+  const get = (i: number) => (closed ? pts[(i + n) % n] : pts[Math.max(0, Math.min(n - 1, i))]);
+  const out: P[] = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const [p0, p1, p2, p3] = [get(i - 1), get(i), get(i + 1), get(i + 2)];
+    for (let k = 0; k < per; k++) {
+      const t = k / per;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  out.push(closed ? out[0] : pts[n - 1]);
+  return out;
+}
+
+/** Points every `step` metres along a polyline (keeps both ends). */
+function resample(pts: P[], step: number): P[] {
+  const out: P[] = [pts[0]];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1];
+    const [bx, by] = pts[i];
+    const L = Math.hypot(bx - ax, by - ay);
+    let d = step - carry;
+    while (d <= L) {
+      out.push([ax + ((bx - ax) * d) / L, ay + ((by - ay) * d) / L]);
+      d += step;
+    }
+    carry = L - (d - step);
+  }
+  const last = pts[pts.length - 1];
+  const tail = out[out.length - 1];
+  if (Math.hypot(last[0] - tail[0], last[1] - tail[1]) > step * 0.3) out.push(last);
+  else out[out.length - 1] = last;
+  return out;
+}
+
+/** A path sampled along its length, with each sample's sideways unit vector (to the left of travel). */
+interface Path {
+  pts: P[];
+  side: P[];
+  closed: boolean;
+}
+
+function makePath(way: P[], closed: boolean): Path {
+  const pts = resample(catmull(way, closed), 1.0);
+  const n = pts.length;
+  const side = pts.map((_, i): P => {
+    const prev = closed ? pts[i === 0 ? n - 2 : i - 1] : pts[Math.max(0, i - 1)];
+    const next = closed ? pts[i === n - 1 ? 1 : i + 1] : pts[Math.min(n - 1, i + 1)];
+    const dx = next[0] - prev[0];
+    const dy = next[1] - prev[1];
+    const l = Math.hypot(dx, dy) || 1;
+    return [-dy / l, dx / l];
+  });
+  return { pts, side, closed };
+}
+
+/**
+ * A band along the path from s0 to s1 metres sideways, between heights top(i) and bot(i), as triangles: its top, its
+ * two long sides and its underside, as asked.
+ */
+function band(tri: number[], p: Path, s0: number, s1: number, top: (i: number) => number, bot: (i: number) => number, faces: { top?: boolean; sides?: boolean; under?: boolean }) {
+  const at = (i: number, s: number, z: number) => [p.pts[i][0] + p.side[i][0] * s, p.pts[i][1] + p.side[i][1] * s, z];
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => tri.push(...a, ...b, ...c, ...a, ...c, ...d);
+  for (let i = 0; i < p.pts.length - 1; i++) {
+    const j = i + 1;
+    if (faces.top) quad(at(i, s0, top(i)), at(i, s1, top(i)), at(j, s1, top(j)), at(j, s0, top(j)));
+    if (faces.under) quad(at(i, s0, bot(i)), at(j, s0, bot(j)), at(j, s1, bot(j)), at(i, s1, bot(i)));
+    if (faces.sides) {
+      for (const s of [s0, s1]) quad(at(i, s, top(i)), at(j, s, top(j)), at(j, s, bot(j)), at(i, s, bot(i)));
+    }
+  }
+}
+
+function circle(cx: number, cy: number, r: number, n = 32): Ring {
+  return Array.from({ length: n }, (_, i): P => [cx + r * Math.cos((2 * Math.PI * i) / n), cy + r * Math.sin((2 * Math.PI * i) / n)]);
+}
+
+/** A flat ring (or part of one, a0 to a1 radians) at height z, as triangles. */
+function annulus(tri: number[], cx: number, cy: number, r0: number, r1: number, z: number, a0 = 0, a1 = 2 * Math.PI, n = 40) {
+  for (let i = 0; i < n; i++) {
+    const [u, v] = [a0 + ((a1 - a0) * i) / n, a0 + ((a1 - a0) * (i + 1)) / n];
+    const p = (r: number, a: number) => [cx + r * Math.cos(a), cy + r * Math.sin(a), z];
+    tri.push(...p(r0, u), ...p(r1, u), ...p(r1, v), ...p(r0, u), ...p(r1, v), ...p(r0, v));
+  }
+}
+
+function skyWalk(towers: ApartmentsDoc['complexes'][number]['towers']) {
+  const byId = new Map(towers.map((t) => [t.osm, t]));
+  if (![...SKY_LOOP, ...SKY_POD, ...SKY_AMPHI].every((id) => byId.has(id))) return null;
+  const H = Math.max(...towers.map((t) => t.levels)) * STOREY;
+  const Z = H + 1.4; // deck top on the roofs, above the roof garden's lawns
+  const box = (r: Ring) => {
+    const xs = r.map((q) => q[0]);
+    const ys = r.map((q) => q[1]);
     return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   };
-  const z = SKY_LEVEL * STOREY;
-  const parts: Part[] = [];
-  const GREENS = ['#5f8f4a', '#4f7f43', '#76a257'];
-  for (const [ia, ib] of SKY_LINKS) {
-    const a = box(ia);
-    const b = box(ib);
-    if (!a || !b) continue;
-    // Gap axis: the one where the boxes don't overlap.
+  const loopT = SKY_LOOP.map((id) => byId.get(id)!);
+  const centres = loopT.map((t) => centre(t.outline));
+  const court: P = [centres.reduce((a, q) => a + q[0], 0) / centres.length, centres.reduce((a, q) => a + q[1], 0) / centres.length];
+  /** A point on the roof's courtyard side, at least 5 m in from the walls. */
+  const roofPt = (r: Ring): P => {
+    const [cx, cy] = centre(r);
+    const b = box(r);
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    return [clamp(cx + (court[0] - cx) * 0.45, b.x0 + 5, b.x1 - 5), clamp(cy + (court[1] - cy) * 0.45, b.y0 + 5, b.y1 - 5)];
+  };
+  /** The middle of the gap between two towers' facing walls. */
+  const gap = (ra: Ring, rb: Ring): P | null => {
+    const a = box(ra);
+    const b = box(rb);
     const alongX = a.x1 < b.x0 || b.x1 < a.x0;
-    const [lo, hi] = alongX ? (a.x1 < b.x0 ? [a.x1, b.x0] : [b.x1, a.x0]) : (a.y1 < b.y0 ? [a.y1, b.y0] : [b.y1, a.y0]);
+    const [lo, hi] = alongX ? (a.x1 < b.x0 ? [a.x1, b.x0] : [b.x1, a.x0]) : a.y1 < b.y0 ? [a.y1, b.y0] : [b.y1, a.y0];
     const p0 = alongX ? Math.max(a.y0, b.y0) : Math.max(a.x0, b.x0);
     const p1 = alongX ? Math.min(a.y1, b.y1) : Math.min(a.x1, b.x1);
-    if (p1 - p0 < 8) continue;
-    const mid = (p0 + p1) / 2;
-    const len = hi - lo + 4; // 2 m into each tower
-    const along = (lo + hi) / 2;
-    // Box in the model frame: x east, y north. `w` across, `l` along the bridge.
-    const put = (l: number, w: number, h: number, across: number, zc: number, color: string, extra: Partial<Part> = {}): Part => ({
-      shape: { box: alongX ? [l, w, h] : [w, l, h] },
-      at: alongX ? [along, mid + across, zc] : [mid + across, along, zc],
-      color,
-      ...extra,
-    });
-    parts.push(put(len, 7.5, 0.55, 0, z, '#d2cbbd')); // deck
-    parts.push(put(len, 2.2, 1.0, 0, z - 0.75, '#8d8a84')); // spine beam under it
-    for (const s of [-1, 1]) {
-      parts.push(put(len - 4, 1.8, 0.55, s * 2.5, z + 0.55, '#9a8f7d')); // planter bed
-      parts.push(put(len, 0.06, 1.1, s * 3.65, z + 0.85, 'rgba(190,228,238,0.35)')); // glass balustrade
-      parts.push(put(len, 0.1, 0.1, s * 3.65, z + 1.45, '#8b939a')); // handrail
-      parts.push(put(len - 2, 0.45, 0.08, s * 1.15, z + 0.3, '#ffb347', { night: true }));
-      parts.push(put(len - 2, 0.3, 0.3, s * 3.7, z - 0.1, '#ffb347', { night: true })); // path light strip
-      for (let d = 1.6; d < len - 4; d += 3.3) {
-        const sh: Part = {
-          shape: { ell: [0.85, 0.85, 0.65] },
-          at: alongX ? [lo + d, mid + s * 2.5, z + 1.15] : [mid + s * 2.5, lo + d, z + 1.15],
-          color: GREENS[Math.floor(d / 3.3) % 3],
-        };
-        parts.push(sh);
+    if (p1 - p0 < 8) return null;
+    return alongX ? [(lo + hi) / 2, (p0 + p1) / 2] : [(p0 + p1) / 2, (lo + hi) / 2];
+  };
+  // The loop crosses each gap at its middle, and each roof halfway between the two gaps it joins (kept 5 m in from
+  // the walls), so it runs as a smooth ring rather than zig-zagging in and out.
+  const gaps = loopT.map((t, i) => gap(t.outline, loopT[(i + 1) % loopT.length].outline));
+  const clampIn = (r: Ring, [x, y]: P): P => {
+    const b = box(r);
+    return [Math.max(b.x0 + 5, Math.min(b.x1 - 5, x)), Math.max(b.y0 + 5, Math.min(b.y1 - 5, y))];
+  };
+  const loopPt = loopT.map((t, i) => {
+    const a = gaps[(i + loopT.length - 1) % loopT.length];
+    const b = gaps[i];
+    return a && b ? clampIn(t.outline, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]) : roofPt(t.outline);
+  });
+  const way: P[] = [];
+  loopT.forEach((_, i) => {
+    way.push(loopPt[i]);
+    if (gaps[i]) way.push(gaps[i]!);
+  });
+  const onLoop = (id: string) => loopPt[SKY_LOOP.indexOf(id)];
+  const spur = ([from, to]: string[], end: P): P[] => {
+    const a = byId.get(from)!.outline;
+    const b = byId.get(to)!.outline;
+    const g = gap(a, b);
+    return g ? [onLoop(from), g, end] : [onLoop(from), end];
+  };
+  const podAt = centre(byId.get(SKY_POD[1])!.outline);
+  const amphiAt = centre(byId.get(SKY_AMPHI[1])!.outline);
+  const paths = [makePath(way, true), makePath(spur(SKY_POD, podAt), false), makePath(spur(SKY_AMPHI, amphiAt), false)];
+
+  const parts: Part[] = [];
+  const slab: Slab[] = [];
+  const deck: number[] = [];
+  const fascia: number[] = [];
+  const hedgeTop: number[] = [];
+  const hedgeSide: number[] = [];
+  const glow: number[] = [];
+  for (const p of paths) {
+    // Over a gap the deck arches up (up to 1.6 m) and its fascia deepens towards the towers, like a haunched beam.
+    const n = p.pts.length;
+    const on = p.pts.map(([x, y]) => towers.some((t) => inside(t.outline, x, y)));
+    const lift = new Array<number>(n).fill(0);
+    const depth = new Array<number>(n).fill(0);
+    for (let i = 0; i < n; ) {
+      if (on[i]) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < n && !on[j]) j++;
+      const len = j - i;
+      for (let k = i; k < j; k++) {
+        const f = Math.sin((Math.PI * (k - i + 0.5)) / len);
+        lift[k] = Math.min(1.6, len * 0.06) * f;
+        depth[k] = 1.1 + 1.3 * (1 - f);
+      }
+      i = j;
+    }
+    const top = (i: number) => Z + lift[i];
+    const bot = (i: number) => (on[i] ? H + 0.5 : top(i) - depth[i]);
+    const half = WALK_W / 2;
+    band(deck, p, -half, half, top, bot, { top: true });
+    band(fascia, p, -half, half, top, bot, { sides: true, under: true });
+    // Planters along both edges, inside the balustrade.
+    for (const sg of [-1, 1]) {
+      const [s0, s1] = sg < 0 ? [-half + 0.25, -half + 1.1] : [half - 1.1, half - 0.25];
+      band(hedgeTop, p, s0, s1, (i) => top(i) + 0.5, top, { top: true });
+      band(hedgeSide, p, s0, s1, (i) => top(i) + 0.5, top, { sides: true });
+    }
+    // At Night the walking surface glows amber, and a light line runs along each fascia.
+    band(glow, p, -half + 1.25, half - 1.25, (i) => top(i) + 0.03, top, { top: true });
+    band(glow, p, -half - 0.03, half + 0.03, (i) => top(i) - 0.12, (i) => top(i) - 0.3, { sides: true });
+    // Shrubs on the planters, alternating sides; glass balustrade and handrail in 3 m panels.
+    for (let i = 2; i < n - 2; i += 3) {
+      const sg = Math.floor(i / 3) % 2 ? 1 : -1;
+      const [x, y] = p.pts[i];
+      const [sx, sy] = p.side[i];
+      const r = 0.55 + ((i * 7) % 5) * 0.08;
+      parts.push({ shape: { ell: [r, r, r * 0.8] }, at: [x + sx * sg * (half - 0.68), y + sy * sg * (half - 0.68), top(i) + 0.5 + r * 0.55], color: HEDGE[i % 3] });
+    }
+    for (let i = 0; i + 3 < n; i += 3) {
+      const [ax, ay] = p.pts[i];
+      const [bx, by] = p.pts[i + 3];
+      const len = Math.hypot(bx - ax, by - ay);
+      const yaw = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+      const [sx, sy] = p.side[i + 1];
+      const z = (top(i) + top(i + 3)) / 2;
+      for (const sg of [-1, 1]) {
+        const [mx, my] = [(ax + bx) / 2 + sx * sg * (half - 0.08), (ay + by) / 2 + sy * sg * (half - 0.08)];
+        parts.push({ shape: { box: [len, 0.05, 1.1] }, at: [mx, my, z + 0.6], yaw, color: 'rgba(190,228,238,0.35)' });
+        parts.push({ shape: { box: [len, 0.09, 0.09] }, at: [mx, my, z + 1.18], yaw, color: '#9aa1a6' });
       }
     }
   }
-  return parts;
+  parts.push({ shape: { tri: deck }, at: [0, 0, 0], color: PAVING });
+  parts.push({ shape: { tri: fascia }, at: [0, 0, 0], color: FASCIA });
+  parts.push({ shape: { tri: hedgeTop }, at: [0, 0, 0], color: '#5d8a44' });
+  parts.push({ shape: { tri: hedgeSide }, at: [0, 0, 0], color: '#a39886' });
+
+  // Round garden plazas where the spurs leave the loop, and a garden pod at the west end: paving, a raised lawn
+  // island with a tree, and a lit ring round the island at Night.
+  const keep: [number, number, number][] = [];
+  const plaza = ([cx, cy]: P, r: number) => {
+    slab.push({ outline: circle(cx, cy, r), from: H + 0.5, height: Z + 0.08, color: PAVING });
+    slab.push({ outline: circle(cx, cy, r * 0.5), from: Z, height: Z + 0.55, color: '#5d8a44' });
+    parts.push({ shape: { cyl: { length: 2.6, top: 0.18, bottom: 0.25, slices: 8 } }, at: [cx, cy, Z + 0.55 + 1.3], color: '#7a5e44' });
+    parts.push({ shape: { ell: [r * 0.36, r * 0.36, r * 0.3] }, at: [cx, cy, Z + 0.55 + 2.6 + r * 0.12], color: HEDGE[1] });
+    annulus(glow, cx, cy, r * 0.5 + 0.1, r * 0.5 + 0.4, Z + 0.1);
+    keep.push([cx, cy, r + 1]);
+  };
+  plaza(onLoop(SKY_POD[0]), 6.5);
+  plaza(onLoop(SKY_AMPHI[0]), 6.5);
+  plaza(podAt, 8);
+
+  // Amphitheatre at the east end: a round stage where the path arrives and four tiers of seats in a half ring beyond it,
+  // facing back along the path. Each tier's front edge is lit at Night (the arcs in the night render).
+  {
+    const amphi = paths[2];
+    const k = amphi.pts.length;
+    const [ex, ey] = amphi.pts[k - 1];
+    const [px, py] = amphi.pts[Math.max(0, k - 6)];
+    const a = Math.atan2(ey - py, ex - px); // direction of arrival: the seats lie ahead
+    slab.push({ outline: circle(ex, ey, 4.3), from: H + 0.5, height: Z + 0.25, color: '#cbbfa9' });
+    for (let t = 0; t < 4; t++) {
+      const r0 = 4.6 + t * 2;
+      const r1 = r0 + 2;
+      const zt = Z + 0.45 * (t + 1);
+      const arc = (r: number, rev: boolean) =>
+        Array.from({ length: 21 }, (_, i): P => {
+          const u = a - Math.PI / 2 + (Math.PI * (rev ? 20 - i : i)) / 20;
+          return [ex + r * Math.cos(u), ey + r * Math.sin(u)];
+        });
+      slab.push({ outline: [...arc(r1, false), ...arc(r0, true)], from: H + 0.5, height: zt, color: t % 2 ? '#d9cfbd' : '#e6dccb' });
+      annulus(glow, ex, ey, r0, r0 + 0.18, zt + 0.02, a - Math.PI / 2, a + Math.PI / 2, 24);
+    }
+    keep.push([ex, ey, 13.5]);
+  }
+  parts.push({ shape: { tri: glow }, at: [0, 0, 0], color: AMBER, night: true });
+
+  const samples = paths.flatMap((p) => p.pts);
+  /** Distance from (x, y) to the nearest part of the walk (path edge, plaza or amphitheatre). */
+  const distance = (x: number, y: number) => {
+    let d = Infinity;
+    for (const [px, py] of samples) d = Math.min(d, Math.hypot(x - px, y - py) - WALK_W / 2);
+    for (const [cx, cy, r] of keep) d = Math.min(d, Math.hypot(x - cx, y - cy) - r);
+    return d;
+  };
+  return { parts, slab, distance, clear: (x: number, y: number, r: number) => distance(x, y) > r + 1 };
 }
