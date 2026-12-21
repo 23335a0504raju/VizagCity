@@ -84,7 +84,7 @@ export function ControlRail() {
                 aria-describedby={`rail-tip-${label}`}
                 aria-pressed={active}
                 onClick={onClick}
-                className={`grid h-[38px] w-[38px] place-items-center rounded-[13px] transition-colors duration-200 md:h-[42px] md:w-[42px] ${
+                className={`grid h-11 w-11 place-items-center rounded-[13px] transition-colors duration-200 md:h-[42px] md:w-[42px] ${
                   active ? 'bg-laterite/10 text-laterite' : 'text-ink/70 hover:bg-ink/[0.06] hover:text-ink'
                 }`}
               >

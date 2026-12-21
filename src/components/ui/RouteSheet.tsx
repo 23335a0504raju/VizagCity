@@ -162,7 +162,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
           <span className="ml-auto flex-none">
             <CopyLink />
           </span>
-          <button type="button" onClick={() => actions.selectBusRoute(null)} aria-label="Close route details" className="glass-edge grid h-8 w-8 flex-none place-items-center rounded-full bg-card transition-transform hover:scale-110">
+          <button type="button" onClick={() => actions.selectBusRoute(null)} aria-label="Close route details" className="max-md:tap max-md:relative glass-edge grid h-8 w-8 flex-none place-items-center rounded-full bg-card transition-transform hover:scale-110">
             <CloseIcon className="h-4 w-4" />
           </button>
         </div>

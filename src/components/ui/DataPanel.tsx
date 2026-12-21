@@ -61,7 +61,7 @@ export function DataPanel() {
     >
       <div className="mb-2 flex items-center justify-between">
         <h3 className="font-display text-[19px] font-medium">Map data</h3>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close map data" className="grid h-7 w-7 place-items-center rounded-full text-ink/60 hover:bg-ink/[0.06] hover:text-ink">
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close map data" className="max-md:tap max-md:relative grid h-7 w-7 place-items-center rounded-full text-ink/60 hover:bg-ink/[0.06] hover:text-ink">
           <CloseIcon className="h-3.5 w-3.5" />
         </button>
       </div>

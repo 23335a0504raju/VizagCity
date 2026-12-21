@@ -59,7 +59,7 @@ export function ControlRoom() {
           type="button"
           onClick={() => setOpen(true)}
           aria-expanded={false}
-          className="pointer-events-auto absolute top-[72px] left-2.5 z-[6] flex max-w-[calc(100%-84px)] items-center gap-2 rounded-full border border-cyan-300/25 bg-[#04162b]/80 px-3.5 py-2 text-left text-[12px] text-cyan-50 shadow-[0_0_24px_rgba(30,160,255,0.25)] backdrop-blur-md"
+          className="pointer-events-auto absolute top-[72px] left-2.5 z-[6] flex min-h-11 max-w-[calc(100%-84px)] items-center gap-2 rounded-full border border-cyan-300/25 bg-[#04162b]/80 px-3.5 py-2 text-left text-[12px] text-cyan-50 shadow-[0_0_24px_rgba(30,160,255,0.25)] backdrop-blur-md"
         >
           <span className="flex-none text-[10px] font-semibold tracking-[0.12em] text-cyan-300 uppercase">Control room</span>
           <span className="truncate font-mono tabular-nums">

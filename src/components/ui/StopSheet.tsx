@@ -138,7 +138,7 @@ function Details({ place, open, schedule, timetable }: { place: StopPlace; open:
           <span className="ml-auto">
             <CopyLink />
           </span>
-          <button type="button" onClick={() => actions.selectBusStop(null)} aria-label="Close stop details" className="glass-edge grid h-8 w-8 flex-none place-items-center rounded-full bg-card transition-transform hover:scale-110">
+          <button type="button" onClick={() => actions.selectBusStop(null)} aria-label="Close stop details" className="max-md:tap max-md:relative glass-edge grid h-8 w-8 flex-none place-items-center rounded-full bg-card transition-transform hover:scale-110">
             <CloseIcon className="h-4 w-4" />
           </button>
         </div>

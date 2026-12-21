@@ -111,7 +111,7 @@ export function LandmarkDrawer() {
               type="button"
               onClick={closeDrawer}
               aria-label="Close and return to the city"
-              className="glass-edge absolute top-3 right-3 grid h-8 w-8 place-items-center rounded-full bg-card/90 text-ink backdrop-blur-xl transition-all duration-300 hover:scale-110 hover:bg-card"
+              className="max-md:tap glass-edge absolute top-3 right-3 grid h-8 w-8 place-items-center rounded-full bg-card/90 text-ink backdrop-blur-xl transition-all duration-300 hover:scale-110 hover:bg-card"
             >
               <CloseIcon className="h-4 w-4" />
             </button>
@@ -128,7 +128,7 @@ export function LandmarkDrawer() {
                 type="button"
                 onClick={closeDrawer}
                 aria-label="Close and return to the city"
-                className="grid h-8 w-8 flex-none place-items-center self-start rounded-full bg-ink/[0.06] text-ink md:hidden group-data-[sheet=full]/sheet:hidden"
+                className="tap relative grid h-8 w-8 flex-none place-items-center self-start rounded-full bg-ink/[0.06] text-ink md:hidden group-data-[sheet=full]/sheet:hidden"
               >
                 <CloseIcon className="h-4 w-4" />
               </button>

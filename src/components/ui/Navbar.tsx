@@ -45,7 +45,7 @@ export function Navbar() {
       <button
         type="button"
         onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-        className="flex flex-none items-center gap-2.5"
+        className="relative flex flex-none items-center gap-2.5 max-sm:tap"
         aria-label="Vizag 3D — back to top"
       >
         <LogoMark className="h-8 w-8 drop-shadow-[0_2px_4px_rgba(14,52,64,0.25)]" />
@@ -82,7 +82,7 @@ export function Navbar() {
                 aria-label={label}
                 title={label}
                 onClick={() => setTimeOfDay(id)}
-                className={`flex h-[30px] items-center gap-1.5 rounded-[10px] px-2 text-[13px] font-semibold transition-all duration-300 sm:px-2.5 ${
+                className={`flex h-[30px] items-center gap-1.5 rounded-[10px] px-2 text-[13px] max-sm:h-9 max-sm:w-10 max-sm:justify-center max-sm:px-0 font-semibold transition-all duration-300 sm:px-2.5 ${
                   active
                     ? 'bg-(--glass-thumb) text-(--glass-thumb-ink) shadow-[0_1px_3px_rgba(30,26,21,0.18)]'
                     : 'text-ink/65 hover:text-ink'

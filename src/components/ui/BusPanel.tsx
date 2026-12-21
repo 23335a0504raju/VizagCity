@@ -107,7 +107,7 @@ export function BusPanel() {
         <h3 className="font-display text-[18px] font-medium">
           City buses <span className="ml-1 rounded-full bg-turmeric/20 px-2 py-0.5 align-middle font-sans text-[10.5px] font-bold tracking-[0.05em] uppercase">{live ? 'Live + timetable' : 'Scheduled'}</span>
         </h3>
-        <button type="button" onClick={toggleBuses} aria-label="Hide buses" className="grid h-7 w-7 flex-none place-items-center rounded-full text-ink/60 hover:bg-ink/[0.06] hover:text-ink">
+        <button type="button" onClick={toggleBuses} aria-label="Hide buses" className="max-md:tap max-md:relative grid h-7 w-7 flex-none place-items-center rounded-full text-ink/60 hover:bg-ink/[0.06] hover:text-ink">
           <CloseIcon className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -135,7 +135,7 @@ export function BusPanel() {
             onClick={() => setBusSpeed(Number(v))}
             aria-pressed={speed === v}
             title={v === 0 ? 'Stop the clock' : `Run time ${v} times as fast`}
-            className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums ${speed === v ? 'bg-ink text-card' : 'bg-ink/[0.06] text-ink/70 hover:bg-ink/[0.12]'}`}
+            className={`rounded-full max-md:min-h-10 px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums ${speed === v ? 'bg-ink text-card' : 'bg-ink/[0.06] text-ink/70 hover:bg-ink/[0.12]'}`}
           >
             {name}
           </button>
@@ -154,7 +154,7 @@ export function BusPanel() {
           aria-label="Time of day for the buses"
           className="min-w-0 flex-1 accent-[#b4472b]"
         />
-        <button type="button" onClick={busNow} disabled={offset === 0 && speed === 1} className="rounded-full px-2.5 py-1 text-[11.5px] font-semibold text-laterite hover:bg-laterite/10 disabled:cursor-default disabled:opacity-40">
+        <button type="button" onClick={busNow} disabled={offset === 0 && speed === 1} className="rounded-full max-md:min-h-10 px-2.5 py-1 text-[11.5px] font-semibold text-laterite hover:bg-laterite/10 disabled:cursor-default disabled:opacity-40">
           Now
         </button>
       </div>
@@ -172,7 +172,7 @@ export function BusPanel() {
               setTab(t);
               setSize('full');
             }}
-            className={`rounded-full px-3 py-1 text-[12px] font-semibold ${tab === t ? 'bg-ink text-card' : 'bg-ink/[0.06] text-ink/70 hover:bg-ink/[0.12]'}`}
+            className={`rounded-full max-md:min-h-10 px-3 py-1 text-[12px] font-semibold ${tab === t ? 'bg-ink text-card' : 'bg-ink/[0.06] text-ink/70 hover:bg-ink/[0.12]'}`}
           >
             {t === 'routes' ? 'Routes' : t === 'live' ? `Live ${live}` : 'Plan a trip'}
           </button>
@@ -190,7 +190,7 @@ export function BusPanel() {
       )}
       {tab === 'routes' && (<>
       <div className="mt-2 max-md:group-data-[sheet=peek]/sheet:hidden">
-        <button type="button" onClick={findNear} disabled={!schedule || near?.busy} className="rounded-full bg-ink/[0.06] px-3 py-1 text-[12px] font-semibold hover:bg-ink/[0.12] disabled:opacity-50">
+        <button type="button" onClick={findNear} disabled={!schedule || near?.busy} className="rounded-full bg-ink/[0.06] max-md:min-h-10 px-3 py-1 text-[12px] font-semibold hover:bg-ink/[0.12] disabled:opacity-50">
           {near?.busy ? 'Finding you…' : 'Stops near me'}
         </button>
         {near?.error && <p className="mt-1 text-[12px] text-laterite">{near.error}</p>}

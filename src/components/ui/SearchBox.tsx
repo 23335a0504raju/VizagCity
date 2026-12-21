@@ -201,7 +201,7 @@ export function SearchBox() {
         ref={inputRef}
         type="search"
         value={query}
-        placeholder="Search places or buses…"
+        placeholder={typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches ? 'Search Vizag…' : 'Search places or buses…'}
         aria-label="Search destinations and bus routes"
         autoComplete="off"
         role="combobox"
@@ -231,7 +231,7 @@ export function SearchBox() {
             inputRef.current?.blur();
           }
         }}
-        className="h-[38px] w-full rounded-xl bg-(--glass-well) pr-3.5 pl-9 text-[16px] text-ink shadow-[inset_0_0_0_1px_var(--glass-ring),0_1px_2px_rgba(30,26,21,0.06)] transition-[background,box-shadow] duration-200 outline-none placeholder:text-ink/55 focus:bg-(--glass-hover) focus:shadow-[inset_0_0_0_1px_rgba(180,71,43,0.6),0_0_0_4px_rgba(180,71,43,0.12)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+        className="h-[38px] max-sm:h-11 w-full rounded-xl bg-(--glass-well) pr-3.5 pl-9 text-[16px] text-ink shadow-[inset_0_0_0_1px_var(--glass-ring),0_1px_2px_rgba(30,26,21,0.06)] transition-[background,box-shadow] duration-200 outline-none placeholder:text-ink/55 focus:bg-(--glass-hover) focus:shadow-[inset_0_0_0_1px_rgba(180,71,43,0.6),0_0_0_4px_rgba(180,71,43,0.12)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
       {open && (
         <div

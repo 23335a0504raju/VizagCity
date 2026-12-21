@@ -89,7 +89,7 @@ function Header({ label, onClose, back }: { label: string; onClose: () => void; 
       ) : (
         <span className="rounded-full bg-ink/[0.08] px-2.5 py-0.5 text-[10.5px] font-bold tracking-[0.05em] uppercase">{label}</span>
       )}
-      <button type="button" onClick={onClose} aria-label="Close" className="glass-edge ml-auto grid h-8 w-8 flex-none place-items-center rounded-full bg-card transition-transform hover:scale-110">
+      <button type="button" onClick={onClose} aria-label="Close" className="max-md:tap max-md:relative glass-edge ml-auto grid h-8 w-8 flex-none place-items-center rounded-full bg-card transition-transform hover:scale-110">
         <CloseIcon className="h-4 w-4" />
       </button>
     </div>

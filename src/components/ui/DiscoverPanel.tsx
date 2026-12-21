@@ -55,7 +55,7 @@ export function DiscoverPanel() {
     <aside className="glass pointer-events-auto absolute right-2.5 bottom-[160px] left-2.5 z-[7] max-h-[56svh] overflow-y-auto rounded-[20px] p-4 md:top-1/2 md:right-[88px] md:bottom-auto md:left-auto md:max-h-[70svh] md:w-[320px] md:-translate-y-1/2">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-xl">Discover</h2>
-        <button type="button" onClick={surprise} disabled={!index} className="rounded-full bg-ink px-3.5 py-1.5 text-[12.5px] font-semibold text-paper disabled:opacity-40">
+        <button type="button" onClick={surprise} disabled={!index} className="rounded-full bg-ink max-md:min-h-10 px-3.5 py-1.5 text-[12.5px] font-semibold text-paper disabled:opacity-40">
           Surprise me
         </button>
       </div>
@@ -66,7 +66,7 @@ export function DiscoverPanel() {
             type="button"
             onClick={() => setGroup(g.id)}
             aria-pressed={group === g.id}
-            className={`rounded-full px-2.5 py-1 text-[12px] transition-colors ${group === g.id ? 'bg-laterite/15 font-semibold text-laterite' : 'bg-ink/[0.05] text-ink/70 hover:bg-ink/[0.09]'}`}
+            className={`rounded-full max-md:min-h-10 px-2.5 py-1 text-[12px] transition-colors ${group === g.id ? 'bg-laterite/15 font-semibold text-laterite' : 'bg-ink/[0.05] text-ink/70 hover:bg-ink/[0.09]'}`}
           >
             {g.label}
           </button>

@@ -47,6 +47,15 @@
 }
 
 /* Paper surfaces: warm card stock with a hairline edge and a low, soft shadow. */
+/* Grow a small button's tap area to about 44 px without moving anything (the element must be positioned). */
+@utility tap {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+}
+
 @utility glass {
   background: rgb(250 246 239 / 0.9);
   backdrop-filter: blur(14px);

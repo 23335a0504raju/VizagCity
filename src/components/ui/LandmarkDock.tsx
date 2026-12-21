@@ -46,7 +46,7 @@ export function LandmarkDock() {
               type="button"
               onClick={() => setFilter('all')}
               aria-label={`Showing ${CATEGORIES[filter].label}. Show all landmarks`}
-              className="flex h-[34px] flex-none items-center gap-1.5 rounded-[12px] bg-(--glass-thumb) px-3 text-[13px] font-semibold whitespace-nowrap text-(--glass-thumb-ink)"
+              className="flex h-11 flex-none items-center gap-1.5 rounded-[12px] bg-(--glass-thumb) px-3 text-[13px] font-semibold whitespace-nowrap text-(--glass-thumb-ink)"
             >
               {CATEGORIES[filter].label}
               <CloseIcon className="h-3 w-3" />
@@ -64,7 +64,7 @@ export function LandmarkDock() {
                 onMouseEnter={() => setHovered(l.id)}
                 onMouseLeave={() => setHovered(null)}
                 aria-current={active ? 'true' : undefined}
-                className={`flex h-[34px] flex-none snap-start items-center gap-2 rounded-[12px] px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-200 ${
+                className={`flex h-11 flex-none snap-start items-center gap-2 rounded-[12px] px-3 text-[13px] font-semibold whitespace-nowrap transition-colors duration-200 ${
                   active ? 'bg-(--glass-thumb) text-(--glass-thumb-ink) shadow-[0_1px_3px_rgba(30,26,21,0.18)]' : hovered ? 'bg-(--glass-hover) text-ink' : 'text-ink/80 hover:bg-(--glass-hover) hover:text-ink'
                 }`}
               >
