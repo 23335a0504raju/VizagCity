@@ -130,6 +130,7 @@ export function apartmentParts(doc: ApartmentsDoc['complexes'][number]): { parts
     parts.push({ shape: { box: [3.6, 3.6, 3.4] }, at: [cx, cy, H + (quad ? 5.4 : 0) + 1.7], color: c.body });
     parts.push({ shape: { cyl: { length: 2.4, top: 1.6, bottom: 1.6, slices: 14 } }, at: [cx + 4.2, cy - 3, H + (quad ? 5.4 : 0) + 1.2], color: '#d9dde0' });
   }
+  if (doc.id === 'vaisakhi-sky-park') parts.push(...skyBridges(doc.towers));
   parts.push({ shape: { tri: glass }, at: [0, 0, 0], color: c.glass });
   if (lit.length) parts.push({ shape: { tri: lit }, at: [0, 0, 0], color: '#ffd9a0', night: true });
   return { parts, slab };
@@ -178,4 +179,75 @@ function pane(tri: number[], x0: number, y0: number, x1: number, y1: number, z0:
 
 function square(x: number, y: number, h: number): Ring {
   return [[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]];
+}
+
+/**
+ * Vaisakhi Sky Park's sky bridges. Which towers they join and at what floor is read from the developer's renders
+ * (a rooftop garden walkway linking the towers round the courtyard, lit amber at night); no map or survey gives it.
+ * The pairs are towers whose facing walls are 9-14 m apart in OSM; the deck level (floor 19 of 21), the 7.5 m width,
+ * planters, shrubs, balustrade and light strip are invented. Decks run straight along x or y between the towers'
+ * bounding boxes and end 2 m inside each wall (hidden in the tower).
+ */
+const SKY_LEVEL = 19;
+const SKY_LINKS: [string, string][] = [
+  ['w1346852829', 'w1346852830'], // west pair
+  ['w1346852830', 'w1346852834'],
+  ['w1346852834', 'w1346852828'],
+  ['w1346852828', 'w1346852827'], // east pair
+  ['w1346852828', 'w1346852832'],
+  ['w1346852832', 'w1346852833'],
+  ['w1346852833', 'w1346852831'],
+  ['w1346852831', 'w1346852830'],
+];
+
+function skyBridges(towers: ApartmentsDoc['complexes'][number]['towers']): Part[] {
+  const box = (osm: string) => {
+    const t = towers.find((q) => q.osm === osm);
+    if (!t) return null;
+    const xs = t.outline.map((p) => p[0]);
+    const ys = t.outline.map((p) => p[1]);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  };
+  const z = SKY_LEVEL * STOREY;
+  const parts: Part[] = [];
+  const GREENS = ['#5f8f4a', '#4f7f43', '#76a257'];
+  for (const [ia, ib] of SKY_LINKS) {
+    const a = box(ia);
+    const b = box(ib);
+    if (!a || !b) continue;
+    // Gap axis: the one where the boxes don't overlap.
+    const alongX = a.x1 < b.x0 || b.x1 < a.x0;
+    const [lo, hi] = alongX ? (a.x1 < b.x0 ? [a.x1, b.x0] : [b.x1, a.x0]) : (a.y1 < b.y0 ? [a.y1, b.y0] : [b.y1, a.y0]);
+    const p0 = alongX ? Math.max(a.y0, b.y0) : Math.max(a.x0, b.x0);
+    const p1 = alongX ? Math.min(a.y1, b.y1) : Math.min(a.x1, b.x1);
+    if (p1 - p0 < 8) continue;
+    const mid = (p0 + p1) / 2;
+    const len = hi - lo + 4; // 2 m into each tower
+    const along = (lo + hi) / 2;
+    // Box in the model frame: x east, y north. `w` across, `l` along the bridge.
+    const put = (l: number, w: number, h: number, across: number, zc: number, color: string, extra: Partial<Part> = {}): Part => ({
+      shape: { box: alongX ? [l, w, h] : [w, l, h] },
+      at: alongX ? [along, mid + across, zc] : [mid + across, along, zc],
+      color,
+      ...extra,
+    });
+    parts.push(put(len, 7.5, 0.55, 0, z, '#d2cbbd')); // deck
+    parts.push(put(len, 2.2, 1.0, 0, z - 0.75, '#8d8a84')); // spine beam under it
+    for (const s of [-1, 1]) {
+      parts.push(put(len - 4, 1.8, 0.55, s * 2.5, z + 0.55, '#9a8f7d')); // planter bed
+      parts.push(put(len, 0.06, 1.1, s * 3.65, z + 0.85, 'rgba(190,228,238,0.35)')); // glass balustrade
+      parts.push(put(len, 0.1, 0.1, s * 3.65, z + 1.45, '#8b939a')); // handrail
+      parts.push(put(len - 2, 0.45, 0.08, s * 1.15, z + 0.3, '#ffb347', { night: true }));
+      parts.push(put(len - 2, 0.3, 0.3, s * 3.7, z - 0.1, '#ffb347', { night: true })); // path light strip
+      for (let d = 1.6; d < len - 4; d += 3.3) {
+        const sh: Part = {
+          shape: { ell: [0.85, 0.85, 0.65] },
+          at: alongX ? [lo + d, mid + s * 2.5, z + 1.15] : [mid + s * 2.5, lo + d, z + 1.15],
+          color: GREENS[Math.floor(d / 3.3) % 3],
+        };
+        parts.push(sh);
+      }
+    }
+  }
+  return parts;
 }
