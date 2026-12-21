@@ -101,6 +101,8 @@ Each vertex also carries `_FACADE` (two uint16): its position on the building's 
 
 Each building is one batch feature with `height`, `heightSource`, `footprint`, `osmId` and `name`, which the app uses for the info card and the height-source colouring.
 
+**Industrial look (2026-12-21, `tilesetVersion` 12).** The shader cannot read the `use` text, so `build_tiles.py` marks the 10,946 industrial buildings in `_FACADE`: wall x carries +32768 (bays capped at 480) and roofs use x = 65400 instead of 65535. `FACADE_SHADER` then draws ribbed sheet cladding in a few tones, a concrete plinth and a ribbon of glazing per storey (a clerestory on one-storey sheds) in place of office windows, with sheet-metal roofs and patchy work lights at Night. Invented look; only the use class is data. Tiles are 36.2 MB in all after the Open Buildings append (same size as before this change within noise); rebuild with the step 8 command.
+
 The full tileset is about 25 MB, about 15.4 MB gzipped (2026-12-12, with the facade grid; 20 MB and 10.5 MB without it, 107 MB and 33 MB before Draco). Draco compresses `_FACADE` poorly: it adds about 40 % per tile, and parapets on every two-storey building would have added another 25 %. gzip or Brotli on the host still helps with the batch tables; see the root README. When the tile contents change, raise `tilesetVersion` in `build_tiles.py`: Cesium adds it to each tile URL, so cached tiles aren't reused.
 
 **Live routes (`build_live_routes.py`).** `build_live_routes.py $W/apsrtc/apsrtc-gtfs-latest.zip public/data/buses/vizag-live-routes.json`: names, stops and paths for the live feed's buses. Download the current feed first (the live feed's trip ids match it).

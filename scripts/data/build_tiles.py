@@ -51,6 +51,11 @@ FACADE_U = 64
 FACADE_V = 256
 FACADE_V0 = 4
 FACADE_FLAT = 65535
+# Industrial buildings (use 'industrial') are marked in the same attribute, since the shader can't read the `use` text:
+# wall x gets + FACADE_IND (so bays are capped at 480) and a roof's x is FACADE_IND_ROOF instead of FACADE_FLAT.
+FACADE_IND = 32768
+FACADE_IND_ROOF = 65400
+IND_MAX_BAYS = 480
 
 A = 6378137.0
 E2 = 6.69437999014e-3
@@ -72,7 +77,7 @@ def signed_area(r):
     return 0.5 * np.sum(x[:-1] * y[1:] - x[1:] * y[:-1])
 
 
-def building_mesh(rings, ground, height, bottom=None):
+def building_mesh(rings, ground, height, bottom=None, industrial=False):
     """Return (positions ECEF Nx3, normals Nx3, facade Nx2 uint16, triangle indices) for one building."""
     lon0, lat0 = rings[0][:, 0].mean(), rings[0][:, 1].mean()
     k = math.cos(math.radians(lat0))
@@ -104,7 +109,7 @@ def building_mesh(rings, ground, height, bottom=None):
             t = t[:, [0, 2, 1]]
     pos.append(roof)
     nor.append(np.repeat(u[None, :], len(roof), axis=0))
-    fac.append(np.tile([FACADE_FLAT, fv(roof_h)], (len(roof), 1)))
+    fac.append(np.tile([FACADE_IND_ROOF if industrial else FACADE_FLAT, fv(roof_h)], (len(roof), 1)))
     idx.append(t.reshape(-1) + n0)
     n0 += len(roof)
     vb, vt, vr = fv(bottom), fv(top), fv(roof_h)
@@ -127,10 +132,12 @@ def building_mesh(rings, ground, height, bottom=None):
             nrm /= ln
             wall = float(np.linalg.norm(e))
             bays = 0 if wall < MIN_BAY_WALL else max(1, round(wall / BAY))
-            ue = min(bays, 1023) * FACADE_U
+            ue = min(bays, IND_MAX_BAYS if industrial else 1023) * FACADE_U
+            x0 = FACADE_IND if industrial else 0
+            ue += x0
             pos.append(np.stack([p0, p1, p2, p3]))
             nor.append(np.repeat(nrm[None, :], 4, axis=0))
-            fac.append(np.array([[0, vb], [ue, vb], [ue, vt], [0, vt]]))
+            fac.append(np.array([[x0, vb], [ue, vb], [ue, vt], [x0, vt]]))
             idx.append(np.array([0, 1, 2, 0, 2, 3]) + n0)
             n0 += 4
             if parapet:
@@ -217,7 +224,8 @@ def write_tile(path, sel, data):
     pos, nor, fac, bid, idx = [], [], [], [], []
     nv = 0
     for k, i in enumerate(sel):
-        p, n, f, t = building_mesh(rings_of(i), float(ground[i]), float(height[i]), float(bottoms[i]))
+        p, n, f, t = building_mesh(rings_of(i), float(ground[i]), float(height[i]), float(bottoms[i]),
+                                   industrial=uses is not None and USE_NAMES[uses[i]] == 'industrial')
         pos.append(p); nor.append(n); fac.append(f); bid.append(np.full(len(p), k)); idx.append(t + nv)
         nv += len(p)
     pos = np.concatenate(pos)
@@ -313,7 +321,7 @@ def main(npz_path, out_dir, uses_path=None, replaced_path=None):
         print('L1', gx, gy, 'buildings', len(in1), 'coarse', len(coarse), 'L2 tiles', len(sub), flush=True)
 
     tileset = {
-        'asset': {'version': '1.0', 'tilesetVersion': 'vizag-open-buildings-11'},
+        'asset': {'version': '1.0', 'tilesetVersion': 'vizag-open-buildings-12'},
         'properties': {'height': {'minimum': float(height.min()), 'maximum': float(height.max())}},
         'geometricError': 600,
         'root': {

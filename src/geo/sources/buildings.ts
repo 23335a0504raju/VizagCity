@@ -130,6 +130,8 @@ export const FACADE_SHADER = new CustomShader({
         // Roof and parapet insides: weathered concrete, a little different on each building.
         float tone = mix(0.80, 0.93, facadeHash(vec2(id, 7.0)));
         material.diffuse *= vec3(tone, tone * 0.985, tone * 0.96);
+        // Industrial roofs (marked 65400 by build_tiles.py): sheet metal, cooler and a little darker.
+        if (f.x < 65500.0) material.diffuse *= mix(vec3(0.90, 0.94, 1.0), vec3(1.0, 0.86, 0.80), step(0.85, facadeHash(vec2(id, 23.0))));
         material.emissive += material.diffuse * u_fill * 0.6;
         material.emissive += ht * 0.03 * ha;
         return;
@@ -137,6 +139,41 @@ export const FACADE_SHADER = new CustomShader({
       if (f.y < 1.0) {
         material.emissive += material.diffuse * u_fill; // tiles without the facade grid
         material.emissive += ht * 0.02 * ha;
+        return;
+      }
+      if (f.x >= 32768.0) {
+        // Industrial walls (x carries +32768, see build_tiles.py): ribbed sheet cladding on a concrete plinth with a
+        // ribbon of glazing on each storey (high clerestory on a one-storey shed), instead of office windows.
+        // The look is generic: which buildings are industrial comes from OSM and land use, the cladding is invented.
+        vec2 gi = vec2((f.x - 32768.0) / 64.0, f.y / 256.0 - 4.0);
+        vec2 wi = max(fwidth(gi), vec2(1e-4));
+        vec2 ri = fract(gi);
+        float ribD = 1.0 - smoothstep(0.25, 0.6, wi.x * 6.0);
+        float rib = abs(fract(gi.x * 6.0) - 0.5) * 2.0;
+        float shade = 1.0 - 0.15 * mix(0.5, rib, ribD);
+        float dI = 1.0 - smoothstep(0.18, 0.35, max(wi.x, wi.y));
+        float above = step(0.0, gi.y);
+        float plinth = (1.0 - smoothstep(0.12, 0.12 + wi.y, ri.y)) * (1.0 - step(1.0, gi.y)) * above;
+        float band = smoothstep(0.56 - wi.y, 0.56 + wi.y, ri.y) * (1.0 - smoothstep(0.80 - wi.y, 0.80 + wi.y, ri.y));
+        float d = min(ri.x, 1.0 - ri.x);
+        float mull = 1.0 - smoothstep(0.02, 0.05 + wi.x, d);
+        float winI = mix(0.20 * above * step(0.5, f.x - 32768.0), band * (1.0 - 0.7 * mull) * above * step(0.5, f.x - 32768.0), dI);
+        // Cladding colour: mostly pale grey, some blue-grey, sand or faded red, one building at a time.
+        float c = facadeHash(vec2(id, 11.0));
+        vec3 clad = c < 0.45 ? vec3(1.0) : c < 0.70 ? vec3(0.88, 0.94, 1.0) : c < 0.88 ? vec3(1.0, 0.95, 0.84) : vec3(1.0, 0.80, 0.72);
+        vec3 body = material.diffuse * clad * shade * mix(1.0, 0.78, plinth);
+        float footI = mix(0.74, 1.0, smoothstep(-0.15, 0.85, gi.y));
+        material.diffuse = mix(body, vec3(0.20, 0.26, 0.31), winI * 0.80) * footI;
+        material.roughness = mix(material.roughness, 0.4, winI);
+        material.emissive += material.diffuse * u_fill;
+        if (ha > 0.0) {
+          material.emissive += (ht * 0.01 + mix(ht, vec3(1.0), 0.3) * (winI * dI * 1.0 + (1.0 - rib) * ribD * 0.25)) * ha;
+        }
+        if (u_night > 0.0) {
+          // Work lights: some bays of the glazing lit in sodium white, patchy along the wall.
+          float litI = step(0.45, facadeHash(vec2(floor(gi.x * 0.5) + floor(gi.y) * 7.0, id * 2.9)));
+          material.emissive += vec3(1.0, 0.82, 0.5) * mix(0.4, litI, dI) * winI * u_night * mix(0.45, 1.3, dI); // averaged out at a distance
+        }
         return;
       }
       vec2 g = vec2(f.x / 64.0, f.y / 256.0 - 4.0); // (bays along the wall, storeys above ground)
