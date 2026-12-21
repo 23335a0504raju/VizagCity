@@ -93,6 +93,7 @@ export function apartmentParts(doc: ApartmentsDoc['complexes'][number]): { parts
     slab.push(...walk.slab);
   }
   const clear = (x: number, y: number, r: number) => !walk || walk.clear(x, y, r);
+  if (walk) skyPods(doc.towers, walk, c, parts, slab, glass, lit);
   for (const [k, t] of doc.towers.entries()) {
     const H = t.levels * STOREY;
     const quad = t.outline.length <= 6;
@@ -533,5 +534,133 @@ function skyWalk(towers: ApartmentsDoc['complexes'][number]['towers']) {
     for (const [cx, cy, r] of keep) d = Math.min(d, Math.hypot(x - cx, y - cy) - r);
     return d;
   };
-  return { parts, slab, distance, clear: (x: number, y: number, r: number) => distance(x, y) > r + 1 };
+  // Samples of the walk that are off the roofs (the bridges), for the side terraces to keep clear of.
+  const bridges = paths.flatMap((p) => p.pts.filter(([x, y]) => !towers.some((t) => inside(t.outline, x, y))));
+  return { parts, slab, distance, clear: (x: number, y: number, r: number) => distance(x, y) > r + 1, court, bridges };
+}
+
+/**
+ * Vaisakhi Sky Park's semicircular terraces: drums cantilevered off a tower wall over its top storeys, as in the
+ * developer's daytime render. Each has a curved balcony on every floor, curved glazing, a stepped corbel under it and a
+ * planted terrace with a glass rail on top. The loop towers carry theirs on the courtyard side, the two end towers on
+ * their outer wall; a terrace that would touch another tower or a bridge slides along the wall, then tries the tower's
+ * next-best wall, or is left out. Radius, storeys and details are invented; which walls is chosen by that rule, not read from a plan.
+ */
+const POD_R = 7;
+const POD_STOREYS = 6;
+
+function skyPods(
+  towers: ApartmentsDoc['complexes'][number]['towers'],
+  walk: { court: P; bridges: P[] },
+  c: Palette,
+  parts: Part[],
+  slab: Slab[],
+  glass: number[],
+  lit: number[],
+) {
+  const loop = new Set(SKY_LOOP);
+  for (const [k, t] of towers.entries()) {
+    const ring = t.outline;
+    const n = ring.length;
+    let area = 0;
+    for (let i = 0; i < n; i++) area += ring[i][0] * ring[(i + 1) % n][1] - ring[(i + 1) % n][0] * ring[i][1];
+    const sign = area > 0 ? 1 : -1;
+    const [cx, cy] = centre(ring);
+    let dx = walk.court[0] - cx;
+    let dy = walk.court[1] - cy;
+    const dl = Math.hypot(dx, dy) || 1;
+    [dx, dy] = loop.has(t.osm) ? [dx / dl, dy / dl] : [-dx / dl, -dy / dl];
+    // Walls long enough, best facing first.
+    const walls = ring
+      .map((a, i) => {
+        const b = ring[(i + 1) % n];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const u: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+        const nn: P = [u[1] * sign, -u[0] * sign];
+        return { m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as P, u, nn, L, score: nn[0] * dx + nn[1] * dy };
+      })
+      .filter((w) => w.L >= 2 * POD_R + 4)
+      .sort((a, b) => b.score - a.score);
+    const others = towers.filter((o) => o !== t).map((o) => offset(o.outline, 2));
+    const pt = (w: (typeof walls)[number], r: number, th: number, out = 0): P => [
+      w.m[0] + w.u[0] * r * Math.cos(th) + w.nn[0] * (r * Math.sin(th) + out),
+      w.m[1] + w.u[1] * r * Math.cos(th) + w.nn[1] * (r * Math.sin(th) + out),
+    ];
+    const fits = (w: (typeof walls)[number]) => {
+      for (let i = 0; i <= 12; i++) {
+        for (const f of [0.5, 1]) {
+          const [x, y] = pt(w, POD_R * f + 1, (Math.PI * i) / 12);
+          if (others.some((o) => inside(o, x, y))) return false;
+          if (walk.bridges.some(([bx, by]) => Math.hypot(bx - x, by - y) < WALK_W / 2 + 1.5)) return false;
+        }
+      }
+      return true;
+    };
+    // Centred on the wall if it fits there, else slid along it (4 m steps) away from a bridge or neighbour.
+    const slid = walls
+      .slice(0, 2)
+      .filter((q) => q.score > -0.2)
+      .flatMap((q) => [0, 4, -4, 8, -8, 12, -12].filter((o) => Math.abs(o) <= q.L / 2 - POD_R - 1.5).map((o) => ({ ...q, m: [q.m[0] + q.u[0] * o, q.m[1] + q.u[1] * o] as P })));
+    const w = slid.find(fits);
+    if (!w) continue;
+    const H = t.levels * STOREY;
+    const z0 = (t.levels - POD_STOREYS) * STOREY;
+    const half = (r: number, back = 0.4, steps = 24): Ring => [
+      ...Array.from({ length: steps + 1 }, (_, i) => pt(w, r, (Math.PI * i) / steps)),
+      pt(w, r, Math.PI, -back),
+      pt(w, r, 0, -back),
+    ];
+    // The drum, its floor balconies and the corbel under it.
+    slab.push({ outline: half(POD_R), from: z0, height: H, color: c.body });
+    for (let i = 0; i <= POD_STOREYS; i++) {
+      const z = z0 + i * STOREY;
+      slab.push({ outline: half(POD_R + 0.9), from: z - 0.28, height: z, color: c.crown });
+    }
+    slab.push({ outline: half(POD_R * 0.7), from: z0 - 1.6, height: z0, color: c.crown });
+    slab.push({ outline: half(POD_R * 0.4), from: z0 - 3.2, height: z0 - 1.6, color: c.base });
+    // Curved glazing between the balconies, some of it lit at Night.
+    const segs = 16;
+    for (let i = 0; i < POD_STOREYS; i++) {
+      const z = z0 + i * STOREY;
+      for (let j = 0; j < segs; j++) {
+        const [x0, y0] = pt(w, POD_R + 0.06, (Math.PI * j) / segs);
+        const [x1, y1] = pt(w, POD_R + 0.06, (Math.PI * (j + 0.8)) / segs);
+        pane(glass, x0, y0, x1, y1, z + 0.6, z + 2.6);
+        const h = Math.sin(i * 12.9898 + j * 78.233 + k * 3.1) * 43758.5453;
+        if (h - Math.floor(h) < 0.4) {
+          const [lx0, ly0] = pt(w, POD_R + 0.12, (Math.PI * j) / segs);
+          const [lx1, ly1] = pt(w, POD_R + 0.12, (Math.PI * (j + 0.8)) / segs);
+          pane(lit, lx0, ly0, lx1, ly1, z + 0.7, z + 2.5);
+        }
+      }
+    }
+    // The terrace on top: a kerb, a lawn, shrubs along the edge, a tree, a glass rail and, at Night, a lit edge.
+    slab.push({ outline: half(POD_R + 0.3), from: H, height: H + 0.3, color: c.crown });
+    slab.push({ outline: half(POD_R - 0.6), from: H + 0.3, height: H + 0.5, color: '#5d8a44' });
+    for (let j = 0; j < segs; j++) {
+      const [ax, ay] = pt(w, POD_R + 0.15, (Math.PI * j) / segs);
+      const [bx, by] = pt(w, POD_R + 0.15, (Math.PI * (j + 1)) / segs);
+      const len = Math.hypot(bx - ax, by - ay);
+      const yaw = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+      parts.push({ shape: { box: [len, 0.05, 1.1] }, at: [(ax + bx) / 2, (ay + by) / 2, H + 0.85], yaw, color: 'rgba(190,228,238,0.35)' });
+      parts.push({ shape: { box: [len, 0.09, 0.09] }, at: [(ax + bx) / 2, (ay + by) / 2, H + 1.42], yaw, color: '#9aa1a6' });
+      if (j % 2 === 0) {
+        const [sx, sy] = pt(w, POD_R - 1.2, (Math.PI * (j + 0.5)) / segs);
+        parts.push({ shape: { ell: [0.7, 0.7, 0.55] }, at: [sx, sy, H + 0.85], color: HEDGE[j % 3] });
+      }
+    }
+    const [tx, ty] = pt(w, POD_R * 0.45, Math.PI / 2);
+    parts.push({ shape: { cyl: { length: 2.4, top: 0.15, bottom: 0.22, slices: 8 } }, at: [tx, ty, H + 0.5 + 1.2], color: '#7a5e44' });
+    parts.push({ shape: { ell: [1.9, 1.9, 1.6] }, at: [tx, ty, H + 0.5 + 3.2], color: HEDGE[1] });
+    const glow: number[] = [];
+    for (let j = 0; j < segs; j++) {
+      const a = pt(w, POD_R - 0.6, (Math.PI * j) / segs);
+      const b = pt(w, POD_R - 0.6, (Math.PI * (j + 1)) / segs);
+      const a2 = pt(w, POD_R - 0.3, (Math.PI * j) / segs);
+      const b2 = pt(w, POD_R - 0.3, (Math.PI * (j + 1)) / segs);
+      const z = H + 0.32;
+      glow.push(a[0], a[1], z, a2[0], a2[1], z, b2[0], b2[1], z, a[0], a[1], z, b2[0], b2[1], z, b[0], b[1], z);
+    }
+    parts.push({ shape: { tri: glow }, at: [0, 0, 0], color: AMBER, night: true });
+  }
 }
