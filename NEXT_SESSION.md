@@ -31,13 +31,15 @@ push only when I say.
 2. **Real-phone check (user):** night lighting, folded Control Room, terrain retry, industrial facades, Sky Park skywalk. Only emulated so far.
 3. **Famous places (ask):** Simhachalam, Kailasagiri, Thotlakonda, Sky Park done. Ask which others and what is wrong with each.
 4. **Buildings:** 29 % use the 3 m default height; option: add the 70,747 Google v3 footprints with no 2.5D height (more density, ask). Steel plant: no coke ovens or rolling mills modelled (OSM maps none).
-5. **Buses:** don't pause at stops; one-way tags not checked road by road; live positions left out on purpose (APSRTC terms unclear, don't add without asking).
+5. **Buses:** buses already pause 18 s at timetable stops (`DWELL_MIN`, since 2026-12-15; this item was stale) and since 2026-12-21 brake into and pull away from them (`BRAKE_MIN`, `eased` in `buses.ts`); they do not stop at the many OSM-mapped stops between timetable stops (median gap 5 min), whose times don't exist; one-way tags not checked road by road; live positions left out on purpose (APSRTC terms unclear, don't add without asking).
 6. **Ground detail:** trees not rebuilt around the 2026-12-18 tanks; trees, roads and drawn-map shading are not pad-aware (small floats or sinks on slopes).
 7. **Performance:** one-off shader compile stalls (0.3-0.5 s, first visit); phone 1.5x render scale never checked on a real device.
 8. **Small (user):** restrict the Cesium ion token to the Vercel URL; second Vercel project `vizag` builds on every push (keep?); Thotlakonda's managing body unverified.
 9. **Sky Park leftovers (only if asked):** the north-west tower (`w1346852831`) has no side terrace (no spot clear of the bridges).
 
 ## Session 2026-12-21 (local commits, not pushed)
+
+- **Phone tap targets** (`04dbdd8`) and **bus braking** (see Open work 5): speed ramps over about 10 s at each stop, stop positions and arrival times unchanged, frame rate equal (65/57.3 old vs 63.5/56.5 new; 63.3/57.3).
 
 - **Industrial facades** (`9b95a6b`): see scripts/data/README "Industrial look". Tiles `tilesetVersion` 12.
 - **Vaisakhi Sky Park** (`f9ea382`, `e26b88e`, `72f35a2`, `9766dd3`): the user sent two developer renders (aerial by day, top view at night). Roof gardens, the rooftop skywalk and the side terraces; details in "Session 2026-12-18" below under "Sky Park skywalk" (written there by mistake, kept). The first try (straight planks at floor 19) was rejected as "not like I pasted"; the skywalk replaced it.

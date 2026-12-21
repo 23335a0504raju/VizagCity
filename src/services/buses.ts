@@ -88,6 +88,20 @@ export const AXLE_M = 3.2;
 /** How long a bus stands at a stop before moving on, minutes. Not in the feed. */
 export const DWELL_MIN = 0.3;
 
+/** How long a bus takes to pull away from a stop or brake into one, minutes (invented, about 10 s). */
+export const BRAKE_MIN = 0.17;
+
+/**
+ * Distance covered (0..1) after a share `u` (0..1) of a stretch's running time, speeding up over the first share `a`
+ * and slowing over the last share `b` (constant acceleration, a trapezoid of speed); a = b = 0 is a constant speed.
+ */
+export function eased(u: number, a: number, b: number): number {
+  const v = 1 / (1 - a / 2 - b / 2);
+  if (a > 0 && u < a) return (v * u * u) / (2 * a);
+  if (b > 0 && u > 1 - b) return 1 - (v * (1 - u) * (1 - u)) / (2 * b);
+  return v * (u - a / 2);
+}
+
 export const metresBetween = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
   Math.hypot((a.lon - b.lon) * M_LON, (a.lat - b.lat) * M_LAT);
 
@@ -151,7 +165,10 @@ export class BusSchedule {
     const span = trip.offsets[next] - t0;
     // A short wait at a stop (invented: the feed gives one time per stop), when the stretch is long enough.
     const dwell = points[next - 1][1] >= 0 && span > 3 * DWELL_MIN ? DWELL_MIN : 0;
-    const f = Math.min(1, Math.max(0, (e - t0 - dwell) / Math.max(1e-6, span - dwell)));
+    const run = Math.max(1e-6, span - dwell);
+    const u = Math.min(1, Math.max(0, (e - t0 - dwell) / run));
+    // Brake into a stop and pull away from one instead of changing speed at once (invented: the feed has no speeds).
+    const f = eased(u, points[next - 1][1] >= 0 ? Math.min(0.25, BRAKE_MIN / run) : 0, points[next][1] >= 0 ? Math.min(0.25, BRAKE_MIN / run) : 0);
     return { metres: points[next - 1][0] + (points[next][0] - points[next - 1][0]) * f, next, shape };
   }
 
