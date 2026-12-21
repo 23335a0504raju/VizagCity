@@ -116,7 +116,32 @@ export function apartmentParts(doc: ApartmentsDoc['complexes'][number]): { parts
     // Roof: parapet, then on a rectangular tower an open pavilion crown (four posts and a thin roof).
     slab.push({ outline: offset(t.outline, 0.4), from: H, height: H + 0.35, color: c.crown });
     slab.push({ outline: offset(t.outline, 0.15), from: H + 0.35, height: H + 0.5, color: ROOF });
-    if (quad) {
+    const garden = quad && doc.id === 'vaisakhi-sky-park';
+    if (garden) {
+      // Roof garden in place of the crown (the renders show planted terraces on the tower tops): a lawn, a paved path
+      // round it, an inner lawn with a pool on every third tower, and a few trees. Layout and planting are invented.
+      slab.push({ outline: offset(t.outline, -1.2), from: H + 0.5, height: H + 0.75, color: '#557f40' });
+      slab.push({ outline: offset(t.outline, -3.2), from: H + 0.75, height: H + 0.85, color: '#d8cfbd' });
+      slab.push({ outline: offset(t.outline, -5.6), from: H + 0.85, height: H + 1.0, color: '#628c47' });
+      if (k % 3 === 0) {
+        const [px, py] = [cx - 3, cy + 8];
+        slab.push({ outline: [[px - 3, py - 5], [px + 3, py - 5], [px + 3, py + 5], [px - 3, py + 5]], from: H + 1.0, height: H + 1.12, color: '#62b6d8' });
+      }
+      const xs = t.outline.map((p) => p[0]);
+      const ys = t.outline.map((p) => p[1]);
+      const hx = (Math.max(...xs) - Math.min(...xs)) / 2 - 3.2;
+      const hy = (Math.max(...ys) - Math.min(...ys)) / 2 - 3.2;
+      for (let i = 0; i < 6; i++) {
+        const fx = (i % 2 ? 1 : -1) * 0.75;
+        const fy = (i - 2.5) / 2.6;
+        const tx = cx + fx * hx;
+        const ty = cy + fy * hy;
+        const r = 1.5 + (i % 3) * 0.35;
+        parts.push({ shape: { cyl: { length: 2.2, top: 0.15, bottom: 0.2, slices: 8 } }, at: [tx, ty, H + 1.0 + 1.1], color: '#7a5e44' });
+        parts.push({ shape: { ell: [r, r, r * 0.85] }, at: [tx, ty, H + 1.0 + 2.6 + r * 0.3], color: ['#4f8a47', '#5c9a4d', '#437d3f'][i % 3] });
+      }
+    }
+    if (quad && !garden) {
       // Corner posts, and a stepped crown block set back from the edge, with a cap.
       const xs = t.outline.map((p) => p[0]);
       const ys = t.outline.map((p) => p[1]);
@@ -127,8 +152,8 @@ export function apartmentParts(doc: ApartmentsDoc['complexes'][number]): { parts
       slab.push({ outline: offset(t.outline, -back + 0.3), from: H + 4.8, height: H + 5.4, color: ROOF });
     }
     // Lift core and a water tank.
-    parts.push({ shape: { box: [3.6, 3.6, 3.4] }, at: [cx, cy, H + (quad ? 5.4 : 0) + 1.7], color: c.body });
-    parts.push({ shape: { cyl: { length: 2.4, top: 1.6, bottom: 1.6, slices: 14 } }, at: [cx + 4.2, cy - 3, H + (quad ? 5.4 : 0) + 1.2], color: '#d9dde0' });
+    parts.push({ shape: { box: [3.6, 3.6, 3.4] }, at: [cx, cy, H + (garden ? 1.0 : quad ? 5.4 : 0) + 1.7], color: c.body });
+    parts.push({ shape: { cyl: { length: 2.4, top: 1.6, bottom: 1.6, slices: 14 } }, at: [cx + 4.2, cy - 3, H + (garden ? 1.0 : quad ? 5.4 : 0) + 1.2], color: '#d9dde0' });
   }
   if (doc.id === 'vaisakhi-sky-park') parts.push(...skyBridges(doc.towers));
   parts.push({ shape: { tri: glass }, at: [0, 0, 0], color: c.glass });
