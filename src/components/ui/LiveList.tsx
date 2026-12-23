@@ -25,19 +25,19 @@ export function LiveList() {
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Route number or place"
         aria-label="Find a live bus"
-        className="mt-2 w-full rounded-xl border border-ink/15 bg-card px-3 py-1.5 text-[13px]"
+        className="mt-2 w-full rounded-xl border border-ink/15 bg-card px-3 py-1.5 text-[13px] max-md:min-h-10"
       />
       <ul className="thin-scrollbar mt-1.5 min-h-[72px] flex-1 overflow-y-auto">
         {rows.map((r) => (
           <li key={r.b.id}>
-            <button type="button" onClick={() => useCityStore.getState().focusLive(r.b.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] hover:bg-ink/[0.06]">
-              <b className="w-[44px] flex-none font-mono text-[11px] font-semibold text-[#15803d]">{r.number}</b>
+            <button type="button" onClick={() => useCityStore.getState().focusLive(r.b.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] max-md:min-h-10 hover:bg-ink/[0.06]">
+              <b className="w-[44px] flex-none font-mono text-[11px] font-semibold text-[#166534]">{r.number}</b>
               <span className="min-w-0 flex-1 truncate">{r.name}</span>
-              <span className="flex-none font-mono text-[10.5px] text-ink/50">{ageText(ageSeconds(r.b)).replace(' ago', '')}</span>
+              <span className="flex-none font-mono text-[10.5px] text-ink/65">{ageText(ageSeconds(r.b)).replace(' ago', '')}</span>
             </button>
           </li>
         ))}
-        {!rows.length && <li className="px-2 py-1.5 text-[12.5px] text-ink/55">{buses.length ? 'No live bus matches.' : 'No live GPS right now.'}</li>}
+        {!rows.length && <li className="px-2 py-1.5 text-[12.5px] text-ink/65">{buses.length ? 'No live bus matches.' : 'No live GPS right now.'}</li>}
       </ul>
     </>
   );

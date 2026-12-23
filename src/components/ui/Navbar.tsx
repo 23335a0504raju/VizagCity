@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType, type SVGProps } from 'react';
 import { useCityStore } from '../../store/useCityStore';
 import type { TimeOfDay } from '../../types';
-import { scrollToSection } from '../../utils/scroll';
+import { scrollBehavior, scrollToSection } from '../../utils/scroll';
 import { MoonIcon, SunriseIcon, SunsetIcon, LogoMark } from './icons';
 import { SearchBox } from './SearchBox';
 
@@ -44,7 +44,7 @@ export function Navbar() {
     >
       <button
         type="button"
-        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        onClick={() => window.scrollTo({ top: 0, behavior: scrollBehavior() })}
         className="relative flex flex-none items-center gap-2.5 max-sm:tap"
         aria-label="Vizag 3D — back to top"
       >
@@ -82,7 +82,7 @@ export function Navbar() {
                 aria-label={label}
                 title={label}
                 onClick={() => setTimeOfDay(id)}
-                className={`flex h-[30px] items-center gap-1.5 rounded-[10px] px-2 text-[13px] max-sm:h-9 max-sm:w-10 max-sm:justify-center max-sm:px-0 font-semibold transition-all duration-300 sm:px-2.5 ${
+                className={`flex h-[30px] items-center gap-1.5 rounded-[10px] px-2 text-[13px] max-sm:h-10 max-sm:w-10 max-sm:justify-center max-sm:px-0 font-semibold transition-all duration-300 sm:px-2.5 ${
                   active
                     ? 'bg-(--glass-thumb) text-(--glass-thumb-ink) shadow-[0_1px_3px_rgba(30,26,21,0.18)]'
                     : 'text-ink/65 hover:text-ink'

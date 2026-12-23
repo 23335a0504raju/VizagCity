@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   BUILDING_SOURCES,
   GEO_MODE,
@@ -9,6 +9,7 @@ import {
 import { onUsageChange } from '../../services/quota';
 import { servicesStatus, usageGuards } from '../../services/registry';
 import { useCityStore, type DataSources } from '../../store/useCityStore';
+import { usePanelFocus } from '../../hooks/usePanelFocus';
 import { CloseIcon } from './icons';
 
 /**
@@ -29,7 +30,7 @@ export function DataPanel() {
   const toggleOutlines = useCityStore((s) => s.toggleOutlines);
   const buildingData = useCityStore((s) => s.buildingData);
   const toggleBuildingData = useCityStore((s) => s.toggleBuildingData);
-  const isDrawerOpen = useCityStore((s) => s.isDrawerOpen);
+  const isDrawerOpen = useCityStore((s) => s.isDrawerOpen || s.busRoute !== null || s.busStop !== null || s.mappedRoute !== null || s.mappedStop !== null);
 
   const usageVersion = useSyncExternalStore(onUsageChange, () => usageGuards.map((g) => g.usedToday()).join(','));
   const [proxyUsage, setProxyUsage] = useState<Record<string, { used: number; limit: number }> | null>(null);
@@ -41,27 +42,26 @@ export function DataPanel() {
       .catch(() => setProxyUsage(null));
   }, [open, usageVersion]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, setOpen]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  usePanelFocus(panelRef, open);
 
   if (!open) return null;
   const routingVia = servicesStatus.routing.via;
 
   return (
     <div
+      ref={panelRef}
+      tabIndex={-1}
+      data-panel
       role="dialog"
       aria-label="Map data"
-      className={`glass-dark thin-scrollbar absolute top-[84px] right-2.5 bottom-[104px] z-[21] w-[min(360px,calc(100%-20px))] animate-[pop_0.25s_var(--ease-out-soft)] overflow-y-auto rounded-[24px] p-4 md:top-[96px] md:right-[84px] md:bottom-auto md:max-h-[calc(100%-190px)] ${
+      className={`glass-dark thin-scrollbar outline-none absolute top-[84px] right-2.5 bottom-[104px] z-[21] w-[min(360px,calc(100%-20px))] animate-[pop_0.25s_var(--ease-out-soft)] overflow-y-auto rounded-[24px] p-4 md:top-[96px] md:right-[84px] md:bottom-auto md:max-h-[calc(100%-190px)] ${
         isDrawerOpen ? 'md:right-[524px]' : ''
       }`}
     >
       <div className="mb-2 flex items-center justify-between">
         <h3 className="font-display text-[19px] font-medium">Map data</h3>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close map data" className="max-md:tap max-md:relative grid h-7 w-7 place-items-center rounded-full text-ink/60 hover:bg-ink/[0.06] hover:text-ink">
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close map data" className="max-md:tap max-md:relative grid h-7 w-7 place-items-center rounded-full text-ink/65 hover:bg-ink/[0.06] hover:text-ink">
           <CloseIcon className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -70,52 +70,52 @@ export function DataPanel() {
       <SourceGroup title="3D buildings" list={BUILDING_SOURCES} kind="buildings" value={sources.buildings} onChange={setSource} />
       <SourceGroup title="Imagery" list={IMAGERY_SOURCES} kind="imagery" value={sources.imagery} onChange={setSource} />
 
-      <h4 className="mt-4 mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/55 uppercase">Overlays</h4>
+      <h4 className="mt-4 mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/65 uppercase">Overlays</h4>
       <Toggle label="Roads (OpenStreetMap)" on={roads} onClick={toggleRoads} />
       <Toggle label="Trees (stylised, in mapped woods and parks)" on={trees} onClick={toggleTrees} />
       <Toggle label="Park and sanctuary outlines" on={outlines} onClick={toggleOutlines} />
       <Toggle label="Colour buildings by height source" on={buildingData} onClick={toggleBuildingData} />
 
-      <h4 className="mt-4 mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/55 uppercase">Services</h4>
+      <h4 className="mt-4 mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/65 uppercase">Services</h4>
       <div className="tile space-y-1.5 rounded-2xl px-3.5 py-3 text-[12.5px] leading-snug">
         <p>
           <b className="font-semibold">Routing and place search:</b>{' '}
           {routingVia ? (
             <>
               openrouteservice{' '}
-              <span className="text-ink/55">
+              <span className="text-ink/65">
                 ({routingVia === 'dev-proxy' ? 'key held by the dev server' : routingVia === 'proxy' ? 'via your proxy' : 'key in the browser'})
               </span>
             </>
           ) : (
-            <span className="text-ink/55">not configured (needs a free openrouteservice key)</span>
+            <span className="text-ink/65">not configured (needs a free openrouteservice key)</span>
           )}
         </p>
         <p>
-          <b className="font-semibold">Elevation:</b> Copernicus GLO-30, served with the site <span className="text-ink/55">(no API calls)</span>
+          <b className="font-semibold">Elevation:</b> Copernicus GLO-30, served with the site <span className="text-ink/65">(no API calls)</span>
         </p>
         <p>
           <b className="font-semibold">Cesium ion:</b>{' '}
-          {GEO_MODE === 'ion' ? 'your token' : GEO_MODE === 'eval' ? 'evaluation token (development only)' : <span className="text-ink/55">no token</span>}
+          {GEO_MODE === 'ion' ? 'your token' : GEO_MODE === 'eval' ? 'evaluation token (development only)' : <span className="text-ink/65">no token</span>}
         </p>
         {routingVia &&
           usageGuards.map((g) => {
             const snap = g.snapshot();
             return (
-              <p key={g.key} className="font-mono text-[11px] text-ink/60 tabular-nums">
+              <p key={g.key} className="font-mono text-[11px] text-ink/65 tabular-nums">
                 {snap.label}: {snap.usedToday}/{snap.dailyLimit} today in this browser
               </p>
             );
           })}
         {proxyUsage &&
           Object.entries(proxyUsage).map(([k, v]) => (
-            <p key={k} className="font-mono text-[11px] text-ink/60 tabular-nums">
+            <p key={k} className="font-mono text-[11px] text-ink/65 tabular-nums">
               Server cap, {k}: {v.used}/{v.limit} today
             </p>
           ))}
       </div>
 
-      <h4 className="mt-4 mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/55 uppercase">Attribution</h4>
+      <h4 className="mt-4 mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/65 uppercase">Attribution</h4>
       <ul className="space-y-1 text-[11.5px] leading-snug text-ink/65">
         <li>Roads, trees, land use, landmark positions and models, outlines, building footprints: © OpenStreetMap contributors (ODbL)</li>
         <li>Additional footprints: Microsoft Global ML Building Footprints (CDLA-Permissive-2.0); Google Open Buildings v3 (CC BY 4.0)</li>
@@ -145,7 +145,7 @@ function SourceGroup<K extends keyof DataSources>({
 }) {
   return (
     <fieldset className="mt-3">
-      <legend className="mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/55 uppercase">{title}</legend>
+      <legend className="mb-1.5 text-[11px] font-bold tracking-[0.05em] text-ink/65 uppercase">{title}</legend>
       <div className="space-y-1">
         {list.map((s) => {
           const disabled = Boolean(s.unavailable);
@@ -153,7 +153,7 @@ function SourceGroup<K extends keyof DataSources>({
             <label
               key={s.id}
               className={`flex cursor-pointer items-start gap-2.5 rounded-xl px-2.5 py-2 transition-colors ${
-                value === s.id ? 'bg-laterite/[0.08]' : disabled ? 'cursor-not-allowed opacity-55' : 'hover:bg-ink/[0.05]'
+                value === s.id ? 'bg-laterite/[0.08]' : disabled ? 'cursor-not-allowed' : 'hover:bg-ink/[0.05]'
               }`}
             >
               <input
@@ -165,9 +165,9 @@ function SourceGroup<K extends keyof DataSources>({
                 className="mt-[3px] accent-[#b4472b]"
               />
               <span className="min-w-0">
-                <span className="block text-[13px] font-semibold">{s.label}</span>
+                <span className={`block text-[13px] font-semibold ${disabled ? 'text-ink/65' : ''}`}>{s.label}</span>
                 {(s.unavailable || s.detail) && (
-                  <span className="block text-[11.5px] leading-snug text-ink/55">{s.unavailable ?? s.detail}</span>
+                  <span className="block text-[11.5px] leading-snug text-ink/65">{s.unavailable ?? s.detail}</span>
                 )}
               </span>
             </label>

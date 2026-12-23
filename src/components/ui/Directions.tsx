@@ -47,7 +47,7 @@ export function Directions({ target, role = 'to' }: { target: RouteEnd; role?: '
 
   if (!routing) {
     return (
-      <p className="tile rounded-2xl px-3.5 py-3 text-[12.5px] leading-snug text-ink/60">
+      <p className="tile rounded-2xl px-3.5 py-3 text-[12.5px] leading-snug text-ink/65">
         Walking, cycling and driving routes need a free openrouteservice key. Add ORS_API_KEY to .env.local (see “openrouteservice key” in the README) and restart the dev server.
       </p>
     );
@@ -72,7 +72,7 @@ export function Directions({ target, role = 'to' }: { target: RouteEnd; role?: '
               const end = options.find((o) => endKey(o) === e.target.value);
               if (end) go(routingState.mode, end);
             }}
-            className="h-[34px] w-full rounded-xl bg-card px-2.5 text-[13px] font-semibold shadow-[inset_0_0_0_1px_rgba(30,26,21,0.12)] outline-none focus:shadow-[inset_0_0_0_1px_rgba(180,71,43,0.6)]"
+            className="h-[34px] max-md:h-10 w-full rounded-xl bg-card px-2.5 text-[13px] font-semibold shadow-[inset_0_0_0_1px_rgba(30,26,21,0.12)] outline-none focus:shadow-[inset_0_0_0_1px_rgba(180,71,43,0.6)]"
           >
             <option value="" disabled>
               {role === 'to' ? 'Start from…' : 'Go to…'}
@@ -92,8 +92,8 @@ export function Directions({ target, role = 'to' }: { target: RouteEnd; role?: '
               role="radio"
               aria-checked={routingState.mode === m.id}
               onClick={() => (selected ? go(m.id) : setRouteEnds({ mode: m.id }))}
-              className={`h-[30px] rounded-[10px] px-2.5 text-[12px] font-semibold transition-colors ${
-                routingState.mode === m.id ? 'bg-card text-ink shadow-sm' : 'text-ink/60 hover:text-ink'
+              className={`h-[30px] max-md:h-10 rounded-[10px] px-2.5 text-[12px] font-semibold transition-colors ${
+                routingState.mode === m.id ? 'bg-card text-ink shadow-sm' : 'text-ink/65 hover:text-ink'
               }`}
             >
               {m.label}
@@ -102,7 +102,7 @@ export function Directions({ target, role = 'to' }: { target: RouteEnd; role?: '
         </div>
       </div>
 
-      {r?.status === 'loading' && <p className="mt-2.5 text-[12.5px] text-ink/60">Finding a route…</p>}
+      {r?.status === 'loading' && <p className="mt-2.5 text-[12.5px] text-ink/65">Finding a route…</p>}
       {r?.status === 'error' && <p className="mt-2.5 text-[12.5px] leading-snug text-laterite">{r.error}</p>}
       {r?.status === 'ready' && r.route && (
         <div className="mt-2.5">
@@ -110,20 +110,20 @@ export function Directions({ target, role = 'to' }: { target: RouteEnd; role?: '
             <b className="text-[17px] font-semibold tabular-nums">{formatDistance(r.route.distanceM)}</b>
             <span className="text-[13.5px] font-semibold text-ink/75 tabular-nums">{formatDuration(r.route.durationS)}</span>
             {r.route.ascentM !== undefined && (
-              <span className="font-mono text-[11.5px] text-ink/55 tabular-nums">
+              <span className="font-mono text-[11.5px] text-ink/65 tabular-nums">
                 ↑{Math.round(r.route.ascentM)} m ↓{Math.round(r.route.descentM ?? 0)} m
               </span>
             )}
           </div>
           <div className="mt-2 flex gap-2">
-            <button type="button" onClick={focusRoute} className="h-[30px] rounded-[10px] bg-ink/[0.06] px-3 text-[12px] font-semibold hover:bg-ink/[0.1]">
+            <button type="button" onClick={focusRoute} className="h-[30px] max-md:h-10 rounded-[10px] bg-ink/[0.06] px-3 text-[12px] font-semibold hover:bg-ink/[0.1]">
               Show route
             </button>
-            <button type="button" onClick={clearRoute} className="h-[30px] rounded-[10px] px-3 text-[12px] font-semibold text-ink/60 hover:text-ink">
+            <button type="button" onClick={clearRoute} className="h-[30px] max-md:h-10 rounded-[10px] px-3 text-[12px] font-semibold text-ink/65 hover:text-ink">
               Clear
             </button>
           </div>
-          <p className="mt-2 text-[10.5px] leading-snug text-ink/45">
+          <p className="mt-2 text-[10.5px] leading-snug text-ink/65">
             Route {r.route.fromCache ? '(cached) ' : ''}by {r.route.provider.attribution}. Times are estimates.
           </p>
         </div>

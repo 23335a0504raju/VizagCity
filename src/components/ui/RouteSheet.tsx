@@ -3,6 +3,8 @@ import { BUS_TYPE_COLORS } from '../../geo/busColors';
 import { busClock, formatClock, inMap, loadBuses, metresBetween, type BusSchedule, type BusStop } from '../../services/buses';
 import { currentTrip, loadTimetable, progress, type Direction, type Progress, type Timetable, type TimetableTrip } from '../../services/timetable';
 import { useCityStore } from '../../store/useCityStore';
+import { usePanelFocus } from '../../hooks/usePanelFocus';
+import { LoadError } from './LoadError';
 import { CopyLink } from './CopyLink';
 import { CloseIcon } from './icons';
 import { SHEET_HEIGHT, SheetGrip, SheetMore, useSheet } from './PhoneSheet';
@@ -24,6 +26,7 @@ export function RouteSheet() {
 
   const [data, setData] = useState<{ schedule: BusSchedule; timetable: Timetable }>();
   const [failed, setFailed] = useState(false);
+  const retry = useCityStore((s) => s.retry);
   useEffect(() => {
     if (!busesOn) return;
     setFailed(false);
@@ -31,35 +34,31 @@ export function RouteSheet() {
       ([schedule, timetable]) => setData({ schedule, timetable }),
       () => setFailed(true),
     );
-  }, [busesOn]);
+  }, [busesOn, retry]);
 
   // Keep the last route rendered while the panel slides away.
   const last = useRef<number>(null);
   if (route !== null) last.current = route;
   const shown = route ?? last.current;
   const [size, setSize] = useSheet(open);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && (e.target as HTMLElement | null)?.tagName !== 'INPUT') useCityStore.getState().selectBusRoute(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  const panelRef = useRef<HTMLElement>(null);
+  usePanelFocus(panelRef, open);
 
   return (
     <aside
+      ref={panelRef}
+      tabIndex={-1}
+      data-panel
       aria-label="Bus route details"
       aria-hidden={!open}
       inert={!open}
       data-sheet={size}
-      className={`group/sheet glass-dark absolute inset-x-2 bottom-2 z-20 flex ${SHEET_HEIGHT[size]} flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[420px] md:rounded-[32px] ${
+      className={`group/sheet glass-dark outline-none absolute inset-x-2 bottom-2 z-20 flex ${SHEET_HEIGHT[size]} flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[420px] md:rounded-[32px] ${
         open ? 'translate-x-0 translate-y-0 opacity-100' : 'pointer-events-none invisible translate-y-20 opacity-0 md:translate-x-16 md:translate-y-0'
       }`}
     >
       {shown !== null && data && <Details key={shown} route={shown} open={open} {...data} />}
-      {shown !== null && !data && <p className="p-6 text-[13px] text-ink/65">{failed ? 'The bus timetable could not be loaded.' : 'Loading the timetable…'}</p>}
+      {shown !== null && !data && (failed ? <LoadError className="p-6">The bus timetable could not be loaded.</LoadError> : <p className="p-6 text-[13px] text-ink/65">Loading the timetable…</p>)}
       <SheetGrip size={size} onSize={setSize} />
       <SheetMore onSize={setSize} />
     </aside>
@@ -148,13 +147,13 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
 
   return (
     <>
-      <header className="stagger flex-none px-5 pt-4 pb-3" style={{ background: `linear-gradient(180deg, ${color}22, transparent)` }}>
+      <header className="stagger flex-none px-5 pt-4 pb-3" style={{ background: `linear-gradient(180deg, ${color}18, transparent)` }}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span className="rounded-lg px-2.5 py-1 font-mono text-[13px] font-bold text-white" style={{ background: color }} title={info.osmRef ? 'Public route number, matched with OpenStreetMap' : 'APSRTC route code'}>
               {info.osmRef || info.code}
             </span>
-            <span className="truncate text-[11.5px] font-semibold text-ink/60">
+            <span className="truncate text-[11.5px] font-semibold text-ink/75">
               {schedule.types[info.type]}
               {info.osmRef && ` · APSRTC code ${info.code}`}
             </span>
@@ -167,7 +166,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
           </button>
         </div>
         {schedule.siblings(route).length > 0 && (
-          <p className="mt-1.5 text-[11.5px] text-ink/60 max-md:group-data-[sheet=peek]/sheet:hidden">
+          <p className="mt-1.5 text-[11.5px] text-ink/75 max-md:group-data-[sheet=peek]/sheet:hidden">
             {schedule.tripsPerDay(route)} trips a day. Same code on{' '}
             {schedule.siblings(route).map((s, i) => (
               <span key={s}>
@@ -192,9 +191,9 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
                 role="tab"
                 aria-selected={i === index}
                 onClick={() => actions.setBusDirection(i)}
-                className={`flex-none rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${i === index ? 'bg-ink text-card' : 'bg-ink/[0.06] text-ink/70 hover:bg-ink/[0.12]'}`}
+                className={`flex-none rounded-full px-3 py-1 text-[12px] max-md:min-h-10 font-semibold transition-colors ${i === index ? 'bg-ink text-card' : 'bg-ink/[0.06] text-ink/70 hover:bg-ink/[0.12]'}`}
               >
-                {tabName(d, directions)} <span className="opacity-60">{d.trips.length}</span>
+                {tabName(d, directions)} <span className="opacity-80">{d.trips.length}</span>
               </button>
             ))}
           </div>
@@ -208,7 +207,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
           <Stat label="Journey" value={`${minutes} min`} />
           <Stat label="A day" value={String(direction.trips.length)} />
         </dl>
-        <p className="mt-1.5 text-center text-[11.5px] text-ink/55 tabular-nums">
+        <p className="mt-1.5 text-center text-[11.5px] text-ink/65 tabular-nums">
           First {formatClock(direction.trips[0].run[0])} · last {formatClock(direction.trips[direction.trips.length - 1].run[0])}
         </p>
 
@@ -216,7 +215,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
           <div className="flex items-end justify-between gap-2">
             <div>
               <h3 className="text-[13.5px] font-bold">
-                {formatClock(trip.run[0])} departure <span className="font-mono text-[11.5px] font-medium text-ink/50">service {trip.service}</span>
+                {formatClock(trip.run[0])} departure <span className="font-mono text-[11.5px] font-medium text-ink/65">service {trip.service}</span>
               </h3>
               <p className="text-[12px] text-ink/65" role="status">
                 {statusText(trip, state, minute)}
@@ -227,7 +226,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
               type="button"
               onClick={follow}
               disabled={!legs.length}
-              className={`flex-none rounded-full px-3.5 py-1.5 text-[12px] font-bold transition-all hover:scale-105 disabled:cursor-default disabled:opacity-40 ${following ? 'bg-ink text-card' : 'text-white'}`}
+              className={`flex-none rounded-full px-3.5 py-1.5 text-[12px] max-md:min-h-10 font-bold transition-all hover:scale-105 disabled:cursor-default disabled:opacity-40 ${following ? 'bg-ink text-card' : 'text-white'}`}
               style={following ? undefined : { background: color }}
             >
               {!legs.length ? 'Not drawn' : following ? 'Stop following' : onMap !== undefined ? 'Follow bus' : 'Play on map'}
@@ -258,9 +257,9 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
                   onClick={() => actions.setBusDeparture(t.id)}
                   aria-pressed={selected}
                   title={`Service ${t.service}, ${t.type}`}
-                  className={`relative rounded-lg py-1.5 font-mono text-[12px] tabular-nums transition-colors ${
+                  className={`relative rounded-lg py-1.5 font-mono text-[12px] max-md:min-h-10 tabular-nums transition-colors ${
                     selected ? 'bg-ink text-card' : s === 'running' ? 'bg-ink/[0.1] font-bold' : 'bg-ink/[0.04] hover:bg-ink/[0.1]'
-                  } ${!selected && s !== 'running' && t.run[0] < minute ? 'text-ink/40' : ''}`}
+                  } ${!selected && s !== 'running' && t.run[0] < minute ? 'text-ink/65' : ''}`}
                 >
                   {formatClock(t.run[0])}
                   {s === 'running' && <span className="absolute top-1 right-1 h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: color }} />}
@@ -270,7 +269,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
           </div>
         </section>
 
-        <p className="mt-4 text-[10.5px] leading-snug text-ink/50">
+        <p className="mt-4 text-[10.5px] leading-snug text-ink/65">
           Scheduled times, not live positions. Stops and times as published in the{' '}
           <a className="text-teal hover:underline" href="https://github.com/reclaimchennai/apsrtc" target="_blank" rel="noopener noreferrer">
             reclaim.city feed
@@ -285,7 +284,7 @@ function Details({ route, open, schedule, timetable }: { route: number; open: bo
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="tile rounded-xl px-1 py-1.5">
-      <dt className="text-[10px] font-semibold tracking-[0.02em] text-ink/55">{label}</dt>
+      <dt className="text-[10px] font-semibold tracking-[0.02em] text-ink/65">{label}</dt>
       <dd className="font-mono text-[14px] font-semibold tabular-nums">{value}</dd>
     </div>
   );
@@ -340,11 +339,11 @@ function Timeline({ trip, state, color, onStop, mapTimes }: { trip: TimetableTri
                 <i className="h-[11px] w-[11px] rounded-full border-[2.5px] bg-card" style={{ borderColor: passed || upNext ? color : 'rgb(30 26 21 / 0.25)' }} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className={`block truncate text-[13px] ${upNext ? 'font-bold' : 'font-semibold'} ${passed ? 'text-ink/50' : ''}`}>{stop.name}</span>
-                {(upNext || !here) && <small className="block text-[10.5px] font-medium text-ink/50">{upNext ? 'Next stop' : 'Outside the map'}</small>}
+                <span className={`block truncate text-[13px] ${upNext ? 'font-bold' : 'font-semibold'} ${passed ? 'text-ink/65' : ''}`}>{stop.name}</span>
+                {(upNext || !here) && <small className="block text-[10.5px] font-medium text-ink/65">{upNext ? 'Next stop' : 'Outside the map'}</small>}
                 {Math.abs(gap) >= 2 && <small className="block text-[10.5px] font-medium text-laterite" title="The feed's times would need a bus faster than 55 km/h here, so the map evens them out">On the map at {formatClock(onMap!.minute)}</small>}
               </span>
-              <span className={`font-mono text-[12.5px] tabular-nums ${passed ? 'text-ink/45' : 'font-semibold'}`}>{formatClock(trip.times[i])}</span>
+              <span className={`font-mono text-[12.5px] tabular-nums ${passed ? 'text-ink/65' : 'font-semibold'}`}>{formatClock(trip.times[i])}</span>
             </button>
           </li>
         );

@@ -3,6 +3,7 @@ import { CATEGORIES } from '../../data/categories';
 import { LANDMARKS } from '../../data/landmarks';
 import { CloseIcon } from './icons';
 import { useCityStore } from '../../store/useCityStore';
+import { scrollBehavior } from '../../utils/scroll';
 
 /** Bottom dock: one slim quick-jump row of the landmarks (narrowed by the category picked in the About section). */
 export function LandmarkDock() {
@@ -28,7 +29,7 @@ export function LandmarkDock() {
     if (!selectedId || !rowRef.current) return;
     rowRef.current
       .querySelector<HTMLElement>(`[data-id="${selectedId}"]`)
-      ?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      ?.scrollIntoView({ behavior: scrollBehavior(), inline: 'center', block: 'nearest' });
   }, [selectedId]);
 
   return (

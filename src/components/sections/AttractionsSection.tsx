@@ -1,6 +1,7 @@
 import { useRef } from 'react';
-import { CATEGORIES } from '../../data/categories';
+import { CATEGORIES, categoryText } from '../../data/categories';
 import { LANDMARKS } from '../../data/landmarks';
+import { Photo } from '../ui/Photo';
 import { useReveal } from '../../hooks/useReveal';
 import { formatLonLat } from '../../geo/distance';
 import { useCityStore } from '../../store/useCityStore';
@@ -41,7 +42,8 @@ export function AttractionsSection() {
             >
               <div className="relative aspect-[16/10] overflow-hidden rounded-[20px] bg-paper-2">
                 {photo ? (
-                  <img
+                  <Photo
+                    fallback={<span className="grid h-full place-items-center px-6 text-center text-[12.5px] text-ink/65">The photo could not be loaded</span>}
                     src={photo.src}
                     alt={photo.caption}
                     title={`Photo: ${photo.author} · ${photo.license} · Wikimedia Commons`}
@@ -50,7 +52,7 @@ export function AttractionsSection() {
                     className="h-full w-full object-cover transition-transform duration-700 ease-[var(--ease-out-soft)] group-hover:scale-[1.06]"
                   />
                 ) : (
-                  <span className="grid h-full place-items-center px-6 text-center text-[12.5px] text-ink/50">No free photo available</span>
+                  <span className="grid h-full place-items-center px-6 text-center text-[12.5px] text-ink/65">No free photo available</span>
                 )}
                 <span className="glass-edge absolute top-2.5 left-2.5 grid h-6 place-items-center rounded-full bg-card/90 text-ink px-2.5 font-mono text-[11px] font-medium backdrop-blur-md">
                   {String(i + 1).padStart(2, '0')}
@@ -58,11 +60,11 @@ export function AttractionsSection() {
               </div>
               <div className="px-3 pt-3.5 pb-3">
                 <h3 className="text-base leading-snug font-semibold tracking-[-0.02em]">{l.name}</h3>
-                <p className="mt-0.5 text-[13px] text-ink/55">{l.area}</p>
-                <p className="mt-0.5 font-mono text-[11px] text-ink/45 tabular-nums">{formatLonLat(l.location)}</p>
+                <p className="mt-0.5 text-[13px] text-ink/65">{l.area}</p>
+                <p className="mt-0.5 font-mono text-[11px] text-ink/65 tabular-nums">{formatLonLat(l.location)}</p>
                 <span
                   className="mt-3 inline-flex h-6 items-center gap-1.5 rounded-full bg-ink/[0.04] px-2.5 text-[11.5px] font-semibold"
-                  style={{ color: c.color }}
+                  style={{ color: categoryText(c.color) }}
                 >
                   <i className="h-1.5 w-1.5 rounded-full" style={{ background: c.color }} />
                   {c.label}

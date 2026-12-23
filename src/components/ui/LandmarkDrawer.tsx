@@ -3,9 +3,11 @@ import { CATEGORIES } from '../../data/categories';
 import { getLandmark, LANDMARKS } from '../../data/landmarks';
 import { distanceMetres, formatDistance, formatLonLat } from '../../geo/distance';
 import { useCityStore } from '../../store/useCityStore';
+import { usePanelFocus } from '../../hooks/usePanelFocus';
 import type { Landmark } from '../../types';
 import { Directions, useElevation } from './Directions';
 import { ArrowIcon, CloseIcon, PinIcon } from './icons';
+import { Photo } from './Photo';
 import { SHEET_HEIGHT, SheetGrip, SheetMore, useSheet } from './PhoneSheet';
 
 const TABS = [
@@ -40,6 +42,8 @@ export function LandmarkDrawer() {
     setTab('overview');
   }, [selectedId]);
   const [size, setSize] = useSheet(open);
+  const panelRef = useRef<HTMLElement>(null);
+  usePanelFocus(panelRef, open);
   const pick = (t: Tab) => {
     setSize('full');
     setTab(t);
@@ -49,14 +53,14 @@ export function LandmarkDrawer() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!useCityStore.getState().isDrawerOpen) return;
-      if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
-      if (e.key === 'Escape') closeDrawer();
+      // Arrow keys inside a field, a list or the tabs move there, not to the next landmark.
+      if ((e.target as HTMLElement | null)?.closest?.('input, select, [role=tablist], [role=radiogroup]')) return;
       if (e.key === 'ArrowRight') stepLandmark(1);
       if (e.key === 'ArrowLeft') stepLandmark(-1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [closeDrawer, stepLandmark]);
+  }, [stepLandmark]);
 
   const category = landmark ? CATEGORIES[landmark.category] : undefined;
   const index = landmark ? LANDMARKS.indexOf(landmark) : -1;
@@ -65,11 +69,14 @@ export function LandmarkDrawer() {
 
   return (
     <aside
+      ref={panelRef}
+      tabIndex={-1}
+      data-panel
       aria-label="Landmark details"
       aria-hidden={!open}
       inert={!open}
       data-sheet={size}
-      className={`group/sheet glass-dark absolute inset-x-2 bottom-2 z-20 flex ${SHEET_HEIGHT[size]} flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[420px] md:rounded-[32px] ${
+      className={`group/sheet glass-dark outline-none absolute inset-x-2 bottom-2 z-20 flex ${SHEET_HEIGHT[size]} flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[420px] md:rounded-[32px] ${
         open ? 'translate-x-0 translate-y-0 opacity-100' : 'pointer-events-none translate-y-20 opacity-0 md:translate-x-16 md:translate-y-0'
       }`}
     >
@@ -77,7 +84,8 @@ export function LandmarkDrawer() {
         <>
           <div className="relative mx-2 mt-2 h-[120px] flex-none overflow-hidden rounded-[24px] bg-paper-2 shadow-[inset_0_0_0_1px_rgba(30,26,21,0.09)] max-md:group-data-[sheet=peek]/sheet:hidden md:h-[200px]">
             {photo ? (
-              <img
+              <Photo
+                fallback={<p className="grid h-full place-items-center px-8 text-center text-[13px] font-medium text-ink/65">The photo could not be loaded.</p>}
                 key={photo.src}
                 src={photo.src}
                 alt={photo.caption}
@@ -86,7 +94,7 @@ export function LandmarkDrawer() {
               />
             ) : (
               <div
-                className="grid h-full w-full place-items-center px-8 text-center text-[13px] font-medium text-ink/55"
+                className="grid h-full w-full place-items-center px-8 text-center text-[13px] font-medium text-ink/65"
                 style={{ background: `radial-gradient(80% 80% at 30% 20%, ${category.color}33, transparent), var(--color-paper-2)` }}
               >
                 No freely licensed photograph of this place was found.
@@ -120,7 +128,7 @@ export function LandmarkDrawer() {
           <div className="flex-none px-6 pt-4 max-md:group-data-[sheet=peek]/sheet:pt-6">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="font-display text-[26px] leading-[1.1] font-medium tracking-[-0.02em] text-balance">{landmark.name}</h2>
-              <span className="flex-none font-mono text-[11px] text-ink/45 tabular-nums max-md:group-data-[sheet=peek]/sheet:hidden">
+              <span className="flex-none font-mono text-[11px] text-ink/65 tabular-nums max-md:group-data-[sheet=peek]/sheet:hidden">
                 {String(index + 1).padStart(2, '0')}/{LANDMARKS.length}
               </span>
               {/* On a phone the compact sheet has no photo, so its close button sits here. */}
@@ -145,9 +153,17 @@ export function LandmarkDrawer() {
                   role="tab"
                   data-tab={t.id}
                   aria-selected={tab === t.id}
+                  tabIndex={tab === t.id ? 0 : -1}
                   onClick={() => pick(t.id)}
-                  className={`h-[30px] rounded-[9px] text-[12.5px] font-semibold transition-all duration-200 ${
-                    tab === t.id ? 'bg-card text-ink shadow-[0_1px_3px_rgba(30,26,21,0.16)]' : 'text-ink/60 hover:text-ink'
+                  onKeyDown={(e) => {
+                    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+                    if (!step) return;
+                    const next = TABS[(TABS.indexOf(t) + step + TABS.length) % TABS.length].id;
+                    pick(next);
+                    e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-tab=${next}]`)?.focus();
+                  }}
+                  className={`h-[30px] max-md:h-10 rounded-[9px] text-[12.5px] font-semibold transition-all duration-200 ${
+                    tab === t.id ? 'bg-card text-ink shadow-[0_1px_3px_rgba(30,26,21,0.16)]' : 'text-ink/65 hover:text-ink'
                   }`}
                 >
                   {t.label}
@@ -170,7 +186,7 @@ export function LandmarkDrawer() {
                       .slice(0, 4)
                       .map((m) => (
                         <div key={m.label} className="border-t border-ink/10 pt-2">
-                          <dt className="text-[11px] font-semibold tracking-[0.02em] text-ink/50 uppercase">{m.label}</dt>
+                          <dt className="text-[11px] font-semibold tracking-[0.02em] text-ink/65 uppercase">{m.label}</dt>
                           <dd className="mt-0.5 text-[14px] leading-snug font-semibold">{m.value}</dd>
                         </div>
                       ))}
@@ -186,11 +202,11 @@ export function LandmarkDrawer() {
                               key={id}
                               type="button"
                               onClick={() => select(id)}
-                              className="tile inline-flex h-[30px] items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold transition-colors hover:bg-ink/[0.08]"
+                              className="tile inline-flex h-[30px] max-md:h-10 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-semibold transition-colors hover:bg-ink/[0.08]"
                             >
                               <i className="h-[6px] w-[6px] rounded-full" style={{ background: CATEGORIES[n.category].color }} />
                               {n.shortName}
-                              <span className="font-mono text-[10.5px] font-medium text-ink/45 tabular-nums">
+                              <span className="font-mono text-[10.5px] font-medium text-ink/65 tabular-nums">
                                 {formatDistance(distanceMetres(landmark.location, n.location))}
                               </span>
                             </button>
@@ -237,16 +253,16 @@ export function LandmarkDrawer() {
                     target="_blank"
                     rel="noopener noreferrer"
                     title={`Coordinates from ${landmark.locationSource.label}`}
-                    className="font-mono text-[12px] text-ink/60 tabular-nums hover:text-teal hover:underline"
+                    className="font-mono text-[12px] text-ink/65 tabular-nums hover:text-teal hover:underline"
                   >
                     {formatLonLat(landmark.location)}
                   </a>
                   {elevationM !== undefined && (
-                    <p className="mt-0.5 text-[12px] text-ink/50">Height ≈{Math.round(elevationM)} m: Copernicus GLO-30 surface model.</p>
+                    <p className="mt-0.5 text-[12px] text-ink/65">Height ≈{Math.round(elevationM)} m: Copernicus GLO-30 surface model.</p>
                   )}
-                  {landmark.locationNote && <p className="mt-1 text-[12px] leading-snug text-ink/50">{landmark.locationNote}</p>}
+                  {landmark.locationNote && <p className="mt-1 text-[12px] leading-snug text-ink/65">{landmark.locationNote}</p>}
                   {landmark.best === null && (
-                    <p className="mt-1 text-[12px] leading-snug text-ink/50">Best time to visit: no authoritative source found, so none is given.</p>
+                    <p className="mt-1 text-[12px] leading-snug text-ink/65">Best time to visit: no authoritative source found, so none is given.</p>
                   )}
                   <ul className="mt-4 space-y-1.5 text-[12.5px] leading-snug" style={{ animationDelay: '40ms' }}>
                     {[landmark.locationSource, ...landmark.sources].map((source) => (
@@ -254,7 +270,7 @@ export function LandmarkDrawer() {
                         <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-teal hover:underline">
                           {source.label}
                         </a>
-                        <span className="text-ink/45"> · checked {source.accessed}</span>
+                        <span className="text-ink/65"> · checked {source.accessed}</span>
                       </li>
                     ))}
                     {photo && (
@@ -262,7 +278,7 @@ export function LandmarkDrawer() {
                         <a href={photo.page} target="_blank" rel="noopener noreferrer" className="text-teal hover:underline">
                           Photo: “{photo.caption}”
                         </a>
-                        <span className="text-ink/45">
+                        <span className="text-ink/65">
                           {' '}
                           by {photo.author},{' '}
                           <a href={photo.licenseUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">
@@ -281,17 +297,17 @@ export function LandmarkDrawer() {
             <button
               type="button"
               onClick={() => stepLandmark(-1)}
-              className="flex h-[34px] items-center gap-1.5 rounded-[11px] px-3 text-[13px] font-semibold text-ink/70 transition-colors hover:bg-ink/[0.06] hover:text-ink"
+              className="flex h-[34px] max-md:h-10 items-center gap-1.5 rounded-[11px] px-3 text-[13px] font-semibold text-ink/70 transition-colors hover:bg-ink/[0.06] hover:text-ink"
             >
               <ArrowIcon direction="left" className="h-4 w-4" /> Previous
             </button>
-            <span className="font-mono text-xs text-ink/55 tabular-nums">
+            <span className="font-mono text-xs text-ink/65 tabular-nums">
               {index + 1} of {LANDMARKS.length}
             </span>
             <button
               type="button"
               onClick={() => stepLandmark(1)}
-              className="flex h-[34px] items-center gap-1.5 rounded-[11px] px-3 text-[13px] font-semibold text-ink/70 transition-colors hover:bg-ink/[0.06] hover:text-ink"
+              className="flex h-[34px] max-md:h-10 items-center gap-1.5 rounded-[11px] px-3 text-[13px] font-semibold text-ink/70 transition-colors hover:bg-ink/[0.06] hover:text-ink"
             >
               Next <ArrowIcon className="h-4 w-4" />
             </button>
@@ -307,7 +323,7 @@ export function LandmarkDrawer() {
 function Section({ title, delay, children }: { title: string; delay: number; children: ReactNode }) {
   return (
     <section style={{ animationDelay: `${delay}ms` }}>
-      <h4 className="mt-5 mb-2 text-xs font-bold tracking-[0.04em] text-ink/55 uppercase">{title}</h4>
+      <h4 className="mt-5 mb-2 text-xs font-bold tracking-[0.04em] text-ink/65 uppercase">{title}</h4>
       {children}
     </section>
   );

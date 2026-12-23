@@ -37,7 +37,7 @@ export function MapCards() {
         <div className="glass pointer-events-auto rounded-2xl px-4 py-3 text-[12.5px] leading-snug" role="status">
           <div className="flex items-start justify-between gap-2">
             <b className="text-[13.5px] font-semibold">{building.name || 'Building'}</b>
-            <button type="button" onClick={() => setPicked(null)} aria-label="Close building details" className="max-md:tap max-md:relative -mt-0.5 -mr-1 grid h-6 w-6 place-items-center rounded-full text-ink/55 hover:bg-ink/[0.06]">
+            <button type="button" onClick={() => setPicked(null)} aria-label="Close building details" className="max-md:tap max-md:relative -mt-0.5 -mr-1 grid h-6 w-6 place-items-center rounded-full text-ink/65 hover:bg-ink/[0.06]">
               <CloseIcon className="h-3 w-3" />
             </button>
           </div>
@@ -73,18 +73,18 @@ export function MapCards() {
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <b className="block truncate text-[14px] font-semibold">{place.name}</b>
-              <span className="block truncate text-[12px] text-ink/60">{place.label}</span>
-              <span className="block font-mono text-[11px] text-ink/50 tabular-nums max-md:hidden">
+              <span className="block truncate text-[12px] text-ink/65">{place.label}</span>
+              <span className="block font-mono text-[11px] text-ink/65 tabular-nums max-md:hidden">
                 {formatLonLat(place.location)}
                 {elevationM !== undefined && ` · ≈${Math.round(elevationM)} m above sea level`}
               </span>
             </div>
-            <button type="button" onClick={() => showPlace(null)} aria-label="Remove place" className="max-md:tap max-md:relative -mt-0.5 -mr-1 grid h-6 w-6 flex-none place-items-center rounded-full text-ink/55 hover:bg-ink/[0.06]">
+            <button type="button" onClick={() => showPlace(null)} aria-label="Remove place" className="max-md:tap max-md:relative -mt-0.5 -mr-1 grid h-6 w-6 flex-none place-items-center rounded-full text-ink/65 hover:bg-ink/[0.06]">
               <CloseIcon className="h-3 w-3" />
             </button>
           </div>
           {!directions && (
-            <button type="button" onClick={() => setDirections(true)} className="mt-1.5 h-8 rounded-[10px] bg-ink/[0.06] px-3 text-[12px] font-semibold md:hidden">
+            <button type="button" onClick={() => setDirections(true)} className="mt-1.5 h-10 rounded-[10px] bg-ink/[0.06] px-3 text-[12px] font-semibold md:hidden">
               Directions
             </button>
           )}

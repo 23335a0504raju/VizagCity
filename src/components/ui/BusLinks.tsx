@@ -9,6 +9,7 @@ import { useCityStore } from '../../store/useCityStore';
  */
 export function BusLinks() {
   const ready = useCityStore((s) => s.isSceneReady);
+  const retry = useCityStore((s) => s.retry);
 
   useEffect(() => {
     if (!ready) return;
@@ -43,12 +44,12 @@ export function BusLinks() {
       opened = true;
       write(schedule);
       off = useCityStore.subscribe(() => opened && write(schedule));
-    });
+    }, () => undefined); // The bus panel says so and offers another try, which runs this again.
     return () => {
       live = false;
       off();
     };
-  }, [ready]);
+  }, [ready, retry]);
 
   return null;
 }

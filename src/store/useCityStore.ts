@@ -129,6 +129,9 @@ interface CityState {
   outlines: boolean;
   /** Colour buildings by where their height comes from (recorded, levels, estimated). */
   buildingData: boolean;
+  /** Goes up when the person asks to load failed data again; panels and map layers watch it. */
+  retry: number;
+  retryData: () => void;
   zoomRequest: { factor: number; key: number };
   isWorldVisible: boolean;
   /** Cinematic tour of the landmarks, with the stop now being shown (name and tagline). */
@@ -281,6 +284,8 @@ export const useCityStore = create<CityState>((set, get) => ({
   lens: true,
   outlines: true,
   buildingData: false,
+  retry: 0,
+  retryData: () => set((s) => ({ retry: s.retry + 1, notices: s.notices.filter((n) => n.id !== 'buses' && n.id !== 'mapped-buses') })),
   zoomRequest: { factor: 1, key: 0 },
   isWorldVisible: true,
 

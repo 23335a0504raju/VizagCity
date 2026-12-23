@@ -116,6 +116,11 @@ export function SearchBox() {
     };
   }, []);
 
+  // Keep the highlighted row in sight while the arrow keys move it.
+  useEffect(() => {
+    if (open) document.getElementById(`search-option-${highlight}`)?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+  }, [open, highlight]);
+
   const close = () => {
     setQuery('');
     setOpen(false);
@@ -207,6 +212,8 @@ export function SearchBox() {
         role="combobox"
         aria-expanded={open}
         aria-controls="search-results"
+        aria-autocomplete="list"
+        aria-activedescendant={open && rows[highlight] ? `search-option-${highlight}` : undefined}
         onChange={(e) => {
           // A place lookup still running belongs to the old text: drop it, so its answer can't land under the new one.
           abortRef.current?.abort();
@@ -231,17 +238,19 @@ export function SearchBox() {
             inputRef.current?.blur();
           }
         }}
-        className="h-[38px] max-sm:h-11 w-full rounded-xl bg-(--glass-well) pr-3.5 pl-9 text-[16px] text-ink shadow-[inset_0_0_0_1px_var(--glass-ring),0_1px_2px_rgba(30,26,21,0.06)] transition-[background,box-shadow] duration-200 outline-none placeholder:text-ink/55 focus:bg-(--glass-hover) focus:shadow-[inset_0_0_0_1px_rgba(180,71,43,0.6),0_0_0_4px_rgba(180,71,43,0.12)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+        className="h-[38px] max-sm:h-11 w-full rounded-xl bg-(--glass-well) pr-3.5 pl-9 text-[16px] text-ink shadow-[inset_0_0_0_1px_var(--glass-ring),0_1px_2px_rgba(30,26,21,0.06)] transition-[background,box-shadow] duration-200 outline-none placeholder:text-ink/65 focus:bg-(--glass-hover) focus:shadow-[inset_0_0_0_1px_rgba(180,71,43,0.6),0_0_0_4px_rgba(180,71,43,0.12)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
       {open && (
         <div
           id="search-results"
           role="listbox"
+          aria-label="Search results"
+          tabIndex={-1}
           className="glass-dark thin-scrollbar absolute top-12 right-0 left-0 max-h-[420px] max-md:fixed max-md:inset-x-2 max-md:top-[76px] max-md:max-h-[62svh] animate-[pop_0.25s_var(--ease-out-soft)] overflow-auto rounded-[18px] p-1.5 sm:min-w-[320px]"
         >
-          {rows.length === 0 && <p className="px-3 py-2.5 text-sm text-ink/60">No destinations match “{query}”.</p>}
+          {rows.length === 0 && <p className="px-3 py-2.5 text-sm text-ink/65">No destinations match “{query}”.</p>}
           {buses && mapped && looksLikeNumber(q) && !rows.some((r) => r.kind === 'bus' || r.kind === 'mroute') && (
-            <p className="px-3 py-2 text-[12.5px] leading-snug text-ink/60">
+            <p className="px-3 py-2 text-[12.5px] leading-snug text-ink/65">
               No bus numbered “{q.toUpperCase()}” in APSRTC’s open timetable or in OpenStreetMap. Try a stop or area name instead.
             </p>
           )}
@@ -250,9 +259,13 @@ export function SearchBox() {
             const common = {
               type: 'button' as const,
               role: 'option',
+              id: `search-option-${i}`,
+              // The arrow keys move through the list; Tab leaves the search box.
+              tabIndex: -1,
               'aria-selected': i === highlight,
               onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
-              onMouseEnter: () => setHighlight(i),
+              // Not on enter: rows scrolling under a resting mouse would steal the highlight.
+              onMouseMove: () => highlight !== i && setHighlight(i),
               onClick: () => activate(row),
               className: cls,
             };
@@ -263,10 +276,10 @@ export function SearchBox() {
                   <span className="h-2.5 w-2.5 flex-none rounded-full shadow-[0_0_0_3px_rgba(30,26,21,0.09)]" style={{ background: CATEGORIES[l.category].color }} />
                   <span className="min-w-0">
                     <span className="block truncate">{l.name}</span>
-                    <small className="block truncate text-xs font-medium text-ink/55">
+                    <small className="block truncate text-xs font-medium text-ink/65">
                       {CATEGORIES[l.category].one} · {l.area}
                     </small>
-                    <small className="block truncate font-mono text-[10.5px] font-medium text-ink/40 tabular-nums">{formatLonLat(l.location)}</small>
+                    <small className="block truncate font-mono text-[10.5px] font-medium text-ink/65 tabular-nums">{formatLonLat(l.location)}</small>
                   </span>
                 </button>
               );
@@ -280,7 +293,7 @@ export function SearchBox() {
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate">{r.name}</span>
-                    <small className="block truncate text-xs font-medium text-ink/55">
+                    <small className="block truncate text-xs font-medium text-ink/65">
                       Bus route · {buses!.types[r.type]} · {buses!.tripsPerDay(row.route)} trips a day
                     </small>
                   </span>
@@ -294,7 +307,7 @@ export function SearchBox() {
                   <span className="h-2.5 w-2.5 flex-none rounded-full border-[2.5px] border-ink bg-card" />
                   <span className="min-w-0">
                     <span className="block truncate">{p.name}</span>
-                    <small className="block truncate text-xs font-medium text-ink/55">Bus stop · next buses</small>
+                    <small className="block truncate text-xs font-medium text-ink/65">Bus stop · next buses</small>
                   </span>
                 </button>
               );
@@ -308,7 +321,7 @@ export function SearchBox() {
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate">{mapped!.label(row.route)}</span>
-                    <small className="block truncate text-xs font-medium text-ink/55">Bus route · mapped, no timetable</small>
+                    <small className="block truncate text-xs font-medium text-ink/65">Bus route · mapped, no timetable</small>
                   </span>
                 </button>
               );
@@ -321,7 +334,7 @@ export function SearchBox() {
                   <span className="h-2.5 w-2.5 flex-none rounded-full border-[2.5px] bg-card" style={{ borderColor: MAPPED_ROUTE_COLOR }} />
                   <span className="min-w-0">
                     <span className="block truncate">{p.name}</span>
-                    <small className="block truncate text-xs font-medium text-ink/55">Bus stop · mapped{n ? `, ${n} ${n === 1 ? 'route' : 'routes'}` : ''} · nearby timetabled stops</small>
+                    <small className="block truncate text-xs font-medium text-ink/65">Bus stop · mapped{n ? `, ${n} ${n === 1 ? 'route' : 'routes'}` : ''} · nearby timetabled stops</small>
                   </span>
                 </button>
               );
@@ -332,8 +345,8 @@ export function SearchBox() {
                   <span className="h-2.5 w-2.5 flex-none rounded-full border-[2.5px] border-ink/70 bg-card" />
                   <span className="min-w-0">
                     <span className="block truncate">{row.place.name}</span>
-                    <small className="block truncate text-xs font-medium text-ink/55">{row.place.label}</small>
-                    <small className="block truncate font-mono text-[10.5px] font-medium text-ink/40 tabular-nums">{formatLonLat(row.place.location)}</small>
+                    <small className="block truncate text-xs font-medium text-ink/65">{row.place.label}</small>
+                    <small className="block truncate font-mono text-[10.5px] font-medium text-ink/65 tabular-nums">{formatLonLat(row.place.location)}</small>
                   </span>
                 </button>
               );
@@ -344,7 +357,7 @@ export function SearchBox() {
                   <SearchIcon className="h-3.5 w-3.5 flex-none opacity-60" />
                   <span className="min-w-0">
                     <span className="block truncate">{status.loading ? 'Searching…' : `Search places for “${q}”`}</span>
-                    <small className="block truncate text-xs font-medium text-ink/55">Streets, areas and buildings in Visakhapatnam</small>
+                    <small className="block truncate text-xs font-medium text-ink/65">Streets, areas and buildings in Visakhapatnam</small>
                   </span>
                 </button>
               );
@@ -354,16 +367,16 @@ export function SearchBox() {
                 <span className="h-2.5 w-2.5 flex-none rounded-full bg-ink shadow-[0_0_0_3px_rgba(30,26,21,0.09)]" />
                 <span className="min-w-0">
                   <span className="block truncate">{row.place.name}</span>
-                  <small className="block truncate text-xs font-medium text-ink/55">{row.place.label}</small>
-                  <small className="block truncate font-mono text-[10.5px] font-medium text-ink/40 tabular-nums">{formatLonLat(row.place.location)}</small>
+                  <small className="block truncate text-xs font-medium text-ink/65">{row.place.label}</small>
+                  <small className="block truncate font-mono text-[10.5px] font-medium text-ink/65 tabular-nums">{formatLonLat(row.place.location)}</small>
                 </span>
               </button>
             );
           })}
-          {status.error && <p className="px-3 py-2 text-[12.5px] text-laterite">{status.error}</p>}
-          {localHits.length > 0 && <p className="px-3 pt-1 pb-0.5 text-[10.5px] text-ink/45">Named places: © OpenStreetMap contributors</p>}
+          {status.error && <p role="alert" className="px-3 py-2 text-[12.5px] text-laterite">{status.error}</p>}
+          {localHits.length > 0 && <p className="px-3 pt-1 pb-0.5 text-[10.5px] text-ink/65">Named places: © OpenStreetMap contributors</p>}
           {places && places.query === q && geocoding && (
-            <p className="px-3 pt-1 pb-1.5 text-[10.5px] text-ink/45">Places: {geocoding.info.attribution}</p>
+            <p className="px-3 pt-1 pb-1.5 text-[10.5px] text-ink/65">Places: {geocoding.info.attribution}</p>
           )}
         </div>
       )}

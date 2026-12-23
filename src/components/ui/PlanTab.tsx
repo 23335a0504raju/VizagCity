@@ -6,6 +6,7 @@ import { whereAmI } from '../../services/busLinks';
 import { plan, pointEndpoint, stopEndpoint, walkMinutes, type Endpoint, type Journey, type Leg } from '../../services/planner';
 import { loadTimetable, type Timetable } from '../../services/timetable';
 import { useCityStore } from '../../store/useCityStore';
+import { LoadError } from './LoadError';
 
 /**
  * "Plan a trip": pick a start and an end (a bus stop or a landmark) and see the buses that go there, direct or with
@@ -14,9 +15,11 @@ import { useCityStore } from '../../store/useCityStore';
 export function PlanTab({ schedule, minute }: { schedule: BusSchedule; minute: number }) {
   const [timetable, setTimetable] = useState<Timetable>();
   const [failed, setFailed] = useState(false);
+  const retry = useCityStore((s) => s.retry);
   useEffect(() => {
+    setFailed(false);
     loadTimetable().then(setTimetable, () => setFailed(true));
-  }, []);
+  }, [retry]);
   const [from, setFrom] = useState<Endpoint | null>(null);
   const [to, setTo] = useState<Endpoint | null>(null);
 
@@ -35,7 +38,7 @@ export function PlanTab({ schedule, minute }: { schedule: BusSchedule; minute: n
             setTo(from);
           }}
           disabled={!from && !to}
-          className="rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold text-ink/65 hover:bg-ink/[0.06] disabled:opacity-40"
+          className="rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold text-ink/65 max-md:min-h-10 hover:bg-ink/[0.06] disabled:opacity-40"
         >
           ⇅ Swap
         </button>
@@ -43,11 +46,11 @@ export function PlanTab({ schedule, minute }: { schedule: BusSchedule; minute: n
       </div>
       <Picker label="To" value={to} onChange={setTo} schedule={schedule} />
 
-      {failed && <p className="mt-2 text-[12.5px] text-laterite">The bus timetable could not be loaded.</p>}
+      {failed && <LoadError className="mt-2">The bus timetable could not be loaded.</LoadError>}
       {!from || !to ? (
-        <p className="mt-3 text-[12px] leading-snug text-ink/60">Pick a bus stop or a landmark for both ends. Buses leaving from {formatClock(minute)} IST on, as published.</p>
+        <p className="mt-3 text-[12px] leading-snug text-ink/65">Pick a bus stop or a landmark for both ends. Buses leaving from {formatClock(minute)} IST on, as published.</p>
       ) : !result ? (
-        <p className="mt-3 text-[12.5px] text-ink/60">Looking…</p>
+        failed ? null : <p className="mt-3 text-[12.5px] text-ink/65">Looking…</p>
       ) : (
         <>
           {(!from.stops.length || !to.stops.length) && (
@@ -59,7 +62,7 @@ export function PlanTab({ schedule, minute }: { schedule: BusSchedule; minute: n
           {result.direct.length > 0 && <Section title="Direct buses" journeys={result.direct} schedule={schedule} minute={minute} />}
           {result.change.length > 0 && <Section title={result.direct.length ? 'Faster with a change' : 'With one change'} journeys={result.change} schedule={schedule} minute={minute} />}
           {(result.direct.length > 0 || result.change.length > 0) && (
-            <p className="mt-2 text-[10.5px] leading-snug text-ink/50">
+            <p className="mt-2 text-[10.5px] leading-snug text-ink/65">
               Walks are straight-line distances at 75 m a minute, not routed. Only the feed’s stops are used; buses may stop in between. Scheduled, not live.
             </p>
           )}
@@ -80,15 +83,15 @@ function Section({ title, journeys, schedule, minute }: { title: string; journey
               <span className="font-mono text-[13px] font-semibold tabular-nums">
                 {formatClock(j.depart)} → {formatClock(j.arrive)}
               </span>
-              <span className="text-[11px] text-ink/60 tabular-nums">
+              <span className="text-[11px] text-ink/65 tabular-nums">
                 {j.arrive - j.depart} min{j.depart - minute >= 1 ? ` · leaves in ${Math.round(j.depart - minute)} min` : ' · leaving now'}
               </span>
             </div>
-            {j.walkIn > 0 && <p className="mt-0.5 text-[11px] text-ink/60">Walk about {Math.round(j.walkIn)} m ({walkMinutes(j.walkIn)} min) to {j.legs[0].from.name}</p>}
+            {j.walkIn > 0 && <p className="mt-0.5 text-[11px] text-ink/65">Walk about {Math.round(j.walkIn)} m ({walkMinutes(j.walkIn)} min) to {j.legs[0].from.name}</p>}
             {j.legs.map((l, i) => (
               <LegRow key={`${l.route}:${l.trip}`} leg={l} schedule={schedule} change={i > 0 ? l.board - j.legs[i - 1].alight : undefined} />
             ))}
-            {j.walkOut > 0 && <p className="mt-0.5 text-[11px] text-ink/60">Then walk about {Math.round(j.walkOut)} m ({walkMinutes(j.walkOut)} min)</p>}
+            {j.walkOut > 0 && <p className="mt-0.5 text-[11px] text-ink/65">Then walk about {Math.round(j.walkOut)} m ({walkMinutes(j.walkOut)} min)</p>}
           </li>
         ))}
       </ul>
@@ -100,12 +103,12 @@ function LegRow({ leg, schedule, change }: { leg: Leg; schedule: BusSchedule; ch
   const r = schedule.routes[leg.route];
   return (
     <>
-      {change !== undefined && <p className="mt-1 text-[11px] font-semibold text-ink/60">Change at {leg.from.name}, wait {change} min</p>}
+      {change !== undefined && <p className="mt-1 text-[11px] font-semibold text-ink/65">Change at {leg.from.name}, wait {change} min</p>}
       <button
         type="button"
         onClick={() => useCityStore.getState().openBusDeparture(leg.route, leg.trip)}
         title={`Service ${leg.service}: open this route`}
-        className="mt-1 flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left hover:bg-ink/[0.06]"
+        className="mt-1 flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left max-md:min-h-10 hover:bg-ink/[0.06]"
       >
         <span className="w-[44px] flex-none rounded-md py-0.5 text-center font-mono text-[11px] font-bold text-white" style={{ background: BUS_TYPE_COLORS[r.type] }}>
           {r.osmRef || r.code}
@@ -114,7 +117,7 @@ function LegRow({ leg, schedule, change }: { leg: Leg; schedule: BusSchedule; ch
           <span className="block truncate font-semibold">
             {leg.from.name} → {leg.to.name}
           </span>
-          <span className="block text-[11px] text-ink/55 tabular-nums">
+          <span className="block text-[11px] text-ink/65 tabular-nums">
             {formatClock(leg.board)}–{formatClock(leg.alight)} · {leg.between} {leg.between === 1 ? 'stop' : 'stops'} between
           </span>
         </span>
@@ -141,10 +144,10 @@ function Picker({ label, value, onChange, schedule }: { label: string; value: En
   return (
     <div className="relative">
       {value ? (
-        <div className="flex items-center gap-2 rounded-xl border border-ink/15 bg-card px-3 py-1.5 text-[13px]">
-          <span className="w-9 flex-none text-[10.5px] font-bold tracking-[0.05em] text-ink/50 uppercase">{label}</span>
+        <div className="flex items-center gap-2 rounded-xl border border-ink/15 bg-card px-3 py-1.5 text-[13px] max-md:min-h-10">
+          <span className="w-9 flex-none text-[10.5px] font-bold tracking-[0.05em] text-ink/65 uppercase">{label}</span>
           <span className="min-w-0 flex-1 truncate font-semibold">{value.label}</span>
-          <button type="button" onClick={() => onChange(null)} aria-label={`Change ${label.toLowerCase()}`} className="text-[12px] font-semibold text-laterite">
+          <button type="button" onClick={() => onChange(null)} aria-label={`Change ${label.toLowerCase()}`} className="max-md:tap max-md:relative text-[12px] font-semibold text-laterite">
             Change
           </button>
         </div>
@@ -167,7 +170,7 @@ function Picker({ label, value, onChange, schedule }: { label: string; value: En
             }}
             placeholder={`${label}: stop or landmark`}
             aria-label={`${label}: bus stop or landmark`}
-            className="w-full rounded-xl border border-ink/15 bg-card px-3 py-1.5 text-[13px]"
+            className="w-full rounded-xl border border-ink/15 bg-card px-3 py-1.5 text-[13px] max-md:min-h-10"
           />
           {locating && <p className="mt-1 text-[12px] text-laterite">{locating}</p>}
           {open && !q && (
@@ -191,7 +194,7 @@ function Picker({ label, value, onChange, schedule }: { label: string; value: En
                     className="flex w-full flex-col rounded-lg px-2 py-1.5 text-left text-[12.5px] font-semibold hover:bg-ink/[0.06]"
                   >
                     My location
-                    <small className="text-[11px] font-medium text-ink/55">Nearest stops within 1.2 km · stays in your browser</small>
+                    <small className="text-[11px] font-medium text-ink/65">Nearest stops within 1.2 km · stays in your browser</small>
                   </button>
                 </li>
               )}
@@ -212,7 +215,7 @@ function Picker({ label, value, onChange, schedule }: { label: string; value: En
                     className="flex w-full flex-col rounded-lg px-2 py-1.5 text-left text-[12.5px] font-semibold hover:bg-ink/[0.06]"
                   >
                     {o.name}
-                    <small className="text-[11px] font-medium text-ink/55">{o.note}</small>
+                    <small className="text-[11px] font-medium text-ink/65">{o.note}</small>
                   </button>
                 </li>
               ))}

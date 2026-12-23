@@ -3,6 +3,8 @@ import { BUS_TYPE_COLORS } from '../../geo/busColors';
 import { busClock, formatClock, loadBuses, type BusSchedule, type StopPlace } from '../../services/buses';
 import { loadTimetable, type Call, type Timetable } from '../../services/timetable';
 import { useCityStore } from '../../store/useCityStore';
+import { usePanelFocus } from '../../hooks/usePanelFocus';
+import { LoadError } from './LoadError';
 import { CopyLink } from './CopyLink';
 import { CloseIcon } from './icons';
 import { SHEET_HEIGHT, SheetGrip, SheetMore, useSheet } from './PhoneSheet';
@@ -22,6 +24,7 @@ export function StopSheet() {
 
   const [data, setData] = useState<{ schedule: BusSchedule; timetable: Timetable }>();
   const [failed, setFailed] = useState(false);
+  const retry = useCityStore((s) => s.retry);
   useEffect(() => {
     if (!open || data) return;
     setFailed(false);
@@ -29,36 +32,32 @@ export function StopSheet() {
       ([schedule, timetable]) => setData({ schedule, timetable }),
       () => setFailed(true),
     );
-  }, [open, data]);
+  }, [open, data, retry]);
 
   // Keep the last stop rendered while the panel slides away.
   const last = useRef<number>(null);
   if (stop !== null) last.current = stop;
   const shown = stop ?? last.current;
   const [size, setSize] = useSheet(open);
+  const panelRef = useRef<HTMLElement>(null);
+  usePanelFocus(panelRef, open);
   const place = shown === null ? undefined : data?.schedule.places()[shown];
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && (e.target as HTMLElement | null)?.tagName !== 'INPUT') useCityStore.getState().selectBusStop(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
 
   return (
     <aside
+      ref={panelRef}
+      tabIndex={-1}
+      data-panel
       aria-label="Bus stop details"
       aria-hidden={!open}
       inert={!open}
       data-sheet={size}
-      className={`group/sheet glass-dark absolute inset-x-2 bottom-2 z-20 flex ${SHEET_HEIGHT[size]} flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[420px] md:rounded-[32px] ${
+      className={`group/sheet glass-dark outline-none absolute inset-x-2 bottom-2 z-20 flex ${SHEET_HEIGHT[size]} flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[420px] md:rounded-[32px] ${
         open ? 'translate-x-0 translate-y-0 opacity-100' : 'pointer-events-none invisible translate-y-20 opacity-0 md:translate-x-16 md:translate-y-0'
       }`}
     >
       {place && data && <Details key={place.id} place={place} open={open} {...data} />}
-      {shown !== null && !data && <p className="p-6 text-[13px] text-ink/65">{failed ? 'The bus timetable could not be loaded.' : 'Loading the timetable…'}</p>}
+      {shown !== null && !data && (failed ? <LoadError className="p-6">The bus timetable could not be loaded.</LoadError> : <p className="p-6 text-[13px] text-ink/65">Loading the timetable…</p>)}
       <SheetGrip size={size} onSize={setSize} />
       <SheetMore onSize={setSize} />
     </aside>
@@ -129,7 +128,7 @@ function Details({ place, open, schedule, timetable }: { place: StopPlace; open:
       <header className="flex-none px-5 pt-4 pb-3">
         <div className="flex items-center justify-between gap-2">
           {route !== null ? (
-            <button type="button" onClick={() => actions.selectBusStop(null)} className="rounded-full bg-ink/[0.06] px-3 py-1 text-[12px] font-semibold hover:bg-ink/[0.12]">
+            <button type="button" onClick={() => actions.selectBusStop(null)} className="max-md:tap max-md:relative rounded-full bg-ink/[0.06] px-3 py-1 text-[12px] font-semibold hover:bg-ink/[0.12]">
               ← Route {schedule.routes[route].osmRef || schedule.routes[route].code}
             </button>
           ) : (
@@ -143,7 +142,7 @@ function Details({ place, open, schedule, timetable }: { place: StopPlace; open:
           </button>
         </div>
         <h2 className="mt-2 font-display text-[23px] leading-[1.15] font-medium tracking-[-0.02em] text-balance">{place.name}</h2>
-        <p className="mt-1 text-[12px] text-ink/60 tabular-nums max-md:group-data-[sheet=peek]/sheet:hidden">
+        <p className="mt-1 text-[12px] text-ink/75 tabular-nums max-md:group-data-[sheet=peek]/sheet:hidden">
           {routeCount} {routeCount === 1 ? 'route' : 'routes'} · {calls.length} departures a day
         </p>
       </header>
@@ -151,9 +150,9 @@ function Details({ place, open, schedule, timetable }: { place: StopPlace; open:
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5">
         <section>
           <h3 className="text-[13.5px] font-bold max-md:group-data-[sheet=peek]/sheet:hidden">
-            Next buses <span className="font-mono text-[11.5px] font-medium text-ink/50">from {formatClock(minute)} IST</span>
+            Next buses <span className="font-mono text-[11.5px] font-medium text-ink/65">from {formatClock(minute)} IST</span>
           </h3>
-          {!calls.length && <p className="mt-1 text-[12.5px] text-ink/60">No bus in the timetable leaves from here; runs end at this stop.</p>}
+          {!calls.length && <p className="mt-1 text-[12.5px] text-ink/65">No bus in the timetable leaves from here; runs end at this stop.</p>}
           <ul className="mt-1.5">
             {next.map((c) => (
               <li key={`${c.route}:${c.trip}`}>
@@ -161,15 +160,15 @@ function Details({ place, open, schedule, timetable }: { place: StopPlace; open:
                   type="button"
                   onClick={() => actions.openBusDeparture(c.route, c.trip)}
                   title={`Service ${c.service}: open this route`}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left hover:bg-ink/[0.06]"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left max-md:min-h-10 hover:bg-ink/[0.06]"
                 >
                   <span className="w-[42px] flex-none font-mono text-[13px] font-semibold tabular-nums">{formatClock(c.time)}</span>
                   {badge(c.route)}
                   <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
                     to {c.destination}
-                    {c.buses > 1 && <small className="ml-1.5 text-[11px] font-medium text-ink/50">{c.buses} buses</small>}
+                    {c.buses > 1 && <small className="ml-1.5 text-[11px] font-medium text-ink/65">{c.buses} buses</small>}
                   </span>
-                  <span className={`flex-none font-mono text-[11.5px] tabular-nums ${wait(c.time) <= 5 ? 'font-bold text-laterite' : 'text-ink/55'}`}>{soon(wait(c.time))}</span>
+                  <span className={`flex-none font-mono text-[11.5px] tabular-nums ${wait(c.time) <= 5 ? 'font-bold text-laterite' : 'text-ink/65'}`}>{soon(wait(c.time))}</span>
                 </button>
               </li>
             ))}
@@ -184,10 +183,10 @@ function Details({ place, open, schedule, timetable }: { place: StopPlace; open:
                 const following = list.find((c) => c.time >= minute) ?? list[0];
                 return (
                   <li key={`${code(list[0])}|${schedule.routes[list[0].route].type}|${list[0].destination}`}>
-                    <button type="button" onClick={() => actions.openBusDeparture(following.route, following.trip)} className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left hover:bg-ink/[0.06]">
+                    <button type="button" onClick={() => actions.openBusDeparture(following.route, following.trip)} className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left max-md:min-h-10 hover:bg-ink/[0.06]">
                       {badge(list[0].route)}
                       <span className="min-w-0 flex-1 truncate text-[13px]">to {list[0].destination}</span>
-                      <span className="flex-none font-mono text-[11px] text-ink/50 tabular-nums">
+                      <span className="flex-none font-mono text-[11px] text-ink/65 tabular-nums">
                         {list.length} a day · next {formatClock(following.time)}
                       </span>
                     </button>
@@ -198,7 +197,7 @@ function Details({ place, open, schedule, timetable }: { place: StopPlace; open:
           </section>
         )}
 
-        <p className="mt-4 text-[10.5px] leading-snug text-ink/50">
+        <p className="mt-4 text-[10.5px] leading-snug text-ink/65">
           Scheduled times, not live arrivals. As published in the{' '}
           <a className="text-teal hover:underline" href="https://github.com/reclaimchennai/apsrtc" target="_blank" rel="noopener noreferrer">
             reclaim.city feed

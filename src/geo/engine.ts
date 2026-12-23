@@ -20,6 +20,7 @@ import { LANDMARKS, OVERVIEW, getLandmark } from '../data/landmarks';
 import type { TimeOfDay } from '../types';
 import type { LocalDem } from '../services/elevation/localDem';
 import { useCityStore, type CameraRequest, type DataSources } from '../store/useCityStore';
+import { reducedMotion } from '../utils/motion';
 import { BusLayer, type BusId } from './busLayer';
 import type { StopId } from './busStopsLayer';
 import { CameraController } from './camera';
@@ -88,6 +89,9 @@ export class GeoEngine {
   private removeBuildingsProgress: (() => void) | undefined;
   /** The base imagery: one layer, or several for the open relief map. */
   private baseLayers: ImageryLayer[] = [];
+  /** Base maps being replaced, still drawn until the new one has loaded (dropOldLayers). */
+  private readonly oldLayers: ImageryLayer[] = [];
+  private oldLayersTimer = 0;
   private dem: LocalDem | undefined;
   private active: DataSources;
   private tiltShift: TiltShift | undefined;
@@ -322,8 +326,12 @@ export class GeoEngine {
               ]
             : [await createImagery(candidate)];
         if (this.destroyed) return;
-        for (const old of this.baseLayers) this.widget.imageryLayers.remove(old, true);
-        layers.forEach((layer, i) => this.widget.imageryLayers.add(layer, i));
+        // The old map stays between the new one and its low-resolution backdrop until the new tiles are painted;
+        // removed at once, it left the bare dark globe showing whenever the light changed.
+        this.oldLayers.push(...this.baseLayers);
+        const under = this.oldLayers.length;
+        layers.forEach((layer, i) => this.widget.imageryLayers.add(layer, layers.length > 1 && i === 0 ? 0 : under + i));
+        this.dropOldLayers();
         this.baseLayers = layers;
         this.active.imagery = candidate;
         this.drawnRoads = candidate === 'open-relief' ? drawnRoads : undefined;
@@ -339,6 +347,22 @@ export class GeoEngine {
     if (this.initialised) this.syncRoads();
     this.syncSurf();
     this.widget.scene.requestRender();
+  }
+
+  /** Removes replaced base maps once the globe has loaded its tiles, or after 12 s if the camera never rests. */
+  private dropOldLayers() {
+    window.clearInterval(this.oldLayersTimer);
+    if (!this.oldLayers.length) return;
+    const start = performance.now();
+    this.oldLayersTimer = window.setInterval(() => {
+      if (this.destroyed) return window.clearInterval(this.oldLayersTimer);
+      const waited = performance.now() - start;
+      // The new layer's requests take a frame or two to be counted.
+      if (waited < 12_000 && (waited < 600 || !this.widget.scene.globe.tilesLoaded)) return;
+      window.clearInterval(this.oldLayersTimer);
+      for (const old of this.oldLayers.splice(0)) this.widget.imageryLayers.remove(old, true);
+      this.widget.scene.requestRender();
+    }, 200);
   }
 
   private syncSurf() {
@@ -688,7 +712,7 @@ export class GeoEngine {
       });
     }
     if (!prev) {
-      this.camera.setAutoRotate(s.autoRotate || !s.isExploring);
+      this.camera.setAutoRotate(s.autoRotate || (!s.isExploring && !reducedMotion()));
       this.camera.setMapTakesScroll(s.isExploring);
       return;
     }
@@ -706,7 +730,7 @@ export class GeoEngine {
     if (s.cameraRequest.key !== prev.cameraRequest.key) this.applyCamera(s.cameraRequest, s, !this.initialised);
     if (s.zoomRequest.key !== prev.zoomRequest.key) this.camera.zoom(s.zoomRequest.factor);
     if (s.autoRotate !== prev.autoRotate || s.isExploring !== prev.isExploring) {
-      this.camera.setAutoRotate(s.autoRotate || !s.isExploring);
+      this.camera.setAutoRotate(s.autoRotate || (!s.isExploring && !reducedMotion()));
     }
     if (s.isExploring !== prev.isExploring) this.camera.setMapTakesScroll(s.isExploring);
     if (s.tour !== prev.tour) this.syncTour(s.tour);
@@ -728,11 +752,11 @@ export class GeoEngine {
       this.widget.scene.requestRender();
     }
     if (s.place !== prev.place) this.placeMarker.show(s.place);
-    if (this.initialised && (s.busesOn !== prev.busesOn || s.busOffset !== prev.busOffset || s.busSpeed !== prev.busSpeed || s.busRoute !== prev.busRoute || s.busTrip !== prev.busTrip || s.busPath !== prev.busPath || s.busStop !== prev.busStop || s.busFollow !== prev.busFollow)) {
+    if (this.initialised && (s.busesOn !== prev.busesOn || s.busOffset !== prev.busOffset || s.busSpeed !== prev.busSpeed || s.busRoute !== prev.busRoute || s.busTrip !== prev.busTrip || s.busPath !== prev.busPath || s.busStop !== prev.busStop || s.busFollow !== prev.busFollow || (s.retry !== prev.retry && s.busesOn))) {
       this.syncBuses();
     }
     if (s.busFocus !== prev.busFocus && s.busPath) void this.frameBusRoute(s.busPath.shapes);
-    if (this.initialised && (s.mappedRoute !== prev.mappedRoute || s.mappedStop !== prev.mappedStop)) this.syncMapped();
+    if (this.initialised && (s.mappedRoute !== prev.mappedRoute || s.mappedStop !== prev.mappedStop || (s.retry !== prev.retry && (s.mappedRoute !== null || s.mappedStop !== null)))) this.syncMapped();
     if (s.routing.route !== prev.routing.route) this.routeLayer.show(s.routing.route);
     if (this.initialised) {
       if (s.sources.terrain !== prev.sources.terrain)
@@ -745,6 +769,7 @@ export class GeoEngine {
 
   destroy() {
     window.clearTimeout(this.retoneTimer);
+    window.clearInterval(this.oldLayersTimer);
     if (this.destroyed) return;
     this.destroyed = true;
     window.clearTimeout(this.loaderTimer);

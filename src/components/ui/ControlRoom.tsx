@@ -72,70 +72,70 @@ export function ControlRoom() {
         <aside className="pointer-events-auto absolute top-[84px] left-4 lg:left-[372px] z-[6] w-[290px] rounded-2xl border border-cyan-300/25 bg-[#04162b]/80 p-4 text-cyan-50 shadow-[0_0_40px_rgba(30,160,255,0.25)] backdrop-blur-md max-md:top-[72px] max-md:left-2.5 max-md:max-h-[calc(100svh-72px-200px)] max-md:w-[196px] max-md:overflow-y-auto max-md:p-3">
           <div className="flex items-start justify-between gap-2">
             <p className="text-[11px] font-semibold tracking-[0.18em] text-cyan-300 uppercase max-md:text-[10px] max-md:tracking-[0.12em]">Vizag City Control Room</p>
-            <button type="button" onClick={() => setOpen(false)} aria-expanded aria-label="Fold the Control Room panel" className="-mt-1 -mr-1 grid h-6 w-6 flex-none place-items-center rounded-full text-cyan-300 hover:bg-cyan-300/15 md:hidden">
+            <button type="button" onClick={() => setOpen(false)} aria-expanded aria-label="Fold the Control Room panel" className="tap relative -mt-1 -mr-1 grid h-6 w-6 flex-none place-items-center rounded-full text-cyan-300 hover:bg-cyan-300/15 md:hidden">
               ▴
             </button>
           </div>
-          <p className="mt-2 text-[11px] tracking-wider text-cyan-200/60 uppercase">Buses now (live GPS)</p>
+          <p className="mt-2 text-[11px] tracking-wider text-cyan-200/80 uppercase">Buses now (live GPS)</p>
           <div className="mt-1 font-mono text-4xl font-light text-white tabular-nums max-md:text-3xl">{liveError && !live.length ? '—' : live.length}</div>
-          <div className="mt-1 text-xs text-cyan-100/70">
+          <div className="mt-1 text-xs text-cyan-100/80">
             {live.length ? `${moving.length} moving · avg ${avgKmh.toFixed(0)} km/h · median report ${Math.round(median / 60)} min old` : liveError ? 'Live feed unavailable' : 'Waiting for the feed…'}
           </div>
-          <div className="mt-3 flex items-center justify-between text-[11px] tracking-wider text-cyan-200/60 uppercase">
+          <div className="mt-3 flex items-center justify-between text-[11px] tracking-wider text-cyan-200/80 uppercase">
             <span>Population density</span>
             <button
               type="button"
               onClick={toggleByPop}
               aria-pressed={byPop}
-              className={`rounded-full border px-2 py-0.5 text-[10px] tracking-wider ${byPop ? 'border-cyan-300/60 bg-cyan-300/15 text-cyan-100' : 'border-cyan-300/20 text-cyan-200/50'}`}
+              className={`max-md:tap relative rounded-full border px-2 py-0.5 text-[10px] tracking-wider ${byPop ? 'border-cyan-300/60 bg-cyan-300/15 text-cyan-100' : 'border-cyan-300/20 text-cyan-200/80'}`}
             >
               {byPop ? 'On' : 'Off'}
             </button>
           </div>
           <div className="mt-1 font-mono text-2xl font-light text-white tabular-nums max-md:text-xl">
             {here === undefined ? '—' : `${Math.round(here / 100) * 100 >= 1000 ? (Math.round(here / 100) * 100).toLocaleString('en-IN') : Math.round(here / 10) * 10}`}
-            <span className="ml-1.5 font-sans text-xs text-cyan-100/60 max-md:ml-0 max-md:block">people / km² at the centre</span>
+            <span className="ml-1.5 font-sans text-xs text-cyan-100/80 max-md:ml-0 max-md:block">people / km² at the centre</span>
           </div>
-          {within !== undefined && <p className="mt-1 text-xs text-cyan-100/70">≈ {(Math.round(within / 1000) * 1000).toLocaleString('en-IN')} people within 1 km</p>}
+          {within !== undefined && <p className="mt-1 text-xs text-cyan-100/80">≈ {(Math.round(within / 1000) * 1000).toLocaleString('en-IN')} people within 1 km</p>}
           <div className="mt-2 h-2 rounded-full" style={{ background: `linear-gradient(90deg, ${POP_LEGEND.map((l) => l.css).join(',')})` }} />
-          <div className="mt-0.5 flex justify-between font-mono text-[10px] text-cyan-100/60">
+          <div className="mt-0.5 flex justify-between font-mono text-[10px] text-cyan-100/80">
             <span>1.5k</span>
             <span>12k</span>
             <span>40k+</span>
           </div>
-          {pop && <p className="mt-1.5 text-[11px] text-cyan-100/60">{pop.meta.total.toLocaleString('en-IN')} people modelled in the 3D area</p>}
+          {pop && <p className="mt-1.5 text-[11px] text-cyan-100/80">{pop.meta.total.toLocaleString('en-IN')} people modelled in the 3D area</p>}
           <button
             type="button"
             onClick={() => setMore((m) => !m)}
             aria-expanded={more}
-            className="mt-3 text-[11px] tracking-wider text-cyan-200/70 uppercase underline-offset-2 hover:underline md:hidden"
+            className="tap relative mt-3 text-[11px] tracking-wider text-cyan-200/80 uppercase underline-offset-2 hover:underline md:hidden"
           >
             {more ? 'Less' : 'Details and sources'}
           </button>
           <div className={more ? '' : 'max-md:hidden'}>
-            <div className="mt-3 text-[11px] tracking-wider text-cyan-200/60 uppercase">City data</div>
+            <div className="mt-3 text-[11px] tracking-wider text-cyan-200/80 uppercase">City data</div>
             <dl className="mt-1 text-[13px]">
               {CITY.map(([k, v]) => (
                 <div key={k} className={stat}>
-                  <dt className="text-cyan-100/70">{k}</dt>
+                  <dt className="text-cyan-100/80">{k}</dt>
                   <dd className="font-mono text-white tabular-nums">{v}</dd>
                 </div>
               ))}
             </dl>
-            <p className="mt-3 text-[10.5px] leading-snug text-cyan-100/50">
+            <p className="mt-3 text-[10.5px] leading-snug text-cyan-100/80">
               Density: Meta High Resolution Population Density (CC BY 4.0), modelled from satellite-detected buildings and census totals, smoothed to about 100 m; not a count per building. Bus feed is unofficial and minutes old; bus movement between reports is an estimate.
             </p>
           </div>
         </aside>
       )}
       {tour && (
-        <div className="pointer-events-none absolute inset-x-0 top-[76px] z-[6] grid place-items-center px-4 text-center md:top-auto md:bottom-14">
-          <div className="rounded-2xl bg-black/55 px-6 py-3 text-white backdrop-blur-sm">
-            <p className="text-[11px] tracking-[0.2em] text-white/60 uppercase">
-              Cinematic tour{tourStop ? ` · ${tourStop.index + 1} of ${tourStop.total}` : ''} · click the map to stop
+        <div className="pointer-events-none absolute inset-x-0 top-[76px] z-[6] grid place-items-center px-4 text-center max-md:pr-[72px] max-md:pl-2.5 md:top-auto md:bottom-[100px]">
+          <div className="rounded-2xl bg-black/70 px-6 py-3 text-white backdrop-blur-sm">
+            <p className="text-[11px] tracking-[0.2em] text-white/80 uppercase">
+              Cinematic tour{tourStop ? ` · ${tourStop.index + 1} of ${tourStop.total}` : ''} · {coarse ? 'tap the map to stop' : 'click the map or press Esc to stop'}
             </p>
             {tourStop && <p className="mt-1 text-xl font-semibold">{tourStop.name}</p>}
-            {tourStop && <p className="mt-0.5 max-w-[520px] text-sm text-white/75">{tourStop.tagline}</p>}
+            {tourStop && <p className="mt-0.5 max-w-[520px] text-sm text-white/90">{tourStop.tagline}</p>}
           </div>
         </div>
       )}

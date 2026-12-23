@@ -35,8 +35,10 @@ export function GeoNotices() {
   const drawerOpen = useCityStore((s) => s.isDrawerOpen);
   const exploring = useCityStore((s) => s.isExploring);
   const autoRotate = useCityStore((s) => s.autoRotate);
-  // While the camera turns on its own (hero, auto-rotate), tiles stream without end; the indicator would only be noise.
-  const streaming = useSteady(ready && tilesLoading && exploring && !autoRotate, 1500, 1200);
+  const tour = useCityStore((s) => s.tour);
+  const control = useCityStore((s) => s.control);
+  // While the camera moves on its own (hero, auto-rotate, tour), tiles stream without end; the indicator would only be noise.
+  const streaming = useSteady(ready && tilesLoading && exploring && !autoRotate && !tour, 1500, 1200);
 
   // Info notices are background status: they fade after a few seconds. Warnings and errors stay until dismissed.
   const infoIds = notices.filter((n) => n.level === 'info').map((n) => n.id).join('|');
@@ -61,14 +63,14 @@ export function GeoNotices() {
             type="button"
             onClick={() => dismiss(n.id)}
             aria-label="Dismiss message"
-            className="grid h-5 w-5 flex-none place-items-center rounded-full text-ink/60 hover:bg-ink/[0.06] hover:text-ink"
+            className="max-md:tap relative grid h-6 w-6 flex-none place-items-center rounded-full text-ink/65 hover:bg-ink/[0.06] hover:text-ink"
           >
             <CloseIcon className="h-3 w-3" />
           </button>
         </div>
       ))}
       {buildingData && buildingSource !== 'none' && (
-        <div role="status" className="glass pointer-events-auto rounded-2xl px-4 py-2.5 text-[12px] leading-snug text-ink/80">
+        <div role="status" className="glass pointer-events-auto rounded-2xl px-4 py-2.5 text-[12px] leading-snug text-ink/80 max-md:max-w-[calc(100%-62px)] max-md:self-start">
           <b className="block text-[12.5px] text-ink">Where building heights come from</b>
           <span className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
             {(
@@ -93,7 +95,7 @@ export function GeoNotices() {
           aria-hidden={!streaming}
           className={`glass inline-flex h-7 items-center gap-2 rounded-full px-3 text-[12px] font-medium text-ink/70 transition-opacity duration-500 ${
             streaming ? 'opacity-100' : 'opacity-0'
-          }`}
+          } ${control ? 'max-md:hidden' : ''}`}
         >
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-teal" />
           Streaming map tiles…

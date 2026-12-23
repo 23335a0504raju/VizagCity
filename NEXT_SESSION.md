@@ -1,6 +1,6 @@
 # Handoff: next session
 
-Updated 2026-12-21. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
+Updated 2026-12-23. Read this first, then `README.md` (architecture, data, services, Vercel) and `scripts/data/README.md` (data pipeline).
 
 ## Prompt for the next chat (paste this)
 
@@ -9,15 +9,13 @@ Continue the Vizag 3D project (c:\New projects\personal projects\VizagCity). Wor
 developer. Before changing anything, read NEXT_SESSION.md, then README.md and scripts/data/README.md.
 Follow the "Rules to keep" in NEXT_SESSION.md.
 
-Where things stand (2026-12-21):
-- origin/main has everything up to the 2026-12-18 steel plant work (live on Vercel). 6 local commits are
-  NOT pushed: industrial facades (tiles version 12), Vaisakhi Sky Park bridges, roof gardens, rooftop skywalk,
-  semicircular side terraces, docs. See "Session 2026-12-21". Don't push until I say; when I do, push
-  from the owner account (see "GitHub").
+Where things stand (2026-12-23):
+- origin/main has everything up to the 2026-12-21 tree rebuild (679b8be). The 2026-12-23 UI/UX pass is a local
+  commit, NOT pushed. Don't push until I say; when I do, push from the owner account (see "GitHub").
 - Sky Park is finished for now; move on to other parts of the app.
 
-Pick up from "Open work" in NEXT_SESSION.md. Start with a UI/UX pass (item 1), then show me a short
-plan for the rest and ask which to do. Items marked "ask" need my answer first.
+Pick up from "Open work" in NEXT_SESSION.md. The UI/UX pass (item 1) is done; what is left needs my answer
+("ask") or a real phone, so show me a short plan and ask which to do.
 
 For each change: look at it in the running app first (desktop and 390x844 phone) and say what you see
 and what data exists. Keep positions and facts real, say what is invented, show me screenshots,
@@ -25,9 +23,9 @@ measure frame rate before and after (alternating old and new), commit when a pie
 push only when I say.
 ```
 
-## Open work (2026-12-21)
+## Open work (2026-12-23)
 
-1. **UI/UX pass, desktop and phone (390x844):** every panel and sheet (landmark card, bus panel, route/stop/mapped sheets, place card, Control Room, Map data, About, builder section, loading screen, street-level pad). Look for overlap with the map, tap targets under 44 px, contrast (light and Night glass), keyboard focus and Escape to close, `prefers-reduced-motion`, text cut off, empty and error states (no network, ORS quota, terrain fallback). Fix what is clearly wrong; list the rest for the user.
+1. **UI/UX pass: done 2026-12-23** (see that session). Left as they are: the 22 px sheet grip ("Show more" and swiping do the same), inline text links, dimmed disabled buttons; in the route panel "Next stop" and "On the map at ..." sit close to the next row.
 2. **Real-phone check (user):** night lighting, folded Control Room, terrain retry, industrial facades, Sky Park skywalk. Only emulated so far.
 3. **Famous places (ask):** Simhachalam, Kailasagiri, Thotlakonda, Sky Park done. Ask which others and what is wrong with each.
 4. **Buildings:** 29 % use the 3 m default height; option: add the 70,747 Google v3 footprints with no 2.5D height (more density, ask). Steel plant: no coke ovens or rolling mills modelled (OSM maps none).
@@ -37,7 +35,20 @@ push only when I say.
 8. **Small (user):** restrict the Cesium ion token to the Vercel URL; second Vercel project `vizag` builds on every push (keep?); Thotlakonda's managing body unverified.
 9. **Sky Park leftovers (only if asked):** the north-west tower (`w1346852831`) has no side terrace (no spot clear of the bridges).
 
-## Session 2026-12-21 (local commits, not pushed)
+## Session 2026-12-23: UI/UX pass (local commit, not pushed)
+
+- **Escape** is one listener (`hooks/useEscape.ts`), closing the top thing only; before, one press closed every open panel, and Discover, map cards, tour and Control Room ignored it. New panels must be added to `closeTop`.
+- **Focus** (`hooks/usePanelFocus.ts`): moves into a panel on opening and back on closing. Panels need `data-panel` and `tabIndex={-1}`. Search announces its highlighted row and keeps it in view; arrow keys work on the landmark tabs.
+- **Contrast**: small text is at least 65 % ink (about 5:1; it was 2.5-4.4:1). Don't go below `text-ink/65`. Category colours used as text go through `categoryText`.
+- **Reduced motion** (`utils/motion.ts`): camera flights jump, the intro doesn't orbit, the tour is a slideshow, scrolling doesn't glide.
+- **Failures**: "Try again" (`LoadError.tsx`, store `retry`) for timetable, mapped routes and places; a message when a photo or the map code can't be downloaded (the latter used to leave a blank page).
+- **Layout**: Discover has a close button and no longer covers the rail on phones; tour caption clear of the landmark strip; the rail scrolls on short phones (zoom was under the top bar at 375x667); phone bus sheet scrolls instead of spilling; phone tap targets about 40 px or more.
+- **Light change**: the drawn map was removed before its replacement was painted, so 75-84 % of the view flashed bare globe for 0.2-0.5 s. The old map now stays until the new tiles are in (`dropOldLayers` in `engine.ts`); measured 0 %.
+- Frame rate equal in alternating runs (RK close / city / card with buses: new 40-49 / 59-66 / 47-57, old 43-53 / 58-66 / 48-50).
+- Checked in emulated 1600x900, 390x844 and 375x667 only; no real phone, no screen reader.
+- Test scripts: `audit.mjs` (contrast, tap size), `behave.mjs` (keys, motion, blocked network), `navy.mjs`, `ab.sh` in `C:/Users/LENOVO/AppData/Local/Temp/claude/s/366897616217/scratchpad/`. Restart the test server after any file change (also `git stash`), or scripts wait on a second store instance.
+
+## Session 2026-12-21 (pushed)
 
 - **Phone tap targets** (`04dbdd8`) and **bus braking** (see Open work 5): speed ramps over about 10 s at each stop, stop positions and arrival times unchanged, frame rate equal (65/57.3 old vs 63.5/56.5 new; 63.3/57.3).
 
@@ -45,7 +56,7 @@ push only when I say.
 - **Vaisakhi Sky Park** (`f9ea382`, `e26b88e`, `72f35a2`, `9766dd3`): the user sent two developer renders (aerial by day, top view at night). Roof gardens, the rooftop skywalk and the side terraces; details in "Session 2026-12-18" below under "Sky Park skywalk" (written there by mistake, kept). The first try (straight planks at floor 19) was rejected as "not like I pasted"; the skywalk replaced it.
 - Test scripts this session: scratchpad `cdp.mjs`, `lib.mjs`, `steel.mjs`, `sky2.mjs` (views at roof height via a raised `lookAt` target), `skyfps.mjs` (frame rate only, for `git stash` A/B). Copy them from `C:/Users/LENOVO/AppData/Local/Temp/claude/s/602460270960/scratchpad/` if still there.
 
-## Session 2026-12-18 (local commits, not pushed)
+## Session 2026-12-18 (pushed)
 
 The user asked to finish leftovers: walk-mode collision, Thotlakonda and places, phone layout and the cricket field gap, and "the buildings and some places correct formation" (they named RK Beach / Beach Road, the high-rise models, and the Port / Steel Plant area).
 

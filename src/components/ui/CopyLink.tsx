@@ -12,7 +12,7 @@ export function CopyLink() {
     <button
       type="button"
       onClick={() => navigator.clipboard.writeText(window.location.href).then(() => setState('copied'), () => setState('failed'))}
-      className="rounded-full bg-ink/[0.06] px-3 py-1 text-[12px] font-semibold hover:bg-ink/[0.12]"
+      className="max-md:tap max-md:relative rounded-full bg-ink/[0.06] px-3 py-1 text-[12px] font-semibold hover:bg-ink/[0.12]"
       title="Copy a link to this"
     >
       {state === 'copied' ? 'Link copied' : state === 'failed' ? 'Couldn’t copy' : 'Copy link'}

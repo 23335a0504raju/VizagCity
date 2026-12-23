@@ -15,4 +15,7 @@ export const CATEGORIES: Record<CategoryId, Category> = {
   modern: { label: 'Port & Modern', one: 'Port & modern city', color: '#4A5BA8', blurb: 'Cranes, ships & tech towers' },
 };
 
+/** A category's colour, darkened enough to read as small text on the cards. */
+export const categoryText = (color: string) => `color-mix(in srgb, ${color} 65%, #1e1a15)`;
+
 export const CATEGORY_ORDER: CategoryId[] = ['beach', 'heritage', 'nature', 'temple', 'modern'];

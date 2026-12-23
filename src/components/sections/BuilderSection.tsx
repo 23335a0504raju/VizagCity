@@ -48,7 +48,7 @@ export function BuilderSection() {
             <h2 className="text-[clamp(30px,3.4vw,42px)] leading-[1.05] font-bold tracking-[-0.04em]">
               Raju <em className="font-display font-medium text-laterite italic">Chowdavada</em>
             </h2>
-            <p className="mt-1.5 text-[14px] font-semibold text-ink/60">Full-Stack Developer · B.Tech CSE, MVGR College of Engineering, 2026</p>
+            <p className="mt-1.5 text-[14px] font-semibold text-ink/65">Full-Stack Developer · B.Tech CSE, MVGR College of Engineering, 2026</p>
             <div className="mt-4 flex flex-wrap gap-2">
               <a
                 href={GITHUB.href}
@@ -100,30 +100,30 @@ export function BuilderSection() {
 
           <div className="mt-8 grid gap-8 md:grid-cols-2">
             <div>
-              <h3 className="mb-2.5 text-xs font-bold tracking-[0.04em] text-ink/50 uppercase">Experience</h3>
+              <h3 className="mb-2.5 text-xs font-bold tracking-[0.04em] text-ink/65 uppercase">Experience</h3>
               <ul className="space-y-2.5">
                 {EXPERIENCE.map((e) => (
                   <li key={e.org} className="flex items-baseline justify-between gap-3 border-t border-ink/10 pt-2.5">
                     <span>
                       <b className="block text-[14.5px] font-semibold">{e.org}</b>
-                      <span className="text-[13px] text-ink/60">{e.role}</span>
+                      <span className="text-[13px] text-ink/65">{e.role}</span>
                     </span>
-                    <span className="flex-none font-mono text-[11.5px] text-ink/45 tabular-nums">{e.when}</span>
+                    <span className="flex-none font-mono text-[11.5px] text-ink/65 tabular-nums">{e.when}</span>
                   </li>
                 ))}
               </ul>
             </div>
             <div>
-              <h3 className="mb-2.5 text-xs font-bold tracking-[0.04em] text-ink/50 uppercase">Selected work</h3>
+              <h3 className="mb-2.5 text-xs font-bold tracking-[0.04em] text-ink/65 uppercase">Selected work</h3>
               <ul className="space-y-2.5">
                 {WORK.map((w) => (
                   <li key={w.name} className="border-t border-ink/10 pt-2.5">
                     <a href={w.href} target="_blank" rel="noopener noreferrer" className="group flex items-baseline justify-between gap-3">
                       <span>
                         <b className="block text-[14.5px] font-semibold group-hover:text-teal">{w.name}</b>
-                        <span className="text-[13px] text-ink/60">{w.stack}</span>
+                        <span className="text-[13px] text-ink/65">{w.stack}</span>
                       </span>
-                      <ArrowIcon className="h-3.5 w-3.5 flex-none -rotate-45 text-ink/40 transition-transform group-hover:translate-x-0.5 group-hover:text-teal" />
+                      <ArrowIcon className="h-3.5 w-3.5 flex-none -rotate-45 text-ink/65 transition-transform group-hover:translate-x-0.5 group-hover:text-teal" />
                     </a>
                   </li>
                 ))}

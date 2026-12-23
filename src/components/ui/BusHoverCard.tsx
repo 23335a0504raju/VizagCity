@@ -44,8 +44,8 @@ export function BusHoverCard() {
           <b className="mt-1 block text-[14px] leading-snug font-semibold tracking-[-0.01em] text-ink">{info.name}</b>
           <span className="block">To {info.destination}</span>
           <span className="block">{info.next}</span>
-          {info.code && <span className="block text-[11.5px] text-ink/55">APSRTC code {info.code}</span>}
-          <span className="mt-1 block text-[11px] text-ink/55">Timetable position, not live GPS · click for the route</span>
+          {info.code && <span className="block text-[11.5px] text-ink/65">APSRTC code {info.code}</span>}
+          <span className="mt-1 block text-[11px] text-ink/65">Timetable position, not live GPS · click for the route</span>
         </div>
       )}
     </div>

@@ -24,14 +24,26 @@ import { StreetPad } from './components/ui/StreetPad';
 import { MappedSheet } from './components/ui/MappedSheet';
 import { BusLinks } from './components/ui/BusLinks';
 import { useCityStore } from './store/useCityStore';
+import { useEscape } from './hooks/useEscape';
 
 /** CesiumJS is large, so the map is code-split and loaded after the page shell. */
-const CesiumCityViewer = lazy(() => import('./components/scene/CesiumCityViewer'));
+const CesiumCityViewer = lazy(() =>
+  import('./components/scene/CesiumCityViewer').catch((e: unknown) => {
+    // Offline, or a new version replaced the file while the page was open: say so rather than leave a blank page.
+    console.error('[vizag] the map code did not load', e);
+    const s = useCityStore.getState();
+    s.addNotice({ id: 'engine', level: 'error', text: 'The 3D map could not be downloaded. Check the connection and reload the page.' });
+    s.setSceneReady(false);
+    return { default: () => <></> };
+  }),
+);
 
 export default function App() {
   const worldRef = useRef<HTMLElement>(null);
   const isExploring = useCityStore((s) => s.isExploring);
   const setWorldVisible = useCityStore((s) => s.setWorldVisible);
+
+  useEscape();
 
   // Pause the 3D frame loop while the world is scrolled out of view.
   useEffect(() => {
@@ -84,7 +96,7 @@ export default function App() {
         <AboutSection />
         <AttractionsSection />
         <BuilderSection />
-        <footer className="mx-auto flex max-w-[1320px] flex-wrap justify-between gap-5 border-t border-ink/10 px-[18px] py-9 text-[13px] text-ink/55 sm:px-[clamp(20px,6vw,96px)]">
+        <footer className="mx-auto flex max-w-[1320px] flex-wrap justify-between gap-5 border-t border-ink/10 px-[18px] py-9 text-[13px] text-ink/70 sm:px-[clamp(20px,6vw,96px)]">
           <span>
             © Vizag 3D · An interactive 3D map of Visakhapatnam ·{' '}
             <a href="#builder" className="font-semibold text-ink/70 hover:text-teal hover:underline">

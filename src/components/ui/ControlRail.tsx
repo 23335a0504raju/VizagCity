@@ -69,12 +69,12 @@ export function ControlRail() {
     <div
       aria-hidden={!isExploring}
       inert={!isExploring}
-      className={`glass absolute right-2.5 bottom-[104px] z-[6] flex flex-col gap-0.5 rounded-[18px] p-[5px] transition-all duration-700 ease-[var(--ease-out-soft)] md:top-1/2 md:right-6 md:bottom-auto md:-translate-y-1/2 ${
+      className={`glass max-md:no-scrollbar absolute right-2.5 bottom-[104px] z-[6] flex flex-col max-md:max-h-[calc(100svh-180px)] max-md:overflow-y-auto gap-0.5 rounded-[18px] p-[5px] transition-all duration-700 ease-[var(--ease-out-soft)] md:top-1/2 md:right-6 md:bottom-auto md:-translate-y-1/2 ${
         isDrawerOpen ? 'max-md:pointer-events-none max-md:opacity-0 md:right-[464px]' : ''
       } ${isExploring ? 'opacity-100' : 'pointer-events-none translate-x-4 opacity-0'}`}
     >
       {groups.map((group, gi) => (
-        <div key={gi} className="flex flex-col gap-0.5">
+        <div key={gi} className="flex flex-none flex-col gap-0.5">
           {gi > 0 && <hr className="mx-2 my-[3px] h-px border-0 bg-ink/[0.06]" />}
           {group.map(({ label, desc, Icon, onClick, active }) => (
             <div key={label} className="group relative">
@@ -98,7 +98,7 @@ export function ControlRail() {
                 <span className="flex items-center justify-between gap-2 text-[13px] font-semibold text-ink">
                   {label}
                   {active !== undefined && (
-                    <span className={`rounded-full px-1.5 py-px text-[10px] tracking-wider uppercase ${active ? 'bg-laterite/15 text-laterite' : 'bg-ink/[0.06] text-ink/50'}`}>{active ? 'On' : 'Off'}</span>
+                    <span className={`rounded-full px-1.5 py-px text-[10px] tracking-wider uppercase ${active ? 'bg-laterite/15 text-laterite' : 'bg-ink/[0.06] text-ink/65'}`}>{active ? 'On' : 'Off'}</span>
                   )}
                 </span>
                 <span className="mt-1 block text-[12px] leading-snug font-normal text-ink/70">{desc}</span>

@@ -15,6 +15,7 @@ import {
 } from 'cesium';
 import type { CameraView, LonLat } from '../types';
 import { useCityStore } from '../store/useCityStore';
+import { reducedMotion } from '../utils/motion';
 
 /** Eye height when walking (m), walking and running speed (m/s). */
 const EYE_HEIGHT = 1.7;
@@ -153,7 +154,6 @@ export class CameraController {
     document.addEventListener('gesturechange', gesture);
     const keydown = (e: KeyboardEvent) => {
       if (!this.street || (e.target instanceof HTMLElement && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
-      if (e.key === 'Escape') return useCityStore.getState().toggleStreet();
       this.keys.add(e.key.toLowerCase());
       this.widget.scene.requestRender();
     };
@@ -185,15 +185,17 @@ export class CameraController {
   private flyPose(pose: Camera, duration = 2.4) {
     const { scene } = this.widget;
     scene.camera.cancelFlight();
+    // Set before the flight: one of no length (reduced motion) completes inside flyTo.
+    this.flying = true;
     scene.camera.flyTo({
       destination: Cartesian3.clone(pose.positionWC),
       orientation: { direction: Cartesian3.clone(pose.directionWC), up: Cartesian3.clone(pose.upWC) },
-      duration,
+      duration: reducedMotion() ? 0 : duration,
       easingFunction: EasingFunction.QUADRATIC_IN_OUT,
       complete: () => (this.flying = false),
       cancel: () => (this.flying = false),
     });
-    this.flying = true;
+    scene.requestRender();
   }
 
   /** Frames a set of points (a route, a place) from the current heading, looking down at 45°. */
@@ -472,7 +474,7 @@ export class CameraController {
       camera.flyTo({
         destination: Cartesian3.clone(pose.positionWC),
         orientation: { direction: Cartesian3.clone(pose.directionWC), up: Cartesian3.clone(pose.upWC) },
-        duration,
+        duration: reducedMotion() ? 0 : duration,
         maximumHeight: Math.max(camera.positionCartographic.height, 600 + hop * 0.18),
         easingFunction: EasingFunction.SINUSOIDAL_IN_OUT,
         complete: () => resolve(true),
@@ -515,7 +517,7 @@ export class CameraController {
       // Come in a little further out and lower than the landmark's own framing, then drift closer while circling.
       const view = { ...s.view, range: s.view.range * 1.15, pitch: Math.max(-35, s.view.pitch) };
       if (!(await this.cinematicTo(s.location, s.height, view, i === 0 ? 5 : 6.5)) || token !== this.tourToken) return;
-      if (!(await this.orbit(s.location, s.height, view, 7000, 40, token))) return;
+      if (!(await this.orbit(s.location, s.height, view, 7000, reducedMotion() ? 0 : 40, token))) return;
     }
   }
 
@@ -549,15 +551,15 @@ export class CameraController {
       ctl.enableTranslate = ctl.enableZoom = ctl.enableTilt = ctl.enableRotate = false;
       ctl.enableLook = true;
       ctl.lookEventTypes = CameraEventType.LEFT_DRAG;
+      this.flying = true;
       camera.flyTo({
         destination: Cartesian3.fromRadians(c.longitude, c.latitude, ground + EYE_HEIGHT),
         orientation: { heading: at ? at.heading : camera.heading, pitch: CMath.toRadians(2), roll: 0 },
-        duration: 2.5,
+        duration: reducedMotion() ? 0 : 2.5,
         easingFunction: EasingFunction.QUADRATIC_IN_OUT,
         complete: () => (this.flying = false),
         cancel: () => (this.flying = false),
       });
-      this.flying = true;
       this.lastTick = performance.now();
       scene.camera.frustum.near = 0.3;
     } else {
@@ -571,7 +573,7 @@ export class CameraController {
         scene.camera.flyTo({
           destination: back.position,
           orientation: { heading: back.heading, pitch: back.pitch, roll: 0 },
-          duration: 2.2,
+          duration: reducedMotion() ? 0 : 2.2,
           easingFunction: EasingFunction.QUADRATIC_IN_OUT,
         });
       }

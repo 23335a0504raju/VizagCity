@@ -3,6 +3,8 @@ import { MAPPED_ROUTE_COLOR } from '../../geo/busColors';
 import { loadBuses, metresBetween, type BusSchedule } from '../../services/buses';
 import { loadMappedBuses, type MappedBuses } from '../../services/osmBuses';
 import { useCityStore } from '../../store/useCityStore';
+import { usePanelFocus } from '../../hooks/usePanelFocus';
+import { LoadError } from './LoadError';
 import { CloseIcon } from './icons';
 import { SHEET_HEIGHT, SheetGrip, SheetMore, useSheet } from './PhoneSheet';
 
@@ -21,6 +23,7 @@ export function MappedSheet() {
 
   const [data, setData] = useState<{ mapped: MappedBuses; schedule?: BusSchedule }>();
   const [failed, setFailed] = useState(false);
+  const retry = useCityStore((s) => s.retry);
   useEffect(() => {
     if (!open || data) return;
     setFailed(false);
@@ -31,40 +34,32 @@ export function MappedSheet() {
       },
       () => setFailed(true),
     );
-  }, [open, data]);
+  }, [open, data, retry]);
 
   // Keep the last view rendered while the panel slides away.
   const last = useRef<{ route: number | null; stop: number | null }>({ route: null, stop: null });
   if (route !== null || stop !== null) last.current = { route, stop };
   const shown = last.current;
   const [size, setSize] = useSheet(open);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
-      const s = useCityStore.getState();
-      // A stop opened from a route goes back to the route first.
-      if (s.mappedStop !== null) s.selectMappedStop(null);
-      else s.selectMappedRoute(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  const panelRef = useRef<HTMLElement>(null);
+  usePanelFocus(panelRef, open);
 
   return (
     <aside
+      ref={panelRef}
+      tabIndex={-1}
+      data-panel
       aria-label={shown.stop !== null ? 'Bus stop (mapped)' : 'Bus route (mapped)'}
       aria-hidden={!open}
       inert={!open}
       data-sheet={size}
-      className={`group/sheet glass-dark absolute inset-x-2 bottom-2 z-20 flex ${SHEET_HEIGHT[size]} flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[400px] md:rounded-[32px] ${
+      className={`group/sheet glass-dark outline-none absolute inset-x-2 bottom-2 z-20 flex ${SHEET_HEIGHT[size]} flex-col overflow-hidden rounded-[28px] transition-all duration-700 ease-[var(--ease-out-soft)] md:inset-x-auto md:top-[90px] md:right-5 md:bottom-5 md:h-auto md:w-[400px] md:rounded-[32px] ${
         open ? 'translate-x-0 translate-y-0 opacity-100' : 'pointer-events-none invisible translate-y-20 opacity-0 md:translate-x-16 md:translate-y-0'
       }`}
     >
       {data && shown.stop !== null && <StopView key={`s${shown.stop}`} id={shown.stop} fromRoute={shown.route} {...data} />}
       {data && shown.stop === null && shown.route !== null && <RouteView key={`r${shown.route}`} id={shown.route} mapped={data.mapped} />}
-      {!data && open && <p className="p-6 text-[13px] text-ink/65">{failed ? 'The mapped bus routes could not be loaded.' : 'Loading…'}</p>}
+      {!data && open && (failed ? <LoadError className="p-6">The mapped bus routes could not be loaded.</LoadError> : <p className="p-6 text-[13px] text-ink/65">Loading…</p>)}
       <SheetGrip size={size} onSize={setSize} />
       <SheetMore onSize={setSize} />
     </aside>
@@ -83,7 +78,7 @@ function Header({ label, onClose, back }: { label: string; onClose: () => void; 
   return (
     <div className="flex items-center justify-between gap-2">
       {back ? (
-        <button type="button" onClick={back.go} className="rounded-full bg-ink/[0.06] px-3 py-1 text-[12px] font-semibold hover:bg-ink/[0.12]">
+        <button type="button" onClick={back.go} className="max-md:tap max-md:relative rounded-full bg-ink/[0.06] px-3 py-1 text-[12px] font-semibold hover:bg-ink/[0.12]">
           ← {back.text}
         </button>
       ) : (
@@ -99,7 +94,7 @@ function Header({ label, onClose, back }: { label: string; onClose: () => void; 
 function Source({ osm, when }: { osm?: string; when: string | null }) {
   const id = osm?.slice(1);
   return (
-    <p className="mt-4 text-[10.5px] leading-snug text-ink/50">
+    <p className="mt-4 text-[10.5px] leading-snug text-ink/65">
       As mapped in{' '}
       <a className="text-teal hover:underline" href={id ? `https://www.openstreetmap.org/relation/${id}` : 'https://www.openstreetmap.org/'} target="_blank" rel="noopener noreferrer">
         OpenStreetMap
@@ -128,7 +123,7 @@ function RouteView({ id, mapped }: { id: number; mapped: MappedBuses }) {
         {others.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {others.map((o) => (
-              <button key={o} type="button" onClick={() => selectMappedRoute(o)} className="rounded-full bg-ink/[0.06] px-3 py-1 text-[12px] font-semibold hover:bg-ink/[0.12]">
+              <button key={o} type="button" onClick={() => selectMappedRoute(o)} className="max-md:tap max-md:relative rounded-full bg-ink/[0.06] px-3 py-1 text-[12px] font-semibold hover:bg-ink/[0.12]">
                 ⇄ {mapped.label(o)}
               </button>
             ))}
@@ -137,14 +132,14 @@ function RouteView({ id, mapped }: { id: number; mapped: MappedBuses }) {
       </header>
       <div className="max-md:group-data-[sheet=peek]/sheet:invisible thin-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5">
         <h3 className="text-[13.5px] font-bold">
-          Stops <span className="text-[11.5px] font-medium text-ink/50">({r.stops.length} named inside the map)</span>
+          Stops <span className="text-[11.5px] font-medium text-ink/65">({r.stops.length} named inside the map)</span>
         </h3>
         <ol className="mt-1.5">
           {r.stops.map((s, i) => {
             const p = mapped.stops[s];
             return (
               <li key={`${s}:${i}`}>
-                <button type="button" onClick={() => selectMappedStop(s, p)} className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left hover:bg-ink/[0.06]">
+                <button type="button" onClick={() => selectMappedStop(s, p)} className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left max-md:min-h-10 hover:bg-ink/[0.06]">
                   <span className="grid h-5 w-5 flex-none place-items-center rounded-full border-2 text-[10px] font-bold tabular-nums" style={{ borderColor: MAPPED_ROUTE_COLOR }}>
                     {i + 1}
                   </span>
@@ -185,20 +180,20 @@ function StopView({ id, fromRoute, mapped, schedule }: { id: number; fromRoute: 
           back={fromRoute !== null ? { text: `Route ${mapped.routes[fromRoute].ref || mapped.label(fromRoute)}`, go: () => selectMappedStop(null) } : undefined}
         />
         <h2 className="mt-2 font-display text-[23px] leading-[1.15] font-medium tracking-[-0.02em] text-balance">{p.name}</h2>
-        <p className="mt-1 text-[12px] text-ink/60">Bus stop as mapped in OpenStreetMap. No published times for it.</p>
+        <p className="mt-1 text-[12px] text-ink/65">Bus stop as mapped in OpenStreetMap. No published times for it.</p>
       </header>
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5">
         <section>
           <h3 className="text-[13.5px] font-bold">Timetabled stops nearby</h3>
-          {!schedule && <p className="mt-1 text-[12.5px] text-ink/60">Loading the timetable…</p>}
-          {schedule && !near.length && <p className="mt-1 text-[12.5px] text-ink/60">No stop in APSRTC’s open timetable within {NEAR_M} m.</p>}
+          {!schedule && <p className="mt-1 text-[12.5px] text-ink/65">Loading the timetable…</p>}
+          {schedule && !near.length && <p className="mt-1 text-[12.5px] text-ink/65">No stop in APSRTC’s open timetable within {NEAR_M} m.</p>}
           <ul className="mt-1.5">
             {near.map(({ q, m }) => (
               <li key={q.id}>
-                <button type="button" onClick={() => selectBusStop(q.id, { lon: q.lon, lat: q.lat })} className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left hover:bg-ink/[0.06]">
+                <button type="button" onClick={() => selectBusStop(q.id, { lon: q.lon, lat: q.lat })} className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left max-md:min-h-10 hover:bg-ink/[0.06]">
                   <span className="h-2.5 w-2.5 flex-none rounded-full border-[2.5px] border-ink bg-card" />
                   <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{q.name}</span>
-                  <span className="flex-none font-mono text-[11px] text-ink/55 tabular-nums">{Math.round(m / 10) * 10} m · next buses</span>
+                  <span className="flex-none font-mono text-[11px] text-ink/65 tabular-nums">{Math.round(m / 10) * 10} m · next buses</span>
                 </button>
               </li>
             ))}
@@ -210,7 +205,7 @@ function StopView({ id, fromRoute, mapped, schedule }: { id: number; fromRoute: 
             <ul className="mt-1.5">
               {routes.map((r) => (
                 <li key={r}>
-                  <button type="button" onClick={() => selectMappedRoute(r)} className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left hover:bg-ink/[0.06]">
+                  <button type="button" onClick={() => selectMappedRoute(r)} className="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left max-md:min-h-10 hover:bg-ink/[0.06]">
                     <Badge text={mapped.routes[r].ref} />
                     <span className="min-w-0 flex-1 truncate text-[13px]">{mapped.label(r)}</span>
                   </button>

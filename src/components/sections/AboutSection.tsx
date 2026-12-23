@@ -66,7 +66,7 @@ export function AboutSection() {
                 />
                 <i className="mb-10 block h-2.5 w-2.5 rounded-full" style={{ background: c.color }} />
                 <b className="block text-lg font-semibold tracking-[-0.02em]">{c.label}</b>
-                <span className="text-[13px] text-ink/55">
+                <span className="text-[13px] text-ink/65">
                   {c.blurb} · {n}
                 </span>
               </button>
