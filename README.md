@@ -13,6 +13,20 @@ Click any of the 14 landmarks to fly to it and read its history, facts and sourc
 
 Built with **Vite, React 19, TypeScript, CesiumJS, Zustand and Tailwind CSS v4**.
 
+## Sarvam AI Year-End Hackathon (Dec 25–30, 2026)
+
+**Disclosure:** the 3D city (buildings, terrain, roads, buses, landmarks, routing) is a personal project that predates the hackathon; its history is every commit up to `709c082` (2026-12-23). Everything Sarvam-related was built from 2026-12-25 on, in the commits after that.
+
+What Sarvam adds, all through a server-side proxy ([`api/sarvam.js`](api/sarvam.js)) so the key never reaches the browser:
+
+| Feature | Sarvam product | Where |
+|---|---|---|
+| **Listen**: a landmark's story read aloud in Telugu, Hindi or English, with the sentence being read highlighted | Bulbul v3 (text-to-speech) | Landmark panel |
+| Telugu and Hindi versions of the verified English text | Sarvam Translate | Landmark panel |
+| **Voice search**: speak in Telugu, Hindi or English ("కైలాసగిరికి బస్సు ఎక్కడ దొరుకుతుంది?"); the app shows what it heard and searches the English version, with Vizag place names passed as keyterms | Saaras v4 (speech-to-text, transcribe + translate) | Search box mic |
+
+Set `SARVAM_API_KEY` in `.env.local` (development) or in Vercel's Environment Variables (production). Without it, the map works as before and the voice buttons say voice is off.
+
 > The earlier hand-built miniature (React Three Fiber) is archived in [`_legacy-miniature/`](_legacy-miniature/README.md). It is not compiled or bundled.
 
 ---

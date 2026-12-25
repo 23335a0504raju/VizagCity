@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState } from 'react';
+import { LANDMARKS } from '../../data/landmarks';
+import { SarvamError, transcribe, type Heard } from '../../services/sarvam';
+
+const MAX_MS = 8000;
+
+/**
+ * Names Saaras should expect: the landmarks and well-known Vizag areas, so "Simhachalam" isn't heard as something
+ * else. Passed as keyterms (at most 50).
+ */
+const KEYTERMS = [
+  ...new Set([
+    ...LANDMARKS.flatMap((l) => [l.name, l.shortName]),
+    'Visakhapatnam', 'Vizag', 'Gajuwaka', 'MVP Colony', 'Dwaraka Nagar', 'Madhurawada', 'Rushikonda', 'Yarada',
+    'Bheemunipatnam', 'Maddilapalem', 'Jagadamba', 'Steel Plant', 'Pendurthi', 'NAD Junction', 'Arilova', 'Seethammadhara',
+    'Asilmetta', 'Railway Station', 'RTC Complex', 'Beach Road', 'Andhra University', 'Hanumanthawaka', 'Anakapalli',
+  ]),
+].slice(0, 50);
+
+const LEADS = [
+  /^(please|hey|ok|okay)\s+/i,
+  /^(can|could) you\s+/i,
+  /^(show|take|tell|find|search|give)( me)?( for)?( the)?( way| route| directions| buses| bus)?( to| for| of)?\s+/i,
+  /^(how (do|can|should) (i|we)|how to) (go|get|reach|travel|come)( to)?\s+/i,
+  /^(where is|where's|where are)\s+/i,
+  /^where (can|do|will|should) (i|we) (get|find|catch|take|board) (a |the )?(bus(es)?|auto|cab|train)( to| for)?\s+/i,
+  /^(i|we) (want|wanna|need|have) to (go|get|reach)( to)?\s+/i,
+  /^(directions?|route|way)( to| for)?\s+/i,
+  /^(which|what) (bus(es)?|route)( number)?( goes| go| will go)?( to| for)?\s+/i,
+  /^bus(es)?( number)?( to| for)?\s+/i,
+  /^(to|the)\s+/i,
+];
+const TAILS = [/\s+(please|from here|by bus|bus(es)?|route|location|place|now)$/i];
+
+/** Turns a spoken request in English ("How do I get to Kailasagiri by bus?") into a search ("Kailasagiri"). */
+export function toQuery(english: string): { query: string; bus: boolean } {
+  let s = english.trim().replace(/["“”]/g, '').replace(/[?.!,।]+$/g, '').trim();
+  const bus = /\bbus(es)?\b/i.test(s);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const re of [...LEADS, ...TAILS]) {
+      const next = s.replace(re, '').trim();
+      if (next && next !== s) {
+        s = next;
+        changed = true;
+      }
+    }
+  }
+  // Still a sentence ("Where can I get a bus to Kailasagiri")? Keep what follows the last "to" / "for".
+  if (s.split(/\s+/).length > 4) {
+    const tail = s.match(/\b(?:to|for|towards)\s+((?:(?!\b(?:to|for|towards)\b).)+)$/i)?.[1]?.trim();
+    if (tail) s = toQuery(tail).query;
+  }
+  return { query: s, bus };
+}
+
+type State = 'idle' | 'asking' | 'recording' | 'working';
+
+/** Microphone button: tap to speak (up to 8 s), tap again to stop early. Calls `onHeard` with what Saaras heard. */
+export function MicButton({ onHeard, onError }: { onHeard: (heard: Heard) => void; onError: (message: string) => void }) {
+  const [state, setState] = useState<State>('idle');
+  const recRef = useRef<MediaRecorder | null>(null);
+  const timerRef = useRef<number | undefined>(undefined);
+  const abortRef = useRef<AbortController | null>(null);
+  const supported = typeof window !== 'undefined' && 'MediaRecorder' in window && Boolean(navigator.mediaDevices?.getUserMedia);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(timerRef.current);
+      abortRef.current?.abort();
+      if (recRef.current?.state === 'recording') recRef.current.stop();
+    },
+    [],
+  );
+
+  if (!supported) return null;
+
+  const start = async () => {
+    setState('asking');
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    } catch {
+      setState('idle');
+      onError('Microphone access was refused. Allow it in the browser to search by voice.');
+      return;
+    }
+    // Chrome and Firefox record webm/opus, Safari mp4/aac; Saaras accepts both.
+    const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = async () => {
+      window.clearTimeout(timerRef.current);
+      stream.getTracks().forEach((t) => t.stop());
+      const audio = new Blob(chunks, { type: rec.mimeType || mimeType || 'audio/webm' });
+      if (audio.size < 2000) {
+        setState('idle');
+        onError('Nothing was recorded. Hold the phone closer and try again.');
+        return;
+      }
+      setState('working');
+      const ctl = new AbortController();
+      abortRef.current = ctl;
+      try {
+        const heard = await transcribe(audio, KEYTERMS, ctl.signal);
+        if (!heard.english.trim()) onError('No words were heard. Try again a little louder.');
+        else onHeard(heard);
+      } catch (e) {
+        if (!ctl.signal.aborted) onError(e instanceof SarvamError ? e.message : 'Voice search failed. Try again.');
+      } finally {
+        if (!ctl.signal.aborted) setState('idle');
+      }
+    };
+    recRef.current = rec;
+    rec.start();
+    setState('recording');
+    timerRef.current = window.setTimeout(() => rec.state === 'recording' && rec.stop(), MAX_MS);
+  };
+
+  const onClick = () => {
+    if (state === 'recording') recRef.current?.stop();
+    else if (state === 'idle') void start();
+  };
+
+  const label =
+    state === 'recording' ? 'Listening… tap to stop' : state === 'working' ? 'Understanding…' : 'Search by voice, in Telugu, Hindi or English';
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      // Keep focus in the search box, so its results list stays open while recording.
+      onMouseDown={(e) => e.preventDefault()}
+      aria-label={label}
+      title={label}
+      aria-pressed={state === 'recording'}
+      className={`tap absolute top-1/2 right-1.5 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full transition-colors duration-200 ${
+        state === 'recording' ? 'animate-pulse bg-laterite text-white' : 'text-ink/65 hover:bg-ink/[0.07] hover:text-ink'
+      }`}
+    >
+      {state === 'working' || state === 'asking' ? (
+        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-ink/25 border-t-ink/70" aria-hidden />
+      ) : (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <rect x="9" y="3" width="6" height="11" rx="3" />
+          <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" />
+        </svg>
+      )}
+    </button>
+  );
+}

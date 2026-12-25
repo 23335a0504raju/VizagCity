@@ -54,6 +54,39 @@ function cesiumStatic(): Plugin {
   };
 }
 
+/**
+ * Serves /api/sarvam/* in development with the same code Vercel runs (api/sarvam.js), turning Node's request into a
+ * Fetch API Request and back. SARVAM_API_KEY comes from .env.local (no VITE_ prefix), so it never reaches the browser.
+ */
+function sarvamDevApi(key: string): Plugin {
+  return {
+    name: 'sarvam-dev-api',
+    configureServer(server) {
+      if (key) process.env.SARVAM_API_KEY = key;
+      server.middlewares.use('/api/sarvam', async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk as Buffer);
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(req.headers)) {
+          if (typeof value === 'string') headers.set(name, value);
+        }
+        const url = `http://${req.headers.host ?? 'localhost'}${req.originalUrl ?? req.url ?? ''}`;
+        const request = new Request(url, {
+          method: req.method,
+          headers,
+          body: req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks),
+        });
+        const { POST } = (await server.ssrLoadModule('/api/sarvam.js')) as { POST: (r: Request) => Promise<Response> };
+        const answer = await POST(request);
+        res.statusCode = answer.status;
+        answer.headers.forEach((value, name) => res.setHeader(name, value));
+        res.end(Buffer.from(await answer.arrayBuffer()));
+        server.config.logger.info(`[sarvam] ${req.method} ${req.url} ${answer.status}`, { timestamp: true });
+      });
+    },
+  };
+}
+
 /** Serves /api/live in development with the same code Vercel runs (api/live.js). */
 function liveDevApi(): Plugin {
   return {
@@ -167,7 +200,7 @@ export default defineConfig(({ command, mode }) => {
   const orsKey = (env.ORS_API_KEY ?? '').trim();
   const useDevProxy = command === 'serve' && Boolean(orsKey) && !env.VITE_ORS_BASE_URL;
   return {
-    plugins: [react(), tailwindcss(), cesiumStatic(), liveDevApi(), ...(useDevProxy ? [orsDevProxy(orsKey, env)] : [])],
+    plugins: [react(), tailwindcss(), cesiumStatic(), liveDevApi(), sarvamDevApi((env.SARVAM_API_KEY ?? '').trim()), ...(useDevProxy ? [orsDevProxy(orsKey, env)] : [])],
     define: {
       __ORS_DEV_PROXY__: JSON.stringify(useDevProxy ? ORS_PREFIX : ''),
     },

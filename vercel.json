@@ -3,7 +3,10 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/api/ors/:path*", "destination": "/api/ors?path=:path*" }],
+  "rewrites": [
+    { "source": "/api/ors/:path*", "destination": "/api/ors?path=:path*" },
+    { "source": "/api/sarvam/:path*", "destination": "/api/sarvam?path=:path*" }
+  ],
   "headers": [
     {
       "source": "/data/(.*)",

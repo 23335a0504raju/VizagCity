@@ -11,6 +11,8 @@ import { ServiceError, type Place } from '../../services/types';
 import { useCityStore } from '../../store/useCityStore';
 import { scrollToSection } from '../../utils/scroll';
 import { SearchIcon } from './icons';
+import { MicButton, toQuery } from './VoiceSearch';
+import type { Heard } from '../../services/sarvam';
 
 type Row =
   | { kind: 'landmark'; id: string }
@@ -50,6 +52,9 @@ export function SearchBox() {
   const [highlight, setHighlight] = useState(0);
   const [places, setPlaces] = useState<{ query: string; items: Place[] } | null>(null);
   const [status, setStatus] = useState<{ loading: boolean; error?: string }>({ loading: false });
+  const [heard, setHeard] = useState<Heard | null>(null);
+  const [voiceError, setVoiceError] = useState<string>();
+  const toggleBuses = useCityStore((s) => s.toggleBuses);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -121,7 +126,29 @@ export function SearchBox() {
     if (open) document.getElementById(`search-option-${highlight}`)?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
   }, [open, highlight]);
 
+  /** Voice search: what Saaras heard (in English) becomes the query; "bus" in it turns the bus layer on. */
+  const onHeard = (h: Heard) => {
+    abortRef.current?.abort();
+    const { query: spoken, bus } = toQuery(h.english);
+    setHeard(h);
+    setVoiceError(undefined);
+    setQuery(spoken);
+    setHighlight(0);
+    setStatus({ loading: false });
+    if (bus && !useCityStore.getState().busesOn) toggleBuses();
+    inputRef.current?.focus();
+    setOpen(true);
+  };
+  const onVoiceError = (message: string) => {
+    setHeard(null);
+    setVoiceError(message);
+    inputRef.current?.focus();
+    setOpen(true);
+  };
+
   const close = () => {
+    setHeard(null);
+    setVoiceError(undefined);
     setQuery('');
     setOpen(false);
     setPlaces(null);
@@ -218,6 +245,8 @@ export function SearchBox() {
           // A place lookup still running belongs to the old text: drop it, so its answer can't land under the new one.
           abortRef.current?.abort();
           setQuery(e.target.value);
+          setHeard(null);
+          setVoiceError(undefined);
           setHighlight(0);
           setOpen(true);
           setStatus({ loading: false });
@@ -238,8 +267,9 @@ export function SearchBox() {
             inputRef.current?.blur();
           }
         }}
-        className="h-[38px] max-sm:h-11 w-full rounded-xl bg-(--glass-well) pr-3.5 pl-9 text-[16px] text-ink shadow-[inset_0_0_0_1px_var(--glass-ring),0_1px_2px_rgba(30,26,21,0.06)] transition-[background,box-shadow] duration-200 outline-none placeholder:text-ink/65 focus:bg-(--glass-hover) focus:shadow-[inset_0_0_0_1px_rgba(180,71,43,0.6),0_0_0_4px_rgba(180,71,43,0.12)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+        className="h-[38px] max-sm:h-11 w-full rounded-xl bg-(--glass-well) pr-10 pl-9 text-[16px] text-ink shadow-[inset_0_0_0_1px_var(--glass-ring),0_1px_2px_rgba(30,26,21,0.06)] transition-[background,box-shadow] duration-200 outline-none placeholder:text-ink/65 focus:bg-(--glass-hover) focus:shadow-[inset_0_0_0_1px_rgba(180,71,43,0.6),0_0_0_4px_rgba(180,71,43,0.12)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
+      <MicButton onHeard={onHeard} onError={onVoiceError} />
       {open && (
         <div
           id="search-results"
@@ -248,6 +278,17 @@ export function SearchBox() {
           tabIndex={-1}
           className="glass-dark thin-scrollbar absolute top-12 right-0 left-0 max-h-[420px] max-md:fixed max-md:inset-x-2 max-md:top-[76px] max-md:max-h-[62svh] animate-[pop_0.25s_var(--ease-out-soft)] overflow-auto rounded-[18px] p-1.5 sm:min-w-[320px]"
         >
+          {voiceError && (
+            <p role="alert" className="px-3 py-2 text-[12.5px] leading-snug text-laterite">
+              {voiceError}
+            </p>
+          )}
+          {heard && (
+            <p aria-live="polite" className="px-3 pt-1.5 pb-2 text-[12.5px] leading-snug text-ink/65">
+              <span className="font-semibold text-ink">Heard:</span> <span lang={heard.language?.slice(0, 2) ?? undefined}>“{heard.transcript}”</span>
+              {heard.transcript.trim() !== heard.english.trim() && <span className="block text-[11.5px]">In English: “{heard.english}” · Sarvam Saaras</span>}
+            </p>
+          )}
           {rows.length === 0 && <p className="px-3 py-2.5 text-sm text-ink/65">No destinations match “{query}”.</p>}
           {buses && mapped && looksLikeNumber(q) && !rows.some((r) => r.kind === 'bus' || r.kind === 'mroute') && (
             <p className="px-3 py-2 text-[12.5px] leading-snug text-ink/65">

@@ -7,6 +7,7 @@ import { usePanelFocus } from '../../hooks/usePanelFocus';
 import type { Landmark } from '../../types';
 import { Directions, useElevation } from './Directions';
 import { ArrowIcon, CloseIcon, PinIcon } from './icons';
+import { Narrator } from './Narrator';
 import { Photo } from './Photo';
 import { SHEET_HEIGHT, SheetGrip, SheetMore, useSheet } from './PhoneSheet';
 
@@ -144,6 +145,9 @@ export function LandmarkDrawer() {
             <div className="mt-1 flex items-center gap-1.5 text-[13px] text-ink/65">
               <PinIcon className="h-3.5 w-3.5 flex-none text-teal" />
               <span className="truncate">{landmark.area}</span>
+            </div>
+            <div className="max-md:group-data-[sheet=peek]/sheet:hidden">
+              <Narrator landmark={landmark} active={open} />
             </div>
             <div role="tablist" aria-label="Landmark details" className="max-md:group-data-[sheet=peek]/sheet:hidden mt-3.5 mb-1 grid grid-cols-4 gap-0.5 rounded-[12px] bg-ink/[0.05] p-[3px]">
               {TABS.map((t) => (

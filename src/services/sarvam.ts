@@ -1,0 +1,126 @@
+import type { Landmark } from '../types';
+
+/**
+ * Sarvam AI, through the server proxy in api/sarvam.js (the key never reaches the browser):
+ * - Bulbul text-to-speech narrates a landmark's story, in Telugu, Hindi or English;
+ * - Sarvam Translate turns the English story into Telugu or Hindi first;
+ * - Saaras speech-to-text turns a spoken search ("సింహాచలం ఎలా వెళ్ళాలి?") into text, as spoken and in English.
+ */
+const BASE = '/api/sarvam';
+
+export type NarrationLang = 'te-IN' | 'hi-IN' | 'en-IN';
+export const NARRATION_LANGS: { id: NarrationLang; label: string; name: string }[] = [
+  { id: 'te-IN', label: 'తెలుగు', name: 'Telugu' },
+  { id: 'hi-IN', label: 'हिन्दी', name: 'Hindi' },
+  { id: 'en-IN', label: 'English', name: 'English' },
+];
+
+export class SarvamError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function call(path: string, init: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/${path}`, { method: 'POST', ...init });
+  } catch (e) {
+    if (init.signal?.aborted) throw e;
+    throw new SarvamError('Could not reach the voice service. Check the connection.', 0);
+  }
+  if (!res.ok) {
+    let message = `Voice service error (${res.status}).`;
+    try {
+      message = ((await res.json()) as { error?: string }).error ?? message;
+    } catch {
+      /* not JSON */
+    }
+    throw new SarvamError(message, res.status);
+  }
+  return res;
+}
+
+const postJson = (path: string, body: unknown, signal?: AbortSignal) =>
+  call(path, { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+
+export async function translate(text: string, to: Exclude<NarrationLang, 'en-IN'>, signal?: AbortSignal): Promise<string> {
+  const res = await postJson('translate', { text, to }, signal);
+  return ((await res.json()) as { text: string }).text;
+}
+
+export async function speak(text: string, lang: NarrationLang, signal?: AbortSignal): Promise<Blob> {
+  const res = await postJson('tts', { text, lang }, signal);
+  return res.blob();
+}
+
+export interface Heard {
+  /** The words as spoken, in their own script. */
+  transcript: string;
+  /** The same in English: what the map searches. */
+  english: string;
+  /** BCP-47 code Saaras detected, e.g. te-IN. */
+  language: string | null;
+}
+
+export async function transcribe(audio: Blob, keyterms: string[], signal?: AbortSignal): Promise<Heard> {
+  const qs = keyterms.length ? `?keyterms=${encodeURIComponent(JSON.stringify(keyterms.slice(0, 50)))}` : '';
+  const res = await call(`stt${qs}`, { headers: { 'Content-Type': audio.type.split(';')[0] || 'audio/webm' }, body: audio, signal });
+  return (await res.json()) as Heard;
+}
+
+/* ---------------------------------------------------------------- narration */
+
+/** Splits text into sentence-aligned pieces of at most `max` characters, so each fits one API call. */
+export function chunkText(text: string, max: number): string[] {
+  const sentences = text.match(/[^.!?।]+[.!?।]+["'”’)]*\s*|[^.!?।]+$/g) ?? [text];
+  const out: string[] = [];
+  let cur = '';
+  for (const s of sentences) {
+    if (cur && (cur + s).length > max) {
+      out.push(cur.trim());
+      cur = '';
+    }
+    cur += s;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+/** What the narrator reads: the name, its one line, then the story. Only verified text from landmarks.ts. */
+export function narrationScript(l: Landmark): string {
+  return [`${l.name}.`, l.tagline, l.history, l.culture].join(' ');
+}
+
+export interface Narration {
+  /** The text of each piece, in the narration's language (shown while it plays). */
+  parts: string[];
+  /** One audio clip per piece, as object URLs. */
+  urls: string[];
+}
+
+// English pieces stay under 900 characters: Telugu or Hindi text runs longer, and must stay under Bulbul's 2,500.
+const CHUNK = 900;
+const cache = new Map<string, Promise<Narration>>();
+
+/**
+ * Builds (once per landmark and language, then from memory) the narration: translate each piece if needed, then
+ * synthesise them all in parallel. A failed build is forgotten, so the next tap tries again.
+ */
+export function narration(l: Landmark, lang: NarrationLang): Promise<Narration> {
+  const key = `${l.id}|${lang}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const job = (async () => {
+    const english = chunkText(narrationScript(l), CHUNK);
+    const parts = lang === 'en-IN' ? english : await Promise.all(english.map((p) => translate(p, lang)));
+    const blobs = await Promise.all(parts.map((p) => speak(p, lang)));
+    return { parts, urls: blobs.map((b) => URL.createObjectURL(b)) };
+  })();
+  cache.set(key, job);
+  job.catch(() => cache.delete(key));
+  return job;
+}
